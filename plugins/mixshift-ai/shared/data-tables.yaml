@@ -60,7 +60,7 @@ tables:
   # ---------------------------------------------------------------------
 
   campaignmetric:
-    description: "Campaign-level daily ad metrics: spend, sales, orders, ACOS, impressions, clicks. Source of truth for ad performance reporting. Spans Sponsored Products, Sponsored Brands, Sponsored Display."
+    description: "Campaign-level daily ad metrics: spend, sales, orders, ACOS, impressions, clicks. Source of truth for ad performance reporting. Spans Sponsored Products, Sponsored Brands, Sponsored Display, and Full-Funnel and Review Requests campaigns where they are loaded."
     category: ad_metrics
     time_series: true
     requires_seller_id: true
@@ -73,7 +73,7 @@ tables:
       - "There is no `SalesAmount` here; that is a business_reports_dpst_date column. Ad sales is `Sales`, spend is `Cost`."
       - "There is no `OrderQuantity`. Order counts live in the attribution columns (`AttributedConversions*`, `attributedOrders*`), which are windowed."
       - "There is no `Spend` (spend is `Cost`) and no `AttributedConversions7d`. The classic windowed columns are spelled `AttributedConversions7day` and `AttributedSales7day` (also 1day, 14day, 30day), with `day`, not `d`. The newer view, new-to-brand, branded-search and detail-page-view columns end in `14d`."
-      - "Full-Funnel and Review Requests campaigns are not loaded into `campaign` or `campaignmetric`. For an account that runs them, ad spend from these tables reads low, so TACOS and ACOS built on it read low too. When a spend total, TACOS or ACOS matters, say so, and if the user needs the total and the account runs these campaigns, get Full-Funnel spend from Amazon's unified reporting (`reporting_v1.create_report`). Amazon may not report Review Requests spend anywhere yet. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled."
+      - "Full-Funnel and Review Requests campaigns are being loaded into `campaign` and `campaignmetric` one seller account at a time (`CampaignType` `fullFunnel` and `reviewRequests`), with history from about 60 days before the account was first loaded. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. A total read from `sellermonthmetric` never includes them: add their `Cost` from `campaignmetric` for the same months, or say the total leaves them out. If the account's earliest row is later than the start of a period you report or compare against, the days before it may leave these campaigns out: say that they may, not that they do, and say when a change between periods may partly be these campaigns entering the data. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total get their spend from Amazon's unified reporting (`reporting_v1.create_report`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled."
 
   adgroupmetric:
     description: "Ad-group-level daily ad metrics. Same fields as campaignmetric, one level deeper. Joins to adgroup for DefaultBid + naming."
@@ -140,7 +140,7 @@ tables:
     date_column: DateTime
 
   sellermonthmetric:
-    description: "Monthly-rolled-up performance across SP, SB, SD per seller. US and CA marketplaces only. Use for fast month-level reporting without aggregating campaignmetric."
+    description: "Monthly-rolled-up performance across SP, SB, SD per seller. US and CA marketplaces only. Use for fast month-level reporting without aggregating campaignmetric. Never includes Full-Funnel or Review Requests campaigns; their spend is only in `campaignmetric`, for accounts where it is loaded."
     category: ad_metrics
     time_series: true
     requires_seller_id: true
@@ -150,7 +150,7 @@ tables:
   # ---------------------------------------------------------------------
 
   campaign:
-    description: "Campaign metadata: CampaignName, CampaignType (sponsoredProducts | headlineSearch | sponsoredDisplay | sponsoredTelevision), TargetingType, Objective, ItemGroup, Strategy, PortfolioName, Tag1..Tag4. Join to campaignmetric on ID."
+    description: "Campaign metadata: CampaignName, CampaignType (sponsoredProducts | headlineSearch | sponsoredDisplay | sponsoredTelevision | fullFunnel | reviewRequests), TargetingType, Objective, ItemGroup, Strategy, PortfolioName, Tag1..Tag4. Join to campaignmetric on ID."
     category: dimensional
     time_series: false
     requires_seller_id: true
