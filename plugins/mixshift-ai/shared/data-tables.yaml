@@ -454,7 +454,7 @@ tables:
     date_column: DateTime
 
   vendor_sales_sourcing_asin:
-    description: "Daily sales per ASIN (sourcing view — what Amazon shipped to customers). ShippedUnits, ShippedRevenue. Use when you care about what was actually delivered (vs. ordered)."
+    description: "Daily sales per ASIN (sourcing view — what Amazon shipped to customers). ShippedUnits, ShippedRevenueAmount. Use when you care about what was actually delivered (vs. ordered)."
     category: ops_revenue
     account_types: [VC]
     time_series: true

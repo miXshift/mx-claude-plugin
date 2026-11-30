@@ -354,6 +354,18 @@ queries:
     consumers: [mx-monthly-report]
     tier: 1
 
+  - id: MPR-03
+    file: MPR-03.sql
+    purpose: VC monthly revenue (ordered) and units from vendor_sales_manufacturing_asin for current, prior, prior-year months. Pairs with MPR-01.
+    consumers: [mx-monthly-report]
+    tier: 1
+
+  - id: MPR-04
+    file: MPR-04.sql
+    purpose: SC monthly revenue and units from business_reports_dpst_date for the prior and current month. Pairs with MPR-02.
+    consumers: [mx-monthly-report]
+    tier: 1
+
   - id: STDP-01
     file: STDP-01.sql
     purpose: Existing-negatives exclusion mask — all enabled negative keywords on the account.

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildStandardParams } from './params.js';
+import { readQuerySql } from './sql-library.js';
+import { findReferencedParams } from './substitute.js';
 import type { BrandContext } from '../context/schema.js';
 
 function makeContext(overrides?: Partial<BrandContext>): BrandContext {
@@ -241,5 +243,35 @@ describe('buildStandardParams', () => {
       paramOverrides: { utilization_threshold: 0.75 },
     });
     expect(b.utilization_threshold).toBe(0.75);
+  });
+});
+
+describe('monthly report queries', () => {
+  it.each(['MPR-01', 'MPR-02', 'MPR-03', 'MPR-04'])(
+    '%s: every placeholder is a standard param',
+    async (id) => {
+      const params = buildStandardParams({
+        context: makeContext(),
+        runDate: '2026-04-25',
+      });
+      const { sql } = await readQuerySql(id);
+      const needed = findReferencedParams(sql);
+      expect(needed.length).toBeGreaterThan(0);
+      for (const name of needed) {
+        expect(params, `${id} :${name}`).toHaveProperty(name);
+      }
+    },
+  );
+
+  it('MPR-03 takes the same params as MPR-01', async () => {
+    const a = findReferencedParams((await readQuerySql('MPR-01')).sql).sort();
+    const b = findReferencedParams((await readQuerySql('MPR-03')).sql).sort();
+    expect(b).toEqual(a);
+  });
+
+  it('MPR-04 takes the same params as MPR-02', async () => {
+    const a = findReferencedParams((await readQuerySql('MPR-02')).sql).sort();
+    const b = findReferencedParams((await readQuerySql('MPR-04')).sql).sort();
+    expect(b).toEqual(a);
   });
 });
