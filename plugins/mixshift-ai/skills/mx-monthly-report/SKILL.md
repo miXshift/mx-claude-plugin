@@ -146,8 +146,8 @@ Fallback to `data.json` only if the `data.md` file is absent or capped.
 This file contains pre-executed results for all queries, keyed by query ID:
 - `MPR-01` — VC account-level monthly ad totals (campaignmetric, all campaign types, `Sales` and `Orders` columns): `total_spend, total_ad_sales, total_orders, total_clicks` per month for curr_month, prior_month, and prior_year_month (derive ACOS from them)
 - `MPR-02` — SC account-level monthly metrics (campaignmetric with attribution CASE block): `ad_spend, ad_sales, orders` for the reporting period with 7d/14d attribution split by campaign type
-- `MPR-03` — VC account-level monthly revenue and units (`vendor_sales_manufacturing_asin`, ordered basis): `ops, units` per month for curr_month, prior_month, and prior_year_month
-- `MPR-04` — SC account-level monthly revenue and units (`business_reports_dpst_date`): `ops, units` per month for the reporting period
+- `MPR-03`: VC account-level monthly revenue and units (`vendor_sales_manufacturing_asin`, ordered basis): `ops, units` per month for curr_month, prior_month, and prior_year_month
+- `MPR-04`: SC account-level monthly revenue and units (`business_reports_dpst_date`): `ops, units` per month for the reporting period
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test, sessions_prior, sessions_test` for tested vs. untested sub-lines (sessions are on selling days only)
 
 The pre-fetch script runs all four and each returns rows; use only the pair for the account type: MPR-01 with MPR-03 for Vendor Central, MPR-02 with MPR-04 for Seller Central. A month with no row had no rows loaded: report it as no data, not zero.
@@ -332,7 +332,7 @@ After delivery, write a structured JSON sidecar capturing this run's inputs and 
 
 Use the **last day of the reported month** for `data_date` (e.g., `2026-03-31` for the March report), not the run wall-clock date.
 
-Compose the input JSON (write to a temp file, then invoke the harness). Pick the VC pair (MPR-01, MPR-03) or the SC pair (MPR-02, MPR-04) — never both:
+Compose the input JSON (write to a temp file, then invoke the harness). Pick the VC pair (MPR-01, MPR-03) or the SC pair (MPR-02, MPR-04), never both:
 
 ```jsonc
 // /tmp/mpr-sidecar-input.json
