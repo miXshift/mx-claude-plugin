@@ -15,7 +15,9 @@
 -- The three params are month-start dates (YYYY-MM-01). The caller passes
 -- three explicit months rather than a range so prior-year alignment is
 -- exact even when month length differs. Each month is a half-open range on
--- DateTime so the column stays free of functions in WHERE.
+-- DateTime so the column stays free of functions in WHERE. A value that is
+-- not a month start gives a partial month labeled by calendar month. A month
+-- with no ad rows returns no row.
 
 SELECT
     CAST(DATE_FORMAT(DateTime, '%Y-%m-01') AS DATETIME) AS DateTime,

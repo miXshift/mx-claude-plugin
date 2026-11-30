@@ -25,8 +25,7 @@ pre_execution:
       notes: >
         Both queries run; the skill model uses whichever applies to the account's
         type (MPR-01 for VC, MPR-02 for SC; both read campaignmetric).
-        The non-matching query returns empty / wrong-shape data and is discarded
-        by the skill. Future: extend batch_plan to support per-entry account_type
+        Both return rows; the skill uses only the one for the account type. Future: extend batch_plan to support per-entry account_type
         filtering so we don't waste a round trip.
     - round: 2
       parallel: [LIB-PT-01]
