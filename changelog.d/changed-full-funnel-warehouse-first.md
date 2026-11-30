@@ -1,0 +1,1 @@
+- **Full-Funnel and Review Requests ad spend is starting to load into MixShift totals.** These two campaign types are being added to MixShift totals account by account. Claude now uses that spend from MixShift where it is present, and until an account is loaded its spend, ACOS and TACOS totals can still read low.
