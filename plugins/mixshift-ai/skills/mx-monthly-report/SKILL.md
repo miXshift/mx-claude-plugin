@@ -11,7 +11,7 @@ description: >
 author: Claude
 last_updated: 2026-04-08
 dependencies:
-  - MySQL database (campaignmetric, business_reports_dpst_date, vendor_sales_manufacturing_asin)
+  - MySQL database (campaignmetric, business_reports_dpst_date, vendor_sales_manufacturing_asin, vendor_sales_sourcing_asin)
   - brand context file (required)
 sample_input: "Generate monthly report for example brand, March 2026"
 sample_output: |
@@ -166,8 +166,8 @@ Join pre-fetched query results on the shared key to produce one unified monthly 
 
 | Account type | Ad metrics source | Revenue/Units source |
 |---|---|---|
-| VC (Vendor Central) | MPR-01 (campaignmetric `Sales`/`Orders` columns) | vendor_sales_manufacturing_asin (included in MPR-01) |
-| SC (Seller Central) | MPR-02 (campaignmetric CASE attribution block) | business_reports_dpst_date (included in MPR-02) |
+| VC (Vendor Central) | MPR-01 (campaignmetric `Sales`/`Orders` columns) | `vendor_sales_manufacturing_asin` (ordered revenue and units), or `vendor_sales_sourcing_asin` when the brand context names it as the ops data source. Not in MPR-01: query it for the same months |
+| SC (Seller Central) | MPR-02 (campaignmetric CASE attribution block) | `business_reports_dpst_date`. Not in MPR-02: query it for the same months |
 
 The 7d/14d CASE block in MPR-02 is the canonical SC attribution rule. It must match `context.yaml::attribution_rule.per_campaign_type` for every client. If they diverge, fix the YAML — do not patch the SQL inline.
 
@@ -175,6 +175,8 @@ The 7d/14d CASE block in MPR-02 is the canonical SC attribution rule. It must ma
 - ACOS = ad_spend / ad_sales * 100
 - TACOS = ad_spend / ops * 100
 - AOV = ad_sales / orders
+
+MPR-01 names these columns `total_spend`, `total_ad_sales` and `total_orders`; MPR-02 names them `ad_spend`, `ad_sales` and `orders`. `ops` is the revenue from the Revenue/Units source above, which neither query returns.
 
 **Cross-check:** After computing blended ACOS, verify it matches MixShift platform output. If diverges >0.2 pts, stop and check attribution window.
 

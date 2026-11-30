@@ -1,0 +1,1 @@
+- **The monthly report now says where revenue comes from.** Its ad queries return ad figures only, so Claude now reads revenue and units for the same months from the vendor sales data on a Vendor Central account, or the business reports on a Seller Central account, and no longer expects them inside the ad query results.
