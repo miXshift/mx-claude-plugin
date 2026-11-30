@@ -13,7 +13,7 @@ allowed_tools: [db_read, file_read, file_write, renderer, prefetch]
 side_effect_policy: artifact_write
 review_required: always
 sql_ids:
-  - MPR-01   # VC accounts only (campaignmetric, 14-day attribution)
+  - MPR-01   # VC accounts only (campaignmetric, Sales and Orders columns)
   - MPR-02   # SC accounts only (campaignmetric with attribution CASE block)
   - LIB-PT-01   # conditional: when structural_events includes an active price_test
 pre_execution:
@@ -67,8 +67,9 @@ trigger_phrases:
 notes: >
   MPR-01 applies to VC accounts; MPR-02 applies to SC accounts. Both read campaignmetric.
   Never use both in one run. Ad metrics come from campaignmetric on every channel, never
-  from a monthly rollup table. VC uses the 14-day attribution columns for every campaign
-  type; SC uses 7-day for Sponsored Products and 14-day otherwise.
+  from a monthly rollup table. MPR-01 sums the Sales and Orders columns, which the platform
+  writes with the proper attribution window per row (14-day on every row for a vendor
+  account); MPR-02 uses 7-day for Sponsored Products and 14-day otherwise.
   OBSERVATIONAL verdict applies for VC accounts without ACOS targets or first-month runs
   without MoM comparison data.
   LIB-PT-01 fires only when structural_events includes an active price_test.

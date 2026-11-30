@@ -65,7 +65,7 @@ When audience=client: strip nav, strip prior-month section. Save to same local r
 
 1. **DB or screenshot only.** Every number must be from a DB query result or screenshot. No inference.
 
-1a. **Ad metrics come from `campaignmetric` on every channel, never from a monthly rollup.** Do not read spend, ad sales, orders, clicks or ACOS from `sellermonthmetric` or any other monthly rollup table: it covers only Sponsored Products, Sponsored Brands and Sponsored Display, so other campaign types are missing from its totals, and its ACoS columns are unreliable. MPR-01 (Vendor Central) and MPR-02 (Seller Central) both read `campaignmetric`. Vendor Central uses the 14-day attribution columns for every campaign type; Seller Central uses 7-day for Sponsored Products and 14-day otherwise. Judge how settled recent days are with the settled-window checks, not by switching tables.
+1a. **Ad metrics come from `campaignmetric` on every channel, never from a monthly rollup.** Do not read spend, ad sales, orders, clicks or ACOS from `sellermonthmetric` or any other monthly rollup table: it covers only Sponsored Products, Sponsored Brands and Sponsored Display, so other campaign types are missing from its totals, and its ACoS columns are unreliable. MPR-01 (Vendor Central) and MPR-02 (Seller Central) both read `campaignmetric`. MPR-01 sums the `Sales` and `Orders` columns, which the platform writes with the proper attribution window per row (for a vendor account that is 14-day on every row); MPR-02 uses 7-day for Sponsored Products and 14-day otherwise. Judge how settled recent days are with the settled-window checks, not by switching tables.
 
 1b. **For sub-brand ACOS, use campaignmetric JOIN campaign ON campaign.Brand.** Cross-check against platform screenshot. Expect ~0.2–0.6 pt gap.
 
@@ -144,7 +144,7 @@ Read the data artifact — **prefer the `.md` file** (pre-formatted markdown tab
 Fallback to `data.json` only if the `data.md` file is absent or capped.
 
 This file contains pre-executed results for all queries, keyed by query ID:
-- `MPR-01` — VC account-level monthly ad totals (campaignmetric, all campaign types, 14-day attribution): `total_spend, total_ad_sales, total_orders, total_clicks` per month for curr_month, prior_month, and prior_year_month (derive ACOS from them)
+- `MPR-01` — VC account-level monthly ad totals (campaignmetric, all campaign types, `Sales` and `Orders` columns): `total_spend, total_ad_sales, total_orders, total_clicks` per month for curr_month, prior_month, and prior_year_month (derive ACOS from them)
 - `MPR-02` — SC account-level monthly metrics (campaignmetric with attribution CASE block): `ad_spend, ad_sales, orders` for the reporting period with 7d/14d attribution split by campaign type
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test, sessions_prior, sessions_test` for tested vs. untested sub-lines (sessions are on selling days only)
 
@@ -166,7 +166,7 @@ Join pre-fetched query results on the shared key to produce one unified monthly 
 
 | Account type | Ad metrics source | Revenue/Units source |
 |---|---|---|
-| VC (Vendor Central) | MPR-01 (campaignmetric, 14-day attribution) | vendor_sales_manufacturing_asin (included in MPR-01) |
+| VC (Vendor Central) | MPR-01 (campaignmetric `Sales`/`Orders` columns) | vendor_sales_manufacturing_asin (included in MPR-01) |
 | SC (Seller Central) | MPR-02 (campaignmetric CASE attribution block) | business_reports_dpst_date (included in MPR-02) |
 
 The 7d/14d CASE block in MPR-02 is the canonical SC attribution rule. It must match `context.yaml::attribution_rule.per_campaign_type` for every client. If they diverge, fix the YAML — do not patch the SQL inline.

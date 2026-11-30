@@ -344,7 +344,7 @@ queries:
 
   - id: MPR-01
     file: MPR-01.sql
-    purpose: VC monthly ad totals from daily campaignmetric (all campaign types, 14d attribution) for current, prior, prior-year months.
+    purpose: VC monthly ad totals from daily campaignmetric (all campaign types; sums the Sales and Orders columns) for current, prior, prior-year months.
     consumers: [mx-monthly-report]
     tier: 1
 
