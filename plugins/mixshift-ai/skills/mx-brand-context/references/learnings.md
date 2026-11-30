@@ -120,19 +120,6 @@ Attribution window by account type:
 - Cross-reference against Phase 0 stockout context before treating it as
   anything other than a normal, explainable pattern.
 
-## VC Monthly Metric Coverage Check
-
-Before surfacing account-level monthly reports:
-
-```sql
-SELECT COUNT(*), MIN(DateTime), MAX(DateTime) 
-FROM sellermonthmetric 
-WHERE SellerID = [ID]
-```
-
-If populated (count > 0): record in Tier 3 `sellermonthmetric_available: true`
-If empty: record `false` — monthly reports must use raw campaignmetric aggregates and restatement gap will apply
-
 ## ASIN Negation Corpora (Phase 2 acceleration)
 
 Brand setup Phase 1 should pull two ASIN training corpora that directly accelerate Phase 2 (ASIN negation review) judgment quality:
@@ -216,7 +203,6 @@ Brand setup output that reads like a research appendix to a non-technical AM is 
 ### example brand (VC, 2026-03-04)
 
 - VC improvement_pts = 4.42pts (large-swing account) — weighted MTD formula is mandatory
-- sellermonthmetric_available: true — use account-level monthly reports without restatement gap concern
 - ASIN negation corpus: manual targeting corpus by item group is the validated positive training set
 - Item-group segmentation: Item Group A corpus ≠ Item Group B corpus ≠ Item Group C corpus — same ASIN can signal different intent in different lanes
 - AB own ASINs appear in auto converters: filter B0CC/B0FR/B0BR prefix ASINs from competitor corpus
