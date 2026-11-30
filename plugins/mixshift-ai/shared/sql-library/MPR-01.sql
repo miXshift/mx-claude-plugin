@@ -18,7 +18,7 @@
 -- DateTime so the column stays free of functions in WHERE.
 
 SELECT
-    TIMESTAMP(DATE_FORMAT(DateTime, '%Y-%m-01')) AS DateTime,
+    CAST(DATE_FORMAT(DateTime, '%Y-%m-01') AS DATETIME) AS DateTime,
     ROUND(SUM(Cost),  2) AS total_spend,
     ROUND(SUM(Sales), 2) AS total_ad_sales,
     SUM(Orders) AS total_orders,
@@ -28,5 +28,5 @@ WHERE SellerID = :seller_id
   AND (   (DateTime >= :curr_month       AND DateTime < DATE_ADD(:curr_month,       INTERVAL 1 MONTH))
        OR (DateTime >= :prior_month      AND DateTime < DATE_ADD(:prior_month,      INTERVAL 1 MONTH))
        OR (DateTime >= :prior_year_month AND DateTime < DATE_ADD(:prior_year_month, INTERVAL 1 MONTH)))
-GROUP BY TIMESTAMP(DATE_FORMAT(DateTime, '%Y-%m-01'))
+GROUP BY CAST(DATE_FORMAT(DateTime, '%Y-%m-01') AS DATETIME)
 ORDER BY DateTime DESC;
