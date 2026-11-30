@@ -11,7 +11,7 @@ description: >
 author: Claude
 last_updated: 2026-04-08
 dependencies:
-  - MySQL database (campaignmetric, sellermonthmetric, business_reports_dpst_date, vendor_sales_manufacturing_asin)
+  - MySQL database (campaignmetric, business_reports_dpst_date, vendor_sales_manufacturing_asin)
   - brand context file (required)
 sample_input: "Generate monthly report for example brand, March 2026"
 sample_output: |
@@ -38,7 +38,7 @@ Read these files:
 
 **Brand context is optional — never fail closed on it.** Run on whatever context is present (the snapshot / `context.yaml`, with the Tier-2 Brand Brain as fallback: `mixshift brand brain status <brand-slug> --json`); the report sharpens as context accrues but never requires full brand setup. The only hard requirement is `accounts[].seller_id` + `account_type` (from `mixshift brand add`) — if both are absent, stop and say so. When a brand-context field is missing, use the documented default and label it rather than stopping: `management.primary_metric` → assume ACoS ("assumed; tell me if it's TACoS"); the efficiency-framing ACoS target (`acos_target`) is resolved in Step 1.5, not here (if absent there, run observational — report ACoS as-is, don't frame vs a target); revenue/pacing targets absent → omit the pacing-vs-target line and say so; `posture.stance` → `scale`. Still do NOT invent numbers from prose — label them missing instead. Load the brand-context fields in one call via `mixshift brand context resolve <brand-slug> --json` — each carries `{value, source, fetched_at}` (`source: context` = ✓ confirmed, `brain` = ⊙ pre-filled; `null` = use the default).
 
-**Capture-rate calibration (brand setup v2.3.1+):** the `capture_rate_calibration` field now includes an optional `daily_settlement_curve` sub-block with per-campaign-type and per-day-of-week settlement data. Monthly-report operates primarily on settled month-end figures (`sellermonthmetric` for VC, business-reports for SC) so no fresh-day correction is applied for prior-month metrics. **For in-progress-month MTD projections** where a fresh-day correction would be useful, prefer `daily_settlement_curve.by_campaign_type.sponsoredProducts` over the legacy account-blended `capture_rate_pct` — the curve is more precise and has DOW offsets. Fall back to the legacy `capture_rate_pct` if the curve is absent or the SP row is null.
+**Capture-rate calibration (brand setup v2.3.1+):** the `capture_rate_calibration` field now includes an optional `daily_settlement_curve` sub-block with per-campaign-type and per-day-of-week settlement data. Monthly-report operates primarily on completed month-end figures (ad metrics from `campaignmetric`, checked against the settled window; business-reports for SC sales) so no fresh-day correction is applied for prior-month metrics. **For in-progress-month MTD projections** where a fresh-day correction would be useful, prefer `daily_settlement_curve.by_campaign_type.sponsoredProducts` over the legacy account-blended `capture_rate_pct` — the curve is more precise and has DOW offsets. Fall back to the legacy `capture_rate_pct` if the curve is absent or the SP row is null.
 
 ---
 
@@ -65,11 +65,11 @@ When audience=client: strip nav, strip prior-month section. Save to same local r
 
 1. **DB or screenshot only.** Every number must be from a DB query result or screenshot. No inference.
 
-1a. **Use sellermonthmetric for VC account-level ad metrics.** Do NOT use raw campaignmetric aggregates for ACOS, Ad Sales, ConvR, or AOV. sellermonthmetric is settled.
+1a. **Ad metrics come from `campaignmetric` on every channel, never from a monthly rollup.** Do not read spend, ad sales, orders, clicks or ACOS from `sellermonthmetric` or any other monthly rollup table: it covers only Sponsored Products, Sponsored Brands and Sponsored Display, so other campaign types are missing from its totals, and its ACoS columns are unreliable. MPR-01 (Vendor Central) and MPR-02 (Seller Central) both read `campaignmetric`. Vendor Central uses the 14-day attribution columns for every campaign type; Seller Central uses 7-day for Sponsored Products and 14-day otherwise. Judge how settled recent days are with the settled-window checks, not by switching tables.
 
 1b. **For sub-brand ACOS, use campaignmetric JOIN campaign ON campaign.Brand.** Cross-check against platform screenshot. Expect ~0.2–0.6 pt gap.
 
-1d. **Use Full-Funnel and Review Requests spend where it is loaded, and say when it may be missing.** Full-Funnel and Review Requests campaigns are being loaded into `campaign` and `campaignmetric` one seller account at a time (`CampaignType` `fullFunnel` and `reviewRequests`), with history from about 60 days before the account was first loaded. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. A total read from `sellermonthmetric` never includes them: add their `Cost` from `campaignmetric` for the same months, or say the total leaves them out. If the account's earliest row is later than the start of a period you report or compare against, the days before it may leave these campaigns out: say that they may, not that they do, and say when a change between periods may partly be these campaigns entering the data. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total get their spend from Amazon's unified reporting (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
+1d. **Use Full-Funnel and Review Requests spend where it is loaded, and say when it may be missing.** Full-Funnel and Review Requests campaigns are being loaded into `campaign` and `campaignmetric` one seller account at a time (`CampaignType` `fullFunnel` and `reviewRequests`), with history from about 60 days before the account was first loaded. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, the days before it may leave these campaigns out: say that they may, not that they do, and say when a change between periods may partly be these campaigns entering the data. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total get their spend from Amazon's unified reporting (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
 
 1c. **For MoM efficiency deltas, require the prior month's settled figure from platform screenshot.** Raw DB prior-month values carry restatement lag.
 
@@ -144,7 +144,7 @@ Read the data artifact — **prefer the `.md` file** (pre-formatted markdown tab
 Fallback to `data.json` only if the `data.md` file is absent or capped.
 
 This file contains pre-executed results for all queries, keyed by query ID:
-- `MPR-01` — VC account-level monthly metrics (sellermonthmetric): `ad_spend, ad_sales, orders, acos, ops` for curr_month, prior_month, and prior_year_month
+- `MPR-01` — VC account-level monthly ad totals (campaignmetric, all campaign types, 14-day attribution): `total_spend, total_ad_sales, total_orders, total_clicks` per month for curr_month, prior_month, and prior_year_month (derive ACOS from them)
 - `MPR-02` — SC account-level monthly metrics (campaignmetric with attribution CASE block): `ad_spend, ad_sales, orders` for the reporting period with 7d/14d attribution split by campaign type
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test, sessions_prior, sessions_test` for tested vs. untested sub-lines (sessions are on selling days only)
 
@@ -166,7 +166,7 @@ Join pre-fetched query results on the shared key to produce one unified monthly 
 
 | Account type | Ad metrics source | Revenue/Units source |
 |---|---|---|
-| VC (Vendor Central) | MPR-01 (sellermonthmetric) | vendor_sales_manufacturing_asin (included in MPR-01) |
+| VC (Vendor Central) | MPR-01 (campaignmetric, 14-day attribution) | vendor_sales_manufacturing_asin (included in MPR-01) |
 | SC (Seller Central) | MPR-02 (campaignmetric CASE attribution block) | business_reports_dpst_date (included in MPR-02) |
 
 The 7d/14d CASE block in MPR-02 is the canonical SC attribution rule. It must match `context.yaml::attribution_rule.per_campaign_type` for every client. If they diverge, fix the YAML — do not patch the SQL inline.

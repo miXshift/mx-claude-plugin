@@ -921,7 +921,6 @@ The sidecar is auto-emitted by the renderer in Phase 3b; no manual `sidecar writ
 - **VC ops data path:** Always `vendor_sales_manufacturing_asin` (CS-03). Never use SC path for VC.
 - **Management history matters.** If the account changed management or strategy mid-period, treat trend signals as unreliable until sufficient post-transition data accumulates.
 - **Settlement application (VC accounts):** Use weighted formula for MTD ACOS; do not apply full improvement_pts uniformly. The weighting comes from the brain's `capture_rate_calibration` (settlement curve + improvement points).
-- **VC monthly metric coverage:** Verify `sellermonthmetric` is populated. If empty, monthly reports must use raw `campaignmetric` aggregates.
 - **FBM/FBA fulfillment-channel artifact (explain, don't alarm):** in the
   warehouse inventory tables, `FulfillmentChannel` values are the SP-API
   region (`AMAZON_NA` / `AMAZON_EU` / `AMAZON_FE`, plus an occasional
@@ -997,7 +996,7 @@ If no discoveries surface this run, write a minimal file with `"discoveries": {}
 
 ---
 
-*Version history: see [CHANGELOG.md](CHANGELOG.md). Skill version: 2.10.0*
+*Version history: see [CHANGELOG.md](CHANGELOG.md). Skill version: 2.10.1*
 
 ## Telemetry (required)
 

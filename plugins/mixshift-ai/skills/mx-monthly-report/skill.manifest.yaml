@@ -13,7 +13,7 @@ allowed_tools: [db_read, file_read, file_write, renderer, prefetch]
 side_effect_policy: artifact_write
 review_required: always
 sql_ids:
-  - MPR-01   # VC accounts only (sellermonthmetric)
+  - MPR-01   # VC accounts only (campaignmetric, 14-day attribution)
   - MPR-02   # SC accounts only (campaignmetric with attribution CASE block)
   - LIB-PT-01   # conditional: when structural_events includes an active price_test
 pre_execution:
@@ -24,7 +24,7 @@ pre_execution:
       parallel: [MPR-01, MPR-02]
       notes: >
         Both queries run; the skill model uses whichever applies to the account's
-        type (MPR-01 for VC sellermonthmetric, MPR-02 for SC campaignmetric).
+        type (MPR-01 for VC, MPR-02 for SC; both read campaignmetric).
         The non-matching query returns empty / wrong-shape data and is discarded
         by the skill. Future: extend batch_plan to support per-entry account_type
         filtering so we don't waste a round trip.
@@ -65,9 +65,10 @@ trigger_phrases:
   - run monthly report
   - generate monthly report
 notes: >
-  MPR-01 applies to VC accounts (sellermonthmetric); MPR-02 applies to SC accounts.
-  Never use both in one run. Use sellermonthmetric for VC account-level ACOS -- do not
-  aggregate raw campaignmetric for VC.
+  MPR-01 applies to VC accounts; MPR-02 applies to SC accounts. Both read campaignmetric.
+  Never use both in one run. Ad metrics come from campaignmetric on every channel, never
+  from a monthly rollup table. VC uses the 14-day attribution columns for every campaign
+  type; SC uses 7-day for Sponsored Products and 14-day otherwise.
   OBSERVATIONAL verdict applies for VC accounts without ACOS targets or first-month runs
   without MoM comparison data.
   LIB-PT-01 fires only when structural_events includes an active price_test.
