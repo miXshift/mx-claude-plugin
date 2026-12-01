@@ -153,7 +153,7 @@ Fallback to `data.json` only if the `data.md` file is absent or capped.
 
 This file contains pre-executed results for all queries, keyed by query ID:
 - `MPR-01` — VC account-level monthly ad totals (campaignmetric, all campaign types, `Sales` and `Orders` columns): `total_spend, total_ad_sales, total_orders, total_clicks` per month for curr_month, prior_month, and prior_year_month (derive ACOS from them)
-- `MPR-02` — SC account-level monthly metrics (campaignmetric with attribution CASE block): `ad_spend, ad_sales, orders` per month for the reported month, the month before it, and the same month a year earlier, with 7d/14d attribution split by campaign type
+- `MPR-02`: SC account-level monthly metrics (campaignmetric with attribution CASE block): `ad_spend, ad_sales, orders` per month for the reported month, the month before it, and the same month a year earlier, with 7d/14d attribution split by campaign type
 - `MPR-03`: VC account-level monthly revenue and units (`vendor_sales_manufacturing_asin`, ordered basis): `ops, units` per month for curr_month, prior_month, and prior_year_month
 - `MPR-04`: SC account-level monthly revenue and units (`business_reports_dpst_date`): `ops, units` per month for the reported month, the month before it, and the same month a year earlier
 - `MPR-05`: Full-Funnel and Review Requests coverage (`campaignmetric`, both account types): per month and `CampaignType`, `first_day, last_day, spend` for the reported month, the month before it, and the same month a year earlier (rule 1d)
