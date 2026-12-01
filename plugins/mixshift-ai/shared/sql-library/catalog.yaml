@@ -350,7 +350,7 @@ queries:
 
   - id: MPR-02
     file: MPR-02.sql
-    purpose: SC monthly ad totals from daily campaignmetric with 7d/14d attribution CASE.
+    purpose: SC monthly ad totals from daily campaignmetric with 7d/14d attribution CASE, for the reported month, the month before it, and the same month one year earlier.
     consumers: [mx-monthly-report]
     tier: 1
 
@@ -362,7 +362,13 @@ queries:
 
   - id: MPR-04
     file: MPR-04.sql
-    purpose: SC monthly revenue and units from business_reports_dpst_date for the prior and current month. Pairs with MPR-02.
+    purpose: SC monthly revenue and units from business_reports_dpst_date for the reported month, the month before it, and the same month one year earlier. Pairs with MPR-02.
+    consumers: [mx-monthly-report]
+    tier: 1
+
+  - id: MPR-05
+    file: MPR-05.sql
+    purpose: Full-Funnel and Review Requests coverage. For each of the current, prior, and prior-year months, the first and last day with rows for these campaign types and their spend, so the report can say when they may be missing from part of a period.
     consumers: [mx-monthly-report]
     tier: 1
 
