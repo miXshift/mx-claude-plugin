@@ -146,9 +146,11 @@ Fallback to `data.json` only if the `data.md` file is absent or capped.
 This file contains pre-executed results for all queries, keyed by query ID:
 - `MPR-01` — VC account-level monthly ad totals (campaignmetric, all campaign types, `Sales` and `Orders` columns): `total_spend, total_ad_sales, total_orders, total_clicks` per month for curr_month, prior_month, and prior_year_month (derive ACOS from them)
 - `MPR-02` — SC account-level monthly metrics (campaignmetric with attribution CASE block): `ad_spend, ad_sales, orders` for the reporting period with 7d/14d attribution split by campaign type
+- `MPR-03`: VC account-level monthly revenue and units (`vendor_sales_manufacturing_asin`, ordered basis): `ops, units` per month for curr_month, prior_month, and prior_year_month
+- `MPR-04`: SC account-level monthly revenue and units (`business_reports_dpst_date`): `ops, units` per month for the reporting period
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test, sessions_prior, sessions_test` for tested vs. untested sub-lines (sessions are on selling days only)
 
-The pre-fetch script runs both MPR-01 and MPR-02 and both return rows; use only the one for the account type (MPR-01 for Vendor Central, MPR-02 for Seller Central). A month with no row had no ad rows loaded: report it as no data, not zero.
+The pre-fetch script runs all four. Both ad queries return rows on any account; the revenue query for the other account type returns none. Use only the pair for the account type: MPR-01 with MPR-03 for Vendor Central, MPR-02 with MPR-04 for Seller Central. A month with no row had no rows loaded: report it as no data, not zero.
 
 All queries share the join key: `(SellerID, month)` at account level.
 
@@ -160,14 +162,14 @@ Use brand-slug derived from the brand context path and today's date as run_date.
 
 ### Step 1a: Join Pre-Fetched Query Results
 
-Join pre-fetched query results on the shared key to produce one unified monthly record per row. Use MPR-01 for VC accounts; MPR-02 for SC accounts.
+Join pre-fetched query results on the shared key to produce one unified monthly record per row. Use MPR-01 and MPR-03 for VC accounts; MPR-02 and MPR-04 for SC accounts.
 
 **Determine account type first — then use correct data path:**
 
 | Account type | Ad metrics source | Revenue/Units source |
 |---|---|---|
-| VC (Vendor Central) | MPR-01 (campaignmetric `Sales`/`Orders` columns) | vendor_sales_manufacturing_asin (included in MPR-01) |
-| SC (Seller Central) | MPR-02 (campaignmetric CASE attribution block) | business_reports_dpst_date (included in MPR-02) |
+| VC (Vendor Central) | MPR-01 (campaignmetric `Sales`/`Orders` columns) | MPR-03 (`vendor_sales_manufacturing_asin`: ordered revenue and units) |
+| SC (Seller Central) | MPR-02 (campaignmetric CASE attribution block) | MPR-04 (`business_reports_dpst_date`: sales and units ordered) |
 
 The 7d/14d CASE block in MPR-02 is the canonical SC attribution rule. It must match `context.yaml::attribution_rule.per_campaign_type` for every client. If they diverge, fix the YAML — do not patch the SQL inline.
 
@@ -175,6 +177,8 @@ The 7d/14d CASE block in MPR-02 is the canonical SC attribution rule. It must ma
 - ACOS = ad_spend / ad_sales * 100
 - TACOS = ad_spend / ops * 100
 - AOV = ad_sales / orders
+
+MPR-01 names these columns `total_spend`, `total_ad_sales` and `total_orders`; MPR-02 names them `ad_spend`, `ad_sales` and `orders`. `ops` and `units` are the columns of MPR-03 (VC) or MPR-04 (SC), joined to the ad rows on the month.
 
 **Cross-check:** After computing blended ACOS, verify it matches MixShift platform output. If diverges >0.2 pts, stop and check attribution window.
 
@@ -328,7 +332,7 @@ After delivery, write a structured JSON sidecar capturing this run's inputs and 
 
 Use the **last day of the reported month** for `data_date` (e.g., `2026-03-31` for the March report), not the run wall-clock date.
 
-Compose the input JSON (write to a temp file, then invoke the harness). Pick MPR-01 for VC or MPR-02 for SC — never both:
+Compose the input JSON (write to a temp file, then invoke the harness). Pick the VC pair (MPR-01, MPR-03) or the SC pair (MPR-02, MPR-04), never both:
 
 ```jsonc
 // /tmp/mpr-sidecar-input.json
@@ -361,10 +365,12 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick MPR
     "forecast_beat_pct": 0
   },
   "sql_calls": [
-    // VC: MPR-01 only
-    {"id": "MPR-01", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}}
-    // SC alternate (replace MPR-01 entry):
-    // {"id": "MPR-02", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD"}}
+    // VC: MPR-01 and MPR-03 only
+    {"id": "MPR-01", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}},
+    {"id": "MPR-03", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}}
+    // SC alternate (replace the two VC entries):
+    // {"id": "MPR-02", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD"}},
+    // {"id": "MPR-04", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD"}}
   ],
   "artifacts": {
     "report_html_path": "~/.mixshift/clients/<brand-slug>/reports/<YYYY-MM>/monthly-report.html"

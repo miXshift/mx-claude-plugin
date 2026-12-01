@@ -15,17 +15,20 @@ review_required: always
 sql_ids:
   - MPR-01   # VC accounts only (campaignmetric, Sales and Orders columns)
   - MPR-02   # SC accounts only (campaignmetric with attribution CASE block)
+  - MPR-03   # VC accounts only (revenue and units from vendor_sales_manufacturing_asin)
+  - MPR-04   # SC accounts only (revenue and units from business_reports_dpst_date)
   - LIB-PT-01   # conditional: when structural_events includes an active price_test
 pre_execution:
   enabled: true
   artifact_path: "runs/{brand_slug}/{skill_id}/{run_date}/data.json"
   batch_plan:
     - round: 1
-      parallel: [MPR-01, MPR-02]
+      parallel: [MPR-01, MPR-02, MPR-03, MPR-04]
       notes: >
-        Both queries run; the skill model uses whichever applies to the account's
-        type (MPR-01 for VC, MPR-02 for SC; both read campaignmetric).
-        Both return rows; the skill uses only the one for the account type. Future: extend batch_plan to support per-entry account_type
+        All four queries run; the skill model uses the pair that applies to the
+        account's type (MPR-01 ad figures plus MPR-03 revenue for VC, MPR-02 ad
+        figures plus MPR-04 revenue for SC).
+        Both ad queries return rows on any account; the revenue query for the other account type returns none. The skill uses only the pair for the account type. Future: extend batch_plan to support per-entry account_type
         filtering so we don't waste a round trip.
     - round: 2
       parallel: [LIB-PT-01]
@@ -64,8 +67,9 @@ trigger_phrases:
   - run monthly report
   - generate monthly report
 notes: >
-  MPR-01 applies to VC accounts; MPR-02 applies to SC accounts. Both read campaignmetric.
-  Never use both in one run. Ad metrics come from campaignmetric on every channel, never
+  MPR-01 and MPR-03 apply to VC accounts; MPR-02 and MPR-04 apply to SC accounts.
+  MPR-01 and MPR-02 read campaignmetric (ad figures); MPR-03 and MPR-04 return revenue
+  and units (ops, units). Never use both channels' pairs in one run. Ad metrics come from campaignmetric on every channel, never
   from a monthly rollup table. MPR-01 sums the Sales and Orders columns, which the platform
   writes with the proper attribution window per row (14-day on every row for a vendor
   account); MPR-02 uses 7-day for Sponsored Products and 14-day otherwise.
