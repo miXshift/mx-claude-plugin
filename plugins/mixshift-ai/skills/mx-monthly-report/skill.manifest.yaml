@@ -28,7 +28,7 @@ pre_execution:
         All four queries run; the skill model uses the pair that applies to the
         account's type (MPR-01 ad figures plus MPR-03 revenue for VC, MPR-02 ad
         figures plus MPR-04 revenue for SC).
-        Both of a pair return rows; the skill uses only the pair for the account type. Future: extend batch_plan to support per-entry account_type
+        Both ad queries return rows on any account; the revenue query for the other account type returns none. The skill uses only the pair for the account type. Future: extend batch_plan to support per-entry account_type
         filtering so we don't waste a round trip.
     - round: 2
       parallel: [LIB-PT-01]

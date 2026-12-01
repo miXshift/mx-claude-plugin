@@ -7,7 +7,7 @@
 -- Tier: 1
 --
 -- Source: business_reports_dpst_date, the standing Seller Central ops table
--- (one row per day per marketplace). Column names: DateTime, SalesAmount,
+-- (one row per day). Column names: DateTime, SalesAmount,
 -- UnitsOrdered. Sums them with no further filter, the same way CS-02 and
 -- CS-18 do. The window is the same one MPR-02 takes. A month with no sales
 -- rows returns no row.

@@ -150,7 +150,7 @@ This file contains pre-executed results for all queries, keyed by query ID:
 - `MPR-04`: SC account-level monthly revenue and units (`business_reports_dpst_date`): `ops, units` per month for the reporting period
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test, sessions_prior, sessions_test` for tested vs. untested sub-lines (sessions are on selling days only)
 
-The pre-fetch script runs all four and each returns rows; use only the pair for the account type: MPR-01 with MPR-03 for Vendor Central, MPR-02 with MPR-04 for Seller Central. A month with no row had no rows loaded: report it as no data, not zero.
+The pre-fetch script runs all four. Both ad queries return rows on any account; the revenue query for the other account type returns none. Use only the pair for the account type: MPR-01 with MPR-03 for Vendor Central, MPR-02 with MPR-04 for Seller Central. A month with no row had no rows loaded: report it as no data, not zero.
 
 All queries share the join key: `(SellerID, month)` at account level.
 

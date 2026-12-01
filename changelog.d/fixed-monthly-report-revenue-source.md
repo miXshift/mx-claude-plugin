@@ -1,1 +1,1 @@
-- **The monthly report now loads revenue and units alongside the ad figures before it starts.** TACOS and revenue comparisons come from the same prepared data on Vendor Central and Seller Central accounts.
+- **The monthly report now loads revenue and units alongside the ad figures before it starts.** TACOS and month-over-month revenue comparisons come from the same prepared data on Vendor Central and Seller Central accounts.
