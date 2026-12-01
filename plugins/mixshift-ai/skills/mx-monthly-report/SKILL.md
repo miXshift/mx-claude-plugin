@@ -370,10 +370,11 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick the
     "forecast_beat_pct": 0
   },
   "sql_calls": [
-    // VC: MPR-01 and MPR-03 only
+    // VC: MPR-01 and MPR-03, plus MPR-05 (both account types)
     {"id": "MPR-01", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}},
-    {"id": "MPR-03", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}}
-    // SC alternate (replace the two VC entries):
+    {"id": "MPR-03", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}},
+    {"id": "MPR-05", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}}
+    // SC alternate (replace the two VC entries, keep MPR-05):
     // {"id": "MPR-02", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD", "prior_year_month": "YYYY-MM-01"}},
     // {"id": "MPR-04", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD", "prior_year_month": "YYYY-MM-01"}}
   ],
