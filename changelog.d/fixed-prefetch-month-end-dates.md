@@ -1,0 +1,1 @@
+- **A monthly report run on the 29th to 31st no longer picks the wrong months.** On those days the prior month, the month end, or the month a year earlier could come out a month off (for example, a run on December 31 compared December with December).

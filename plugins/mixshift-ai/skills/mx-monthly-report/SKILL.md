@@ -1,6 +1,6 @@
 ---
 name: mx-monthly-report
-version: 1.4.3
+version: 1.4.4
 description: >
   Generates and publishes a monthly Amazon advertising performance report for a brand
   in MixShift's canonical analytical voice. Covers MoM and YoY comparisons, H-Bridge efficiency analysis,
@@ -69,7 +69,7 @@ When audience=client: strip nav, strip prior-month section. Save to same local r
 
 1b. **For sub-brand ACOS, use campaignmetric JOIN campaign ON campaign.Brand.** Cross-check against platform screenshot. Expect ~0.2–0.6 pt gap.
 
-1d. **Use Full-Funnel and Review Requests spend where it is loaded, and say when it may be missing.** Full-Funnel and Review Requests campaigns are being loaded into `campaign` and `campaignmetric` one seller account at a time (`CampaignType` `fullFunnel` and `reviewRequests`), with history from about 60 days before the account was first loaded. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, the days before it may leave these campaigns out: say that they may, not that they do, and say when a change between periods may partly be these campaigns entering the data. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total get their spend from Amazon's unified reporting (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
+1d. **Use Full-Funnel and Review Requests spend where it is loaded, and say when it may be missing.** Full-Funnel and Review Requests campaigns are being loaded into `campaign` and `campaignmetric` one seller account at a time (`CampaignType` `fullFunnel` and `reviewRequests`), with history from about 60 days before the account was first loaded. Where the account has rows covering the period, a total summed from `campaignmetric` (MPR-01, MPR-02) already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. Read MPR-05, which the prefetch already ran: it gives, for each of the reported month, the month before it and the same month a year earlier, the first and last day with rows and the spend for each of the two campaign types. Where a reported or compared month has rows but `first_day` is later than the first day of that month, or a compared month has no rows while a later month does, the earlier days may leave these campaigns out: say that they may, not that they do, and say when a change between periods may partly be these campaigns entering the data. Where a complete month's `last_day` is more than two days before the end of that month, its later days may leave them out too: say so the same way. If MPR-05 ran and returned no rows at all and you have reason to think the account runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low. The one exception to the no-queries rule in Step 1: only when the user asks for the full total, get the spend from Amazon's unified reporting (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
 
 1c. **For MoM efficiency deltas, require the prior month's settled figure from platform screenshot.** Raw DB prior-month values carry restatement lag.
 
@@ -135,30 +135,35 @@ Never block on this step — confirm-as-is is always available.
 
 ## Step 1 — Load Pre-Fetched Data
 
-**Do NOT read SQL library files. Do NOT execute queries.** All query results are pre-computed before this skill runs.
+**Settle the reported month first.** Use the month the user named. If they named none, use the most recent complete calendar month, and say which month you picked.
+
+**Always run the prefetch at the start of the run**, so the figures are fresh (ad sales keep settling for 14 days after a day ends). Set `--date` to the last day of the reported month, or to today's date when the reported month is the current, in-progress month. The date decides which months the queries fetch: the reported month, the month before it, and the same month a year earlier.
+```bash
+mixshift prefetch --brand <brand-slug> --skill mx-monthly-report --date <YYYY-MM-DD>
+```
+Use the brand slug from the brand context path. Wait for it to finish. A repeat run for the same date replaces the earlier files. If the command ends with an error, do not read a `data.md` left by an earlier run: say the data could not be refreshed, and why.
+
+**Do NOT read SQL library files. Do NOT execute queries yourself.** The prefetch command is the only thing that runs queries (the one exception is the unified-report pull in rule 1d, and only when the user asks for the full total).
 
 Read the data artifact — **prefer the `.md` file** (pre-formatted markdown tables, no parsing overhead):
 ```
-~/.mixshift/clients/<brand-slug>/runs/mx-monthly-report/<run_date>/data.md
+~/.mixshift/clients/<brand-slug>/runs/mx-monthly-report/<prefetch date>/data.md
 ```
 Fallback to `data.json` only if the `data.md` file is absent or capped.
 
 This file contains pre-executed results for all queries, keyed by query ID:
 - `MPR-01` — VC account-level monthly ad totals (campaignmetric, all campaign types, `Sales` and `Orders` columns): `total_spend, total_ad_sales, total_orders, total_clicks` per month for curr_month, prior_month, and prior_year_month (derive ACOS from them)
-- `MPR-02` — SC account-level monthly metrics (campaignmetric with attribution CASE block): `ad_spend, ad_sales, orders` for the reporting period with 7d/14d attribution split by campaign type
+- `MPR-02`: SC account-level monthly metrics (campaignmetric with attribution CASE block): `ad_spend, ad_sales, orders` per month for the reported month, the month before it, and the same month a year earlier, with 7d/14d attribution split by campaign type
 - `MPR-03`: VC account-level monthly revenue and units (`vendor_sales_manufacturing_asin`, ordered basis): `ops, units` per month for curr_month, prior_month, and prior_year_month
-- `MPR-04`: SC account-level monthly revenue and units (`business_reports_dpst_date`): `ops, units` per month for the reporting period
+- `MPR-04`: SC account-level monthly revenue and units (`business_reports_dpst_date`): `ops, units` per month for the reported month, the month before it, and the same month a year earlier
+- `MPR-05`: Full-Funnel and Review Requests coverage (`campaignmetric`, both account types): per month and `CampaignType`, `first_day, last_day, spend` for the reported month, the month before it, and the same month a year earlier (rule 1d)
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test, sessions_prior, sessions_test` for tested vs. untested sub-lines (sessions are on selling days only)
 
-The pre-fetch script runs all four. Both ad queries return rows on any account; the revenue query for the other account type returns none. Use only the pair for the account type: MPR-01 with MPR-03 for Vendor Central, MPR-02 with MPR-04 for Seller Central. A month with no row had no rows loaded: report it as no data, not zero.
+The prefetch runs all five. Both ad queries return rows on any account; the revenue query for the other account type returns none. Use only the pair for the account type: MPR-01 with MPR-03 for Vendor Central, MPR-02 with MPR-04 for Seller Central. A month with no row had no rows loaded: report it as no data, not zero. MPR-05 applies to both account types.
 
-All queries share the join key: `(SellerID, month)` at account level.
+MPR-01 to MPR-04 share the join key `(SellerID, month)` at account level. MPR-05 has one row per month and `CampaignType`: read it for rule 1d, do not join it.
 
-**If the artifact is missing:** Run prefetch now — do not stop and ask the user:
-```bash
-mixshift prefetch --brand <brand-slug> --skill mx-monthly-report --date <YYYY-MM-DD>
-```
-Use brand-slug derived from the brand context path and today's date as run_date. Wait for completion, then read the artifact and continue.
+**If the artifact is still missing after the prefetch:** run the same prefetch command again once. Do not stop and ask the user unless it fails twice; then report the error. A query id with no section at all in the file failed (a query that ran and found nothing has a section that says no rows were returned): treat its figures as unknown, not as zero or as no data, and say so.
 
 ### Step 1a: Join Pre-Fetched Query Results
 
@@ -338,7 +343,7 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick the
 // /tmp/mpr-sidecar-input.json
 {
   "skill": "mx-monthly-report",
-  "skill_version": "1.4.3",
+  "skill_version": "1.4.4",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",
@@ -365,12 +370,13 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick the
     "forecast_beat_pct": 0
   },
   "sql_calls": [
-    // VC: MPR-01 and MPR-03 only
+    // VC: MPR-01 and MPR-03, plus MPR-05 (both account types)
     {"id": "MPR-01", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}},
-    {"id": "MPR-03", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}}
-    // SC alternate (replace the two VC entries):
-    // {"id": "MPR-02", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD"}},
-    // {"id": "MPR-04", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD"}}
+    {"id": "MPR-03", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}},
+    {"id": "MPR-05", "params": {"seller_id": 0, "curr_month": "YYYY-MM-01", "prior_month": "YYYY-MM-01", "prior_year_month": "YYYY-MM-01"}}
+    // SC alternate (replace the two VC entries, keep MPR-05):
+    // {"id": "MPR-02", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD", "prior_year_month": "YYYY-MM-01"}},
+    // {"id": "MPR-04", "params": {"seller_id": 0, "prior_month_start": "YYYY-MM-01", "current_month_end": "YYYY-MM-DD", "prior_year_month": "YYYY-MM-01"}}
   ],
   "artifacts": {
     "report_html_path": "~/.mixshift/clients/<brand-slug>/reports/<YYYY-MM>/monthly-report.html"

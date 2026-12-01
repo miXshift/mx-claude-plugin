@@ -186,6 +186,34 @@ describe('buildStandardParams', () => {
     expect(december.current_month_end).toBe('2026-12-31');
   });
 
+  it('month math does not overflow on run dates the 29th to 31st', () => {
+    const dec31 = buildStandardParams({ context: makeContext(), runDate: '2026-12-31' });
+    expect(dec31.prior_month).toBe('2026-11-01');
+    expect(dec31.prior_month_start).toBe('2026-11-01');
+    expect(dec31.curr_month).toBe('2026-12-01');
+    expect(dec31.prior_year_month).toBe('2025-12-01');
+    expect(dec31.current_month_end).toBe('2026-12-31');
+
+    const oct31 = buildStandardParams({ context: makeContext(), runDate: '2026-10-31' });
+    expect(oct31.current_month_end).toBe('2026-10-31');
+    expect(oct31.prior_month).toBe('2026-09-01');
+
+    const leapDay = buildStandardParams({ context: makeContext(), runDate: '2024-02-29' });
+    expect(leapDay.prior_year_month).toBe('2023-02-01');
+    expect(leapDay.prior_month).toBe('2024-01-01');
+    expect(leapDay.current_month_end).toBe('2024-02-29');
+
+    const nov30 = buildStandardParams({ context: makeContext(), runDate: '2026-11-30' });
+    expect(nov30.curr_month).toBe('2026-11-01');
+    expect(nov30.prior_month).toBe('2026-10-01');
+    expect(nov30.prior_year_month).toBe('2025-11-01');
+    expect(nov30.current_month_end).toBe('2026-11-30');
+
+    const mar31 = buildStandardParams({ context: makeContext(), runDate: '2026-03-31' });
+    expect(mar31.prior_month).toBe('2026-02-01');
+    expect(mar31.current_month_end).toBe('2026-03-31');
+  });
+
   it('reads lifetime_orders_threshold from context.negation.asin_negation', () => {
     const ctx = makeContext({
       negation: {
@@ -247,7 +275,7 @@ describe('buildStandardParams', () => {
 });
 
 describe('monthly report queries', () => {
-  it.each(['MPR-01', 'MPR-02', 'MPR-03', 'MPR-04'])(
+  it.each(['MPR-01', 'MPR-02', 'MPR-03', 'MPR-04', 'MPR-05'])(
     '%s: every placeholder is a standard param',
     async (id) => {
       const params = buildStandardParams({

@@ -106,9 +106,9 @@ export function buildStandardParams(opts: BuildParamsOptions): ParamMap {
     addDays(runDateD, -1 * Math.max(lookbackDays, 1)),
   );
   const monthStart = isoFromDate(firstOfMonth(runDateD));
-  const priorMonthStart = isoFromDate(firstOfMonth(addMonths(runDateD, -1)));
+  const priorMonthStart = isoFromDate(addMonths(firstOfMonth(runDateD), -1));
   const priorYearMonthStart = isoFromDate(
-    firstOfMonth(addMonths(runDateD, -12)),
+    addMonths(firstOfMonth(runDateD), -12),
   );
   const currentMonthEnd = isoFromDate(lastOfMonth(runDateD));
 
@@ -190,6 +190,7 @@ function addDays(d: Date, days: number): Date {
   return out;
 }
 
+// Callers pass the first of a month; any other day can overflow a short month.
 function addMonths(d: Date, months: number): Date {
   const out = new Date(d.getTime());
   out.setUTCMonth(out.getUTCMonth() + months);
@@ -203,8 +204,9 @@ function firstOfMonth(d: Date): Date {
 }
 
 function lastOfMonth(d: Date): Date {
-  // Roll forward to the first of next month, then back one day.
-  const next = firstOfMonth(addMonths(d, 1));
+  // Take the first of the month BEFORE adding a month: adding to the 29th to
+  // 31st would overflow into the month after next. Then step back one day.
+  const next = addMonths(firstOfMonth(d), 1);
   return addDays(next, -1);
 }
 
