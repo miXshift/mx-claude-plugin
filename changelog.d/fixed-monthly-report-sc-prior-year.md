@@ -1,0 +1,1 @@
+- **Seller Central monthly reports now include the same month a year earlier.** Year-over-year ad and revenue comparisons used to come up empty on Seller Central accounts. A month with no data is reported as no data, not zero.

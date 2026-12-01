@@ -29,7 +29,7 @@ SELECT
     END) AS orders
 FROM campaignmetric
 WHERE SellerID = :seller_id
-  AND (   (DateTime >= :prior_month_start AND DateTime <= :current_month_end)
+  AND (   (DateTime >= :prior_month_start AND DateTime < DATE_ADD(:current_month_end, INTERVAL 1 DAY))
        OR (DateTime >= :prior_year_month  AND DateTime < DATE_ADD(:prior_year_month, INTERVAL 1 MONTH)))
 GROUP BY DATE_FORMAT(DateTime, '%Y-%m')
 ORDER BY month;
