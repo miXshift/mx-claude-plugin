@@ -1096,6 +1096,7 @@ never retry it in a loop:
 | `ads_not_configured` | 6 | The Amazon Ads API is not enabled on the MixShift service. Contact MixShift ops. |
 | `merchant_not_found` | 7 | The selector matched no profile. Re-run `ads profiles` and pick a listed row (use its `legacySellerId`). A multi-marketplace selector returns a `candidates` list; pick the marketplace and re-run. |
 | `throttled` | 8 | Amazon is rate-limiting (Ads limits are dynamic). Wait a moment and retry; a `retry_after_ms` may be present. **If `concurrency_cap` is true** (report creation), this is the shared v1 report limit, not the request rate: follow "The shared v1 report limit" below (wait about 60 seconds, resend the same create). |
+| `paced` | 8 | MixShift held a report create back before sending it because another report is running (the shared v1 report limit). Nothing reached Amazon. Wait `retry_after_ms`, then resend the same create: see "The shared v1 report limit". |
 | `insufficient_scope` | 11 | The credential cannot write (writes need `ads:write`). Hand the user the change list; an admin must issue a write-capable credential. Do NOT retry. |
 | `upstream_unavailable` | 1 | Amazon's side failed (a server error). Reads were already retried by the service; retry a read later. A committed write was NOT retried and may have applied: re-list before resending. A report create carries `request_outcome` (see above). |
 | `host_unreachable` | 1 | The service is unreachable or did not answer in time. If `request_outcome` is `unknown`, see above; otherwise check the network and retry. |

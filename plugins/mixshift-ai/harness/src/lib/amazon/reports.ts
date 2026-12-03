@@ -149,6 +149,7 @@ export type ReportFailureKind =
   | 'restricted_report' // 403 — Amazon needs an RDT/PII role we lack; +reportType
   | 'merchant_not_found' // 404 — no merchant matched the selector
   | 'throttled' // 429 — Amazon rate limit; +retryAfterMs
+  | 'paced' // 429 — MixShift held the call back before sending (e.g. another v1 report is running); +retryAfterMs. Wait, then resend the same call
   | 'report_fatal' // 502 — Amazon returned FATAL/CANCELLED; +reportId,status
   | 'host_unreachable' // 502 — service couldn't reach Amazon
   // --- service-emitted, added 2026-09-04 (mx-ops#43) ---
@@ -458,7 +459,8 @@ export function exitCodeForKind(kind: ReportFailureKind): number {
     case 'insufficient_scope':
       return 11; // credential lacks a required scope (e.g. ads:write)
     case 'throttled':
-      return 8; // Amazon rate limit — retry later
+    case 'paced':
+      return 8; // rate limit or MixShift pacing — wait, then retry
     case 'report_fatal':
       return 9; // Amazon returned FATAL / CANCELLED
     case 'bad_request':
@@ -1642,6 +1644,7 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set<ReportFailureKind>([
   'restricted_report',
   'merchant_not_found',
   'throttled',
+  'paced',
   'report_fatal',
   'host_unreachable',
   'not_authenticated',
@@ -2000,7 +2003,7 @@ export function toReportFailure(
     message,
     amazonSellerId: strOrUndef(json.amazonSellerId),
     reportType: strOrUndef(json.reportType),
-    retryAfterMs: numOrUndef(json.retryAfterMs),
+    retryAfterMs: numOrUndef(json.retryAfterMs ?? json.retry_after_ms),
     reportId: strOrUndef(json.reportId),
     status: strOrUndef(json.status),
     candidates: parseCandidates(json.candidates),
@@ -2350,6 +2353,11 @@ function defaultFriendly(kind: ReportFailureKind, surface?: AmazonSurface): stri
       return (
         `Amazon is rate-limiting ${requestPlural(surface)} right now. Wait a ` +
         'moment and retry.'
+      );
+    case 'paced':
+      return (
+        'MixShift held this back before sending it because another report is running. ' +
+        'Nothing was sent to Amazon. Wait the time given in retry_after_ms and send the same call again.'
       );
     case 'report_fatal':
       return (
