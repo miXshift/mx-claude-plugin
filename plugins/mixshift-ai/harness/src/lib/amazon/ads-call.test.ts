@@ -326,12 +326,12 @@ const GATEWAY_ENVELOPES = {
       ok: false,
       kind: 'throttled',
       friendly:
-        'Amazon refused this because too many reports are already running, not because Amazon ' +
-        'Ads API requests are arriving too quickly. Waiting and retrying will NOT clear it. Free a ' +
-        'slot by deleting a report you no longer need, or wait for one already running to finish, ' +
-        'then send this again.',
+        'Amazon limits how many of these reports can run at the same time, and that limit is full. ' +
+        'It is small (two, by our measurement) and shared by all MixShift customers, so the reports ' +
+        'in the way may not be yours. They usually finish within a few minutes: wait about a minute ' +
+        'and send this again. Deleting a report does not free its place right away.',
       message:
-        'Received 429 from the Amazon Ads API. Concurrency cap, not a rate cap: back-off does not clear it.',
+        'Received 429 from the Amazon Ads API. Concurrency cap, not a rate cap: wait about a minute and resend.',
       concurrencyCap: true,
       automaticRetry: false,
     },
@@ -369,6 +369,42 @@ describe('adsCall unknown outcomes', () => {
     expect(r.automaticRetry).toBe(false);
     expect(r.requestOutcome).toBeUndefined();
     expect(r.friendly).toBe(env.body.friendly);
+  });
+
+  it('keeps a paced refusal as paced and passes retry_after_ms through', async () => {
+    const body = {
+      ok: false,
+      kind: 'paced',
+      friendly: 'Another report is running. Wait and send this again.',
+      message: 'Held back before sending: another v1 report is running.',
+      retryAfterMs: 45000,
+      automaticRetry: false,
+    };
+    const fetchImpl = vi.fn().mockResolvedValueOnce(jsonResponse(429, body));
+    const r = await adsCall(CREATE, injected(fetchImpl));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.kind).toBe('paced');
+    expect(r.unrecognizedKind).toBeUndefined();
+    expect(r.retryAfterMs).toBe(45000);
+    expect(r.requestOutcome).toBeUndefined();
+    expect(r.friendly).toBe(body.friendly);
+  });
+
+  it('passes a snake-case retry_after_ms through on a paced refusal', async () => {
+    const body = {
+      ok: false,
+      kind: 'paced',
+      friendly: 'Another report is running. Wait and send this again.',
+      retry_after_ms: 45000,
+      automaticRetry: false,
+    };
+    const fetchImpl = vi.fn().mockResolvedValueOnce(jsonResponse(429, body));
+    const r = await adsCall(CREATE, injected(fetchImpl));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.kind).toBe('paced');
+    expect(r.retryAfterMs).toBe(45000);
   });
 
   const TIMEOUT = () =>

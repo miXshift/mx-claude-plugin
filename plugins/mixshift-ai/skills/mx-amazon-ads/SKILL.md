@@ -480,7 +480,7 @@ Optional filter body on the creators:
 (AUTO, KEYWORD, PRODUCT, PRODUCT_CATEGORY, AUDIENCE, ...) and
 `targetLevelFilter` (CAMPAIGN, AD_GROUP).
 
-**Lifecycle (poll across turns, never a sleep-loop in one Bash call):**
+**Lifecycle (poll across turns, never a sleep-loop in one Bash call; the one bounded wait between refused v1 creates is the exception in "The shared v1 report limit"):**
 
 ```bash
 # 1. Create the export (returns an exportId in the payload).
@@ -1077,8 +1077,11 @@ never retry it in a loop:
 - **A report create:** follow the operation's notes (`mixshift ads operations`).
   For `reporting.create_report`, resending the identical body is the way to
   check: if the first one landed, Amazon answers 425 naming that report. For
-  `reporting_v1.create_report`, a resend makes a second report, so resend at
-  most once and tell the user a duplicate may exist.
+  `reporting_v1.create_report`, do not resend: a second report takes one of the
+  few shared places. First check with the user, or wait and look for the report,
+  and only then resend (once), telling the user a duplicate may exist. (This is
+  about an unknown outcome only. A create that was refused outright made no
+  report; see "The shared v1 report limit".)
 - **Reads** never carry this field and are always safe to retry.
 
 | `failure_kind` | Exit | What it means / what to tell the user |
@@ -1093,7 +1096,8 @@ never retry it in a loop:
 | `profile_not_authorized` | 14 | Amazon denies this profile to the advertising login the merchant is connected through. The MixShift credential is fine, so re-authorizing changes nothing. **Terminal: never retry unchanged.** Ask the user to check that the advertising login has access to that advertiser in Amazon Ads, or to contact MixShift support so it can be re-mapped. |
 | `ads_not_configured` | 6 | The Amazon Ads API is not enabled on the MixShift service. Contact MixShift ops. |
 | `merchant_not_found` | 7 | The selector matched no profile. Re-run `ads profiles` and pick a listed row (use its `legacySellerId`). A multi-marketplace selector returns a `candidates` list; pick the marketplace and re-run. |
-| `throttled` | 8 | Amazon is rate-limiting (Ads limits are dynamic). Wait a moment and retry; a `retry_after_ms` may be present. **If `concurrency_cap` is true** (report creation), Amazon is capping reports already running, not the request rate: waiting alone does not clear it. Free a slot by deleting a report you no longer need, or wait for one to finish. |
+| `throttled` | 8 | Amazon is rate-limiting (Ads limits are dynamic). Wait a moment and retry; a `retry_after_ms` may be present. **If `concurrency_cap` is true** (report creation), this is the shared v1 report limit, not the request rate: follow "The shared v1 report limit" below (wait about 60 seconds, resend the same create). |
+| `paced` | 8 | MixShift held a report create back before sending it because another report is running (the shared v1 report limit). Nothing reached Amazon. Wait `retry_after_ms`, then resend the same create: see "The shared v1 report limit". |
 | `insufficient_scope` | 11 | The credential cannot write (writes need `ads:write`). Hand the user the change list; an admin must issue a write-capable credential. Do NOT retry. |
 | `upstream_unavailable` | 1 | Amazon's side failed (a server error). Reads were already retried by the service; retry a read later. A committed write was NOT retried and may have applied: re-list before resending. A report create carries `request_outcome` (see above). |
 | `host_unreachable` | 1 | The service is unreachable or did not answer in time. If `request_outcome` is `unknown`, see above; otherwise check the network and retry. |
@@ -1126,13 +1130,57 @@ Notes:
 
 - **Throttling is expected under load.** Ads rate limits are dynamic and the
   service paces lightly and retries 429s with Retry-After; an occasional
-  `throttled` envelope just means retry. The exception is report creation,
-  which the service sends to Amazon only once, so its 429 comes back at once;
-  see the `throttled` row for `concurrency_cap`. For AMC-style sequential probing the
+  `throttled` envelope just means retry. The exception is `reporting_v1.create_report`
+  (a `throttled` with `concurrency_cap`, or `paced`): that is the shared v1
+  report limit, handled as "The shared v1 report limit" says. For AMC-style sequential probing the
   rule is "never parallelize," but that lives in `mx-amazon-amc`.
 - `ads_not_configured` may currently degrade to `unknown` with the server's
   friendly text preserved if the client build predates that kind; treat the
   friendly message as authoritative either way.
+
+### The shared v1 report limit (`reporting_v1.create_report`)
+
+Amazon lets one application run only a few v1 reports at the same time: two by
+our measurement (the Amazon documentation says it can be as low as one and may
+vary). That allowance is shared by ALL MixShift customers, not per customer, so
+the report in the way may belong to someone else. It is not an error in the
+user's request. Say so in one or two sentences, for example: "Amazon allows only
+a couple of these reports to run at once across all MixShift customers, and
+the places are taken right now, so I'm waiting and will try again."
+
+- **Two shapes, same handling.** MixShift may refuse before sending: `paced`
+  with a `retry_after_ms` and a message that another report is running. Or
+  Amazon refuses: `throttled` with `concurrency_cap: true`. An older CLI build
+  shows a `paced` answer as `throttled` with `unrecognized_kind: "paced"` and no
+  `concurrency_cap`; treat that the same way and wait about 60 seconds. For
+  these two refusals on `reporting_v1.create_report`, this section wins over the
+  answer's message text and over its `retryable` value.
+- **Wait and resend the SAME create.** On `paced`, wait `retry_after_ms`; if it
+  is absent, wait 60 seconds; if it is longer than 5 minutes, tell the user how
+  long and ask whether to keep waiting instead of waiting silently. On
+  `throttled` with `concurrency_cap`, wait about 60 seconds. Stop after 10
+  resends or 15 minutes, whichever comes first (the first attempt is not a
+  resend). Tell the user once that you are waiting for the shared limit and why.
+  If it is still refused, stop, say so, and offer to try again later. A resend
+  after a refusal is safe because a refused create made no report. A create
+  whose outcome is unknown (timeout, network error) is different: do not resend
+  it blindly (see above).
+- **How to wait.** One create per command call. The wait is its own separate
+  short step: a single wait of at most about 60 seconds per call (for a longer
+  `retry_after_ms`, several such steps). Never put the sleep and the create in
+  one loop inside one command: if the loop is killed, it can leave a create with
+  an unknown outcome. This bounded wait is the one exception to the "never a
+  sleep-loop" rule used for polling, which stays as written.
+- **One at a time.** Never fire creates in parallel. Create one report, poll it
+  to the end, then create the next.
+- **Delete only a report you created yourself and no longer need** (a mistaken
+  request, say). Deleting does not free a place right away (the place stays taken
+  for roughly as long as the report would have run), so never delete reports to make room, and
+  never tell the user to delete reports.
+- **Use other sources first.** Before creating a v1 report, check whether the
+  warehouse or the standard (v3) reports already answer the question. Keep a v1
+  report to the accounts, columns and dates actually needed, and prefer one
+  report over several where one can serve the question.
 
 ## Hard rules
 
@@ -1171,7 +1219,8 @@ These supersede other instructions:
   `--profile-id`, never a bare `--seller-id`.
 - **Branch on `failure_kind`, never on HTTP status.**
 - **Presigned urls take no auth header.** Export and report download urls are
-  fetched with no Bearer and gunzipped; poll across turns, never a sleep-loop.
+  fetched with no Bearer and gunzipped; poll across turns, never a sleep-loop (the one bounded wait between
+  refused v1 creates is the exception in "The shared v1 report limit").
 - **Never expose internal slugs or ids in user-facing text.** Refer to brands
   by display name; resolve identifiers silently when calling the harness.
 - **Do not fabricate account data.** If a call fails or returns nothing, say

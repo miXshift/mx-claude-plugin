@@ -232,7 +232,7 @@ the notes before calling. The operations, used in the order below:
 | `dsp.get_report` | Poll a v3 report (IN_PROGRESS, SUCCESS, FAILURE). SUCCESS carries the presigned `location` url. |
 | `reporting_v1.create_report` | Submit a UNIFIED (v1) report. The only way to reach DSP data older than 90 days. |
 | `reporting_v1.retrieve_report` | Poll a v1 report (PENDING, PROCESSING, COMPLETED, FAILED, DELETED). |
-| `reporting_v1.delete_report` | Cancel a v1 report, and the way to free a slot when create is refusing new reports. |
+| `reporting_v1.delete_report` | Cancel a v1 report you created and no longer need. It does not free a place for new reports right away. |
 | `dsp.list_campaigns` | Campaigns, with budgets, flights and state. |
 | `dsp.list_ad_groups` | Line items, with `inventoryType`, bid, flights and state. |
 | `dsp.list_ad_creatives` | The advertiser's creatives, including console-built ones. |
@@ -972,7 +972,7 @@ published list, so do not branch exhaustively on four values.
 
 **Expect minutes, and poll ACROSS TURNS.** Measured generation times on one
 advertiser ranged from 4m37s to 32m28s, and window size did not predict it. Tell
-the user it is generating and check again on a later turn; never sleep-loop.
+the user it is generating and check again on a later turn; never sleep-loop. (The one bounded wait between refused creates, below, is the only exception.)
 
 `COMPLETED` carries `completedReportParts`, an **array**. Iterate all of it,
 because the `PARTITIONED_*` formats split deliberately. Fetch each `url` with a
@@ -982,14 +982,17 @@ for fresh ones.
 
 ### When create refuses a new report
 
-Only **two** v1 reports can be in flight at once. A third is refused, and
-**waiting does not clear it** — the usual "back off and retry" is wrong here and
-will loop forever. Either wait for one to reach a terminal status, or free a slot:
+Amazon limits how many v1 reports the application can run at once (two by our
+measurement), and that limit is shared by all MixShift customers, so a refused
+create is usually someone else's report in the way, not a problem with this
+request. Wait and resend the same create; do not delete reports to make room.
+The full handling (what to tell the user, how long to wait, how many tries) is
+in `mx-amazon-ads`, "The shared v1 report limit" (one create per command call,
+with the wait as its own short step, never a sleep-and-create loop). Create one report at a time
+and poll it to the end before the next, and prefer one report over several.
 
-```bash
-mixshift ads call reporting_v1.delete_report --legacy-seller-id <id> \
-  --body '{"reportIds":["<reportId>"]}' --json
-```
+Delete a report (`reporting_v1.delete_report`, body `{"reportIds":["<reportId>"]}`)
+only when you created it yourself and no longer need it.
 
 ### Narrowing a report
 
@@ -1149,7 +1152,8 @@ message is printed to stderr. Each kind also maps to a distinct exit code.
 | `reauth_required` | 5 | The 401 case. Do NOT jump to "re-authorize": work the order in "When a DSP read fails" — another merchant first, then re-authorize, and only then the no-DSP-API-access possibility. |
 | `merchant_inactive` | 13 | The merchant is **not active for Amazon Ads** in MixShift, so Amazon will not serve data for it. Nothing was sent to Amazon. **Terminal: never retry, and do not attempt the rest of a change set.** Tell the user to activate the merchant in the MixShift platform, then re-run. Do NOT tell them to re-authorize: the connection is working, this is an activation setting. |
 | `profile_not_authorized` | 14 | Amazon denies this profile to the advertising login the merchant is connected through. The MixShift credential is fine, so re-authorizing changes nothing. **Terminal: never retry unchanged.** Ask the user to check that the advertising login has access to that advertiser in Amazon Ads, or to contact MixShift support so it can be re-mapped. |
-| `throttled` | 8 | Amazon is rate-limiting. Wait a moment and retry. |
+| `throttled` | 8 | Amazon is rate-limiting. Wait a moment and retry. For `reporting_v1.create_report` with `concurrency_cap`, it is the shared v1 report limit: see "When create refuses a new report". |
+| `paced` | 8 | MixShift held a `reporting_v1.create_report` back before sending because another report is running. Wait `retry_after_ms` and resend the same create: see "When create refuses a new report". |
 | `invalid_request` | 15 | MixShift refused the request before anything reached Amazon (an unknown operation, a parameter it does not take, a missing one). The message says what is wrong; `fix`, when present, says what to change. **Never resend it unchanged.** Fix it and call again. |
 
 A DSP write adds `insufficient_scope` (exit 11: the credential cannot write; hand
@@ -1164,7 +1168,7 @@ exception is `unknown`: one retry, then report it). See `mx-amazon-ads` "Reactiv
 **If a failure carries `request_outcome: "unknown"`** (the message says the call
 may still have gone through), the report you were creating may already exist.
 Do not resend `dsp.create_report` or `reporting_v1.create_report` blindly: a v1
-resend makes a second report that holds one of the two slots. Follow the
+resend makes a second report that takes up one of the few places. Follow the
 unknown-outcome rule in `mx-amazon-ads` ("Reactive error handling").
 
 Four DSP-specific cases that need their own handling:
@@ -1173,10 +1177,11 @@ Four DSP-specific cases that need their own handling:
   the 90-day wall, and it is the most likely error you will see on this skill.
   It is NOT an access or permissions problem and it will never succeed on retry.
   Rebuild the request against `reporting_v1.create_report` instead.
-- **A `throttled` failure on `reporting_v1.create_report`** means two reports are
-  already generating, not that you are calling too fast. Waiting does not clear
-  it. Poll the reports you have, or free a slot with
-  `reporting_v1.delete_report`.
+- **A `throttled` (`concurrency_cap`) or `paced` failure on
+  `reporting_v1.create_report`** is the small limit Amazon sets on the application,
+  shared by all MixShift customers, not a problem with the request or the call
+  rate. Wait and resend the same create; see "When create refuses a new report"
+  above.
 
 - **HTTP 403 on create/get** usually means the selected login lacks DSP access
   for that advertiser, or a region mismatch between the login and the DSP
@@ -1228,9 +1233,9 @@ These supersede other instructions:
   an older console export. Offer the `*Promoted` metrics for like-for-like.
 - **Do not promise a number of years of DSP history.** Retention is deep, but the
   data begins when the advertiser's DSP activity began.
-- **A v1 429 on create means two reports are already in flight, not that you are
-  going too fast.** Backing off never clears it. Wait for one to finish or delete
-  one with `reporting_v1.delete_report`.
+- **A v1 429 on create is the shared v1 report limit, not you going too fast.**
+  Wait and resend the same create, as "When create refuses a new report" says.
+  Never delete reports to make room.
 - **Discover the DSP advertiser id first, starting at
   `accounts.list_manager_accounts`.** The advertiser id is NOT the `profileId`
   or `legacySellerId`. Read `linkedAccounts[]` rows of type

@@ -1215,6 +1215,7 @@ describe('exitCodeForKind', () => {
       ads_not_configured: 6,
       merchant_not_found: 7,
       throttled: 8,
+      paced: 8,
       report_fatal: 9,
       insufficient_scope: 11,
       // Amazon rejected the request itself. Terminal and caller-fixable, so it
