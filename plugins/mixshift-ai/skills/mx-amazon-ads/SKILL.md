@@ -1078,7 +1078,9 @@ never retry it in a loop:
   For `reporting.create_report`, resending the identical body is the way to
   check: if the first one landed, Amazon answers 425 naming that report. For
   `reporting_v1.create_report`, a resend makes a second report, so resend at
-  most once and tell the user a duplicate may exist.
+  most once and tell the user a duplicate may exist. (This is about an unknown
+  outcome only. A create that was refused outright made no report; see "The
+  shared v1 report limit".)
 - **Reads** never carry this field and are always safe to retry.
 
 | `failure_kind` | Exit | What it means / what to tell the user |
@@ -1093,7 +1095,7 @@ never retry it in a loop:
 | `profile_not_authorized` | 14 | Amazon denies this profile to the advertising login the merchant is connected through. The MixShift credential is fine, so re-authorizing changes nothing. **Terminal: never retry unchanged.** Ask the user to check that the advertising login has access to that advertiser in Amazon Ads, or to contact MixShift support so it can be re-mapped. |
 | `ads_not_configured` | 6 | The Amazon Ads API is not enabled on the MixShift service. Contact MixShift ops. |
 | `merchant_not_found` | 7 | The selector matched no profile. Re-run `ads profiles` and pick a listed row (use its `legacySellerId`). A multi-marketplace selector returns a `candidates` list; pick the marketplace and re-run. |
-| `throttled` | 8 | Amazon is rate-limiting (Ads limits are dynamic). Wait a moment and retry; a `retry_after_ms` may be present. **If `concurrency_cap` is true** (report creation), Amazon is capping reports already running, not the request rate: waiting alone does not clear it. Free a slot by deleting a report you no longer need, or wait for one to finish. |
+| `throttled` | 8 | Amazon is rate-limiting (Ads limits are dynamic). Wait a moment and retry; a `retry_after_ms` may be present. **If `concurrency_cap` is true** (report creation), this is the shared v1 report limit, not the request rate: follow "The shared v1 report limit" below (wait about 60 seconds, resend the same create). |
 | `insufficient_scope` | 11 | The credential cannot write (writes need `ads:write`). Hand the user the change list; an admin must issue a write-capable credential. Do NOT retry. |
 | `upstream_unavailable` | 1 | Amazon's side failed (a server error). Reads were already retried by the service; retry a read later. A committed write was NOT retried and may have applied: re-list before resending. A report create carries `request_outcome` (see above). |
 | `host_unreachable` | 1 | The service is unreachable or did not answer in time. If `request_outcome` is `unknown`, see above; otherwise check the network and retry. |
@@ -1133,6 +1135,38 @@ Notes:
 - `ads_not_configured` may currently degrade to `unknown` with the server's
   friendly text preserved if the client build predates that kind; treat the
   friendly message as authoritative either way.
+
+### The shared v1 report limit (`reporting_v1.create_report`)
+
+Amazon lets one application run only a few v1 reports at the same time: two by
+our measurement (the Amazon documentation says it can be as low as one and may
+vary). That allowance is shared by ALL MixShift customers, not per customer, so
+the report in the way may belong to someone else. It is not an error in the
+user's request. Say so in one or two sentences, for example: "Amazon allows only
+a couple of these reports to run at once across all MixShift customers, and
+the places are taken right now, so I'm waiting and will try again."
+
+- **Two shapes, same handling.** MixShift may refuse before sending: `paced`
+  with a `retry_after_ms` and a message that another report is running. Or
+  Amazon refuses: `throttled` with `concurrency_cap: true`. (An older CLI build
+  may label a `paced` answer `unknown`; go by the message and `retry_after_ms`.)
+- **Wait and resend the SAME create.** On `paced`, wait `retry_after_ms`. On
+  `throttled` with `concurrency_cap`, wait about 60 seconds. Try up to about 10
+  times (roughly 10 to 15 minutes), telling the user once that you are waiting
+  for the shared limit and why. If it is still refused, stop, say so, and offer
+  to try again later. A resend after a refusal is safe because a refused create
+  made no report. A create whose outcome is unknown (timeout, network error) is
+  different: never resend it blindly (see above).
+- **One at a time.** Never fire creates in parallel. Create one report, poll it
+  to the end, then create the next.
+- **Delete only a report you created yourself and no longer need** (a mistaken
+  request, say). Deleting does not free a place right away (a place stayed taken
+  for about the report's run time), so never delete reports to make room, and
+  never tell the user to delete reports.
+- **Use other sources first.** Before creating a v1 report, check whether the
+  warehouse or the standard (v3) reports already answer the question. Keep a v1
+  report to the accounts, columns and dates actually needed, and prefer one
+  report over several where one can serve the question.
 
 ## Hard rules
 
