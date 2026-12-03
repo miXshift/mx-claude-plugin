@@ -644,6 +644,15 @@ encodes on both channels, so you can spot them anywhere else:
    still open, recovered, or no traffic (no traffic is usually stock or suppression, not
    recovery).
 
+**Inventory (Seller Central): one more trap, outside the battery.** The battery serves stock on
+Vendor Central only (the `inventory` block); Seller Central stock is not in the battery yet, so a
+Seller Central stock or month-end sellable figure is a query you write. Never sum
+`mws_inventory_history` rows: SKUs that share one FNSKU pool (commingled or stickerless, e.g. an
+FBA SKU and a merchant-fulfilled SKU on the same ASIN) each carry the pool's full quantities, so a
+row sum counts the same units two or three times. Run `shared/sql-library/LIB-INVENTORY-01.sql`
+(one value per pool per day, merchant-fulfilled rows left out; its header shows the one-day
+account total) and record it in the run record like any other query beyond the battery.
+
 Where the envelope and the battery both serve a figure, the envelope wins and the battery
 is the cross-check; a disagreement beyond tolerance is a finding (usually restatement).
 
