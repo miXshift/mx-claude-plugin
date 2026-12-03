@@ -265,8 +265,9 @@ export interface ReportFailure {
   serviceOutcome?: string;
   /** `false` when the service deliberately did NOT retry the call itself. */
   automaticRetry?: boolean;
-  /** On `throttled` from report creation: Amazon is capping reports already
-   *  running, not the request rate, so waiting alone does not clear it. */
+  /** On `throttled` from report creation: Amazon's cap on reports running at
+   *  the same time is full (shared by all MixShift customers), not the request
+   *  rate. Wait about a minute and resend the same create. */
   concurrencyCap?: boolean;
   // --- the gateway error contract (D-117, mx-ops#144 P2/P3), read since P5 ---
   /** Who has to act: `request` (the caller's input), `account` (a MixShift
@@ -2003,7 +2004,7 @@ export function toReportFailure(
     message,
     amazonSellerId: strOrUndef(json.amazonSellerId),
     reportType: strOrUndef(json.reportType),
-    retryAfterMs: numOrUndef(json.retryAfterMs ?? json.retry_after_ms),
+    retryAfterMs: numOrUndef(json.retryAfterMs) ?? numOrUndef(json.retry_after_ms),
     reportId: strOrUndef(json.reportId),
     status: strOrUndef(json.status),
     candidates: parseCandidates(json.candidates),
@@ -2356,8 +2357,8 @@ function defaultFriendly(kind: ReportFailureKind, surface?: AmazonSurface): stri
       );
     case 'paced':
       return (
-        'MixShift held this back before sending it because another report is running. ' +
-        'Nothing was sent to Amazon. Wait the time given in retry_after_ms and send the same call again.'
+        'MixShift is spacing out these requests to stay inside a limit Amazon sets. ' +
+        'Wait a moment and send this again.'
       );
     case 'report_fatal':
       return (

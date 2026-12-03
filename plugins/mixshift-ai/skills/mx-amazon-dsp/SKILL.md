@@ -972,7 +972,7 @@ published list, so do not branch exhaustively on four values.
 
 **Expect minutes, and poll ACROSS TURNS.** Measured generation times on one
 advertiser ranged from 4m37s to 32m28s, and window size did not predict it. Tell
-the user it is generating and check again on a later turn; never sleep-loop.
+the user it is generating and check again on a later turn; never sleep-loop. (The one bounded wait between refused creates, below, is the only exception.)
 
 `COMPLETED` carries `completedReportParts`, an **array**. Iterate all of it,
 because the `PARTITIONED_*` formats split deliberately. Fetch each `url` with a
@@ -987,7 +987,8 @@ measurement), and that limit is shared by all MixShift customers, so a refused
 create is usually someone else's report in the way, not a problem with this
 request. Wait and resend the same create; do not delete reports to make room.
 The full handling (what to tell the user, how long to wait, how many tries) is
-in `mx-amazon-ads`, "The shared v1 report limit". Create one report at a time
+in `mx-amazon-ads`, "The shared v1 report limit" (one create per command call,
+with the wait as its own short step, never a sleep-and-create loop). Create one report at a time
 and poll it to the end before the next, and prefer one report over several.
 
 Delete a report (`reporting_v1.delete_report`, body `{"reportIds":["<reportId>"]}`)
@@ -1151,7 +1152,8 @@ message is printed to stderr. Each kind also maps to a distinct exit code.
 | `reauth_required` | 5 | The 401 case. Do NOT jump to "re-authorize": work the order in "When a DSP read fails" — another merchant first, then re-authorize, and only then the no-DSP-API-access possibility. |
 | `merchant_inactive` | 13 | The merchant is **not active for Amazon Ads** in MixShift, so Amazon will not serve data for it. Nothing was sent to Amazon. **Terminal: never retry, and do not attempt the rest of a change set.** Tell the user to activate the merchant in the MixShift platform, then re-run. Do NOT tell them to re-authorize: the connection is working, this is an activation setting. |
 | `profile_not_authorized` | 14 | Amazon denies this profile to the advertising login the merchant is connected through. The MixShift credential is fine, so re-authorizing changes nothing. **Terminal: never retry unchanged.** Ask the user to check that the advertising login has access to that advertiser in Amazon Ads, or to contact MixShift support so it can be re-mapped. |
-| `throttled` | 8 | Amazon is rate-limiting. Wait a moment and retry. |
+| `throttled` | 8 | Amazon is rate-limiting. Wait a moment and retry. For `reporting_v1.create_report` with `concurrency_cap`, it is the shared v1 report limit: see "When create refuses a new report". |
+| `paced` | 8 | MixShift held a `reporting_v1.create_report` back before sending because another report is running. Wait `retry_after_ms` and resend the same create: see "When create refuses a new report". |
 | `invalid_request` | 15 | MixShift refused the request before anything reached Amazon (an unknown operation, a parameter it does not take, a missing one). The message says what is wrong; `fix`, when present, says what to change. **Never resend it unchanged.** Fix it and call again. |
 
 A DSP write adds `insufficient_scope` (exit 11: the credential cannot write; hand

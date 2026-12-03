@@ -391,6 +391,22 @@ describe('adsCall unknown outcomes', () => {
     expect(r.friendly).toBe(body.friendly);
   });
 
+  it('passes a snake-case retry_after_ms through on a paced refusal', async () => {
+    const body = {
+      ok: false,
+      kind: 'paced',
+      friendly: 'Another report is running. Wait and send this again.',
+      retry_after_ms: 45000,
+      automaticRetry: false,
+    };
+    const fetchImpl = vi.fn().mockResolvedValueOnce(jsonResponse(429, body));
+    const r = await adsCall(CREATE, injected(fetchImpl));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.kind).toBe('paced');
+    expect(r.retryAfterMs).toBe(45000);
+  });
+
   const TIMEOUT = () =>
     new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 

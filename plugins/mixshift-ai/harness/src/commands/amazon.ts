@@ -1004,7 +1004,7 @@ async function startAndPollUntilReady(
   while (Date.now() < deadline) {
     const poll = await pollReport(runId, clientOpts);
     if (isReportFailure(poll)) {
-      if (poll.kind !== 'throttled') {
+      if (poll.kind !== 'throttled' && poll.kind !== 'paced') {
         pollFailure = poll;
         break;
       }
