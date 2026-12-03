@@ -20,7 +20,8 @@
 -- (SellerID, day, ASIN, FNSKU, InventoryCondition). The outer level adds
 -- the pools up per day and ASIN. Merchant-fulfilled rows
 -- (FulfillmentChannel 'DEFAULT', also 'Merchant', 'MFN', 'FBM') are not FBA
--- stock and are left out. pools and sku_rows show where a pool repeat was
+-- stock and are left out; a row with no channel (NULL, seen on old SKUs) is
+-- kept as FBA, as in the report battery. pools and sku_rows show where a pool repeat was
 -- collapsed (sku_rows > pools). A zero-stock test is unaffected by the
 -- repeat (a row sum is 0 exactly when every pool is 0); every count and
 -- total is not.
@@ -38,7 +39,8 @@
 --       FROM mws_inventory_history h
 --       WHERE h.SellerID = :seller_id
 --         AND h.DateTime = :end_date
---         AND h.FulfillmentChannel NOT IN ('DEFAULT', 'Merchant', 'MFN', 'FBM')
+--         AND (h.FulfillmentChannel IS NULL
+--              OR h.FulfillmentChannel NOT IN ('DEFAULT', 'Merchant', 'MFN', 'FBM'))
 --       GROUP BY h.ASIN, h.FNSKU, h.InventoryCondition
 --   ) p;
 -- A day the feed did not load gives no rows here and a NULL total with 0
@@ -78,7 +80,8 @@ FROM (
     WHERE h.SellerID = :seller_id
       AND h.DateTime BETWEEN :start_date AND :end_date
       AND (:asin IS NULL OR h.ASIN = :asin)
-      AND h.FulfillmentChannel NOT IN ('DEFAULT', 'Merchant', 'MFN', 'FBM')
+      AND (h.FulfillmentChannel IS NULL
+           OR h.FulfillmentChannel NOT IN ('DEFAULT', 'Merchant', 'MFN', 'FBM'))
     GROUP BY h.SellerID, DATE(h.DateTime), h.ASIN, h.FNSKU, h.InventoryCondition
 ) p
 GROUP BY p.snapshot_date, p.ASIN

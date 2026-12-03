@@ -75,7 +75,7 @@ describe('LIB-INVENTORY-01', () => {
       expect(sql, c).toContain(`SUM(p.${c})`);
     }
     expect(sql).not.toMatch(/SUM\(h\./); // never a sum over raw rows
-    expect(sql).toContain("h.FulfillmentChannel NOT IN ('DEFAULT', 'Merchant', 'MFN', 'FBM')");
+    expect(sql).toMatch(/h\.FulfillmentChannel IS NULL\s+OR h\.FulfillmentChannel NOT IN \('DEFAULT', 'Merchant', 'MFN', 'FBM'\)/);
     expect(sql).toContain(':asin IS NULL OR h.ASIN = :asin');
     expect(sql).toMatch(/GROUP BY p\.snapshot_date, p\.ASIN/);
     expect(sql).toMatch(/ORDER BY snapshot_date, asin/); // deterministic paging
@@ -100,6 +100,7 @@ describe('every library query that reads mws_inventory_history quantities', () =
         expect(sql, `${f}: ${s}`).toContain(`HAVING ${s} = 0`);
       }
     }
-    expect(readers.sort()).toEqual(['CS-29.sql', 'LIB-INVENTORY-01.sql']);
+    // Every reader obeys the rule above; new safe readers are fine, the two known ones must be there.
+    expect(readers).toEqual(expect.arrayContaining(['CS-29.sql', 'LIB-INVENTORY-01.sql']));
   });
 });
