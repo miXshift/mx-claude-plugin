@@ -74,6 +74,8 @@ Claude: ✓ Signed in as you@yourcompany.com. You have 8 active brands.
 
 The chat-driven path uses the device-code variant of the flow under the hood — fits comfortably within Cowork's per-command time budget.
 
+This is also how you sign in from a remote or cloud session (Claude Code on the web, the claude.ai app with the MixShift plugin, Cowork): say "sign in to MixShift", Claude gets a link and a code, and you open the link and enter the code. Nothing has to reach back to the machine the session runs on. Ask for one sign-in at a time: each new request replaces the earlier code, and Claude tells you when an earlier link no longer works.
+
 ### Method 2 — CLI direct (terminal, no Claude)
 
 If you're in your own terminal:
@@ -82,14 +84,18 @@ If you're in your own terminal:
 mixshift auth login --person-label you@yourcompany.com
 ```
 
-This opens your default browser via PKCE (Proof Key for Code Exchange), spins up a local callback server, and waits for you to complete sign-in. Returns when the browser callback hits.
+This opens your default browser via PKCE (Proof Key for Code Exchange), spins up a local callback server, and waits for you to complete sign-in. Returns when the browser callback hits. The wait is bounded: if the browser has not come back within 3 minutes, sign-in stops and tells you to sign in with a code instead (`--mode device`).
 
-If your environment can't open a browser (headless WSL, container, SSH'd shell), the harness auto-falls-back to the device-code flow and prints a URL you can open on any device:
+In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork, an SSH shell, or a Linux machine with no display) your browser cannot reach the local callback, so the default `--mode auto` skips the browser and goes straight to the device-code flow, saying so in one line. It also falls back to device-code when the browser cannot be opened. Either way it prints a link and a code you can use on any device:
 
 ```
-Browser didn't respond; switching to device-code flow.
-Open this URL on any machine: https://mcp.mixshift.io/login?device_code=...
+MixShift device-code login
+  1. Open this URL in any browser:
+     https://mcp.mixshift.io/login?device_code=...
+  2. If the page asks for a code, type: ABCD-EFGH
 ```
+
+If the detection guesses wrong, set `MIXSHIFT_REMOTE_SESSION=1` (always use a code) or `MIXSHIFT_REMOTE_SESSION=0` (always try the browser first).
 
 ### Method 3 — Scripted / CI
 
@@ -119,7 +125,8 @@ All auth state lives under `~/.mixshift/` on your local machine:
 ```
 ~/.mixshift/
 ├── auth/
-│   └── credentials      # JSON, 0600 permissions — tokens + identity
+│   ├── credentials      # JSON, 0600 permissions — tokens + identity
+│   └── device-codes.json  # which sign-in code this machine is waiting on (hashes, not the codes)
 ├── profile.yaml         # Your email + plugin defaults overrides
 ├── clients/             # Per-brand context directories
 ├── telemetry/           # Local event queue (when telemetry enabled)

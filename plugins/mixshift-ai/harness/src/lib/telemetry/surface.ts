@@ -251,10 +251,17 @@ const COWORK_CLOUD_MARKER = '/sessions/…/.remote-plugins/ (anchored)';
  * Claude Code engine signal. The durable signal is a first-class COWORK_* env var.
  */
 function isCloudCoworkPath(): boolean {
-  return runtimePaths().some((p) => {
-    const s = p.toLowerCase().replace(/\\/g, '/');
-    return s.includes('/sessions/') && /(^|\/)\.remote-plugins(\/|$)/.test(s);
-  });
+  return runtimePaths().some(isCloudSessionPayloadPath);
+}
+
+/**
+ * The anchored cloud-session payload match for ONE path (see isCloudCoworkPath).
+ * Exported for sign-in (lib/auth/remote-session.ts): whatever the host, a payload
+ * on this substrate runs in a cloud or VM session the person's browser cannot reach.
+ */
+export function isCloudSessionPayloadPath(path: string): boolean {
+  const s = path.toLowerCase().replace(/\\/g, '/');
+  return s.includes('/sessions/') && /(^|\/)\.remote-plugins(\/|$)/.test(s);
 }
 
 /**
@@ -299,7 +306,7 @@ function detectCowork(): DetectorSurface | null {
  *   - process.argv[1]: the invoked cli.js path.
  *   - import.meta.url: this module's own location (bundled into cli.js).
  */
-function runtimePaths(): string[] {
+export function runtimePaths(): string[] {
   const paths: string[] = [];
   if (process.env.CLAUDE_PLUGIN_ROOT) paths.push(process.env.CLAUDE_PLUGIN_ROOT);
   if (process.argv[1]) paths.push(process.argv[1]);

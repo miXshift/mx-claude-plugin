@@ -18,10 +18,17 @@
  *     response carries the same tokens as PKCE.
  *
  *   Auto (default)
- *     Try PKCE first. If `open()` throws (no browser available — common
- *     in headless WSL / containers / claude.ai), fall back to
- *     device-code with a one-line stderr notice. Pass --no-fallback to
- *     turn auto into hard PKCE for dev/debug.
+ *     In a session the person's browser cannot reach (remote-session.ts:
+ *     Claude Code cloud sessions, the claude.ai app, Cowork, SSH, no
+ *     display), go straight to device-code with a one-line stderr notice.
+ *     Otherwise try PKCE first; if the browser cannot be opened (the opener
+ *     throws or exits non-zero), fall back to device-code with a one-line
+ *     stderr notice. Pass --no-fallback to turn auto into hard PKCE for
+ *     dev/debug.
+ *
+ *   The PKCE wait for the browser callback is bounded (3 minutes by
+ *   default, PKCE_CALLBACK_TIMEOUT_MS). When it runs out the login stops
+ *   and says to sign in with a code instead; it never waits indefinitely.
  *
  * Successful login saves `datahub` creds via saveDatahub, fires a
  * best-effort post-login brand discovery (parity with the legacy
@@ -54,8 +61,23 @@ import {
   countByActivity,
 } from '../clients/index.js';
 import { resolveDefaultApiBase } from '../net/api-base.js';
+import { detectRemoteSession, type RemoteSessionCheck } from './remote-session.js';
+import {
+  recordIssuedDeviceCode,
+  findSupersededDeviceCode,
+  forgetDeviceCodes,
+  replacedCodeNotice,
+  supersededCodeMessage,
+  EXPIRED_CODE_MESSAGE,
+} from './device-code-ledger.js';
 
-const PKCE_CALLBACK_TIMEOUT_MS = 10 * 60 * 1000; // 10 min
+/** How long browser sign-in waits for the browser to call back before it
+ *  stops and points at code sign-in. A person at a desktop finishes well
+ *  inside this; a remote session never would. */
+export const PKCE_CALLBACK_TIMEOUT_MS = 3 * 60 * 1000;
+/** How long the default opener is watched for an immediate failure
+ *  (command missing, no browser configured) before it counts as opened. */
+const OPENER_EXIT_GRACE_MS = 1_500;
 const DEVICE_POLL_INTERVAL_MS = 3_000;
 const DEVICE_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 const HTTP_REQUEST_TIMEOUT_MS = 30_000;
@@ -81,6 +103,11 @@ export interface RunAuthLoginOptions {
    *  package. Tests use this to capture the login URL and simulate
    *  the browser→localhost callback without launching a real browser. */
   openBrowser?: (url: string) => Promise<void>;
+  /** Override remote-session detection (auto mode). Defaults to
+   *  detectRemoteSession() over this process; tests pin it. */
+  detectRemote?: () => RemoteSessionCheck;
+  /** Override the browser-callback wait (default PKCE_CALLBACK_TIMEOUT_MS). Tests only. */
+  pkceCallbackTimeoutMs?: number;
 }
 
 export interface AuthLoginResult {
@@ -104,6 +131,7 @@ interface ResolvedOptions {
   dataDirOverride?: string;
   postLoginDiscovery: boolean;
   openBrowser: (url: string) => Promise<void>;
+  pkceCallbackTimeoutMs: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -130,6 +158,8 @@ export interface InitDeviceFlowOptions {
   personLabel: string;
   deviceLabel?: string;
   clientId?: string;
+  /** Where the device-code ledger lives (see device-code-ledger.ts). */
+  dataDirOverride?: string;
 }
 
 export interface InitDeviceFlowResult {
@@ -141,6 +171,10 @@ export interface InitDeviceFlowResult {
   person_label: string;
   device_label: string;
   client_id: string;
+  /** Present (true) only when this init replaced a code from this machine
+   *  that was still waiting; `notice` then says so in plain words. */
+  superseded_earlier_code?: true;
+  notice?: string;
 }
 
 export async function initDeviceFlow(
@@ -167,6 +201,11 @@ export async function initDeviceFlow(
     opts.personLabel,
     clientId,
   );
+  const replaced = await recordIssuedDeviceCode(
+    init.deviceCode,
+    init.expiresAt,
+    opts.dataDirOverride,
+  );
 
   return {
     device_code: init.deviceCode,
@@ -176,6 +215,9 @@ export async function initDeviceFlow(
     person_label: opts.personLabel,
     device_label: deviceLabel,
     client_id: clientId,
+    ...(replaced
+      ? { superseded_earlier_code: true as const, notice: replacedCodeNotice(replaced) }
+      : {}),
   };
 }
 
@@ -194,13 +236,17 @@ export interface PollDeviceFlowOptions {
 }
 
 export interface PollDeviceFlowResult {
-  state: 'pending' | 'approved' | 'expired';
+  /** `superseded`: a later device-init on this machine replaced this code
+   *  (distinct from `expired`: the code timed out or the service lost it). */
+  state: 'pending' | 'approved' | 'expired' | 'superseded';
   /** Set when state === 'approved'. Carries the same shape as
    *  runAuthLogin's result; tokens are already persisted to disk. */
   result?: AuthLoginResult;
-  /** Set when state === 'expired' or on poll-error envelope; the chat
-   *  skill should restart the flow from initDeviceFlow. */
+  /** Set when state is 'expired' or 'superseded': the service's error code,
+   *  or `device_code_superseded`. */
   error?: string;
+  /** Set when state is 'expired' or 'superseded': what to do next, in plain words. */
+  message?: string;
 }
 
 export async function pollDeviceFlow(
@@ -213,6 +259,11 @@ export async function pollDeviceFlow(
   const pollIntervalMs = opts.pollIntervalMs ?? DEVICE_POLL_INTERVAL_MS;
   const postLoginDiscovery = opts.postLoginDiscovery ?? true;
 
+  // Was this code replaced by a later device-init here? The service itself
+  // still holds it, so it is asked first: an approval is collected either way,
+  // and only a pending or dead superseded code reports `superseded`.
+  const superseded = await findSupersededDeviceCode(opts.deviceCode, opts.dataDirOverride);
+
   const startedAt = Date.now();
   // First poll fires immediately (no initial wait) so a fast user gets
   // the answer right away.
@@ -224,10 +275,18 @@ export async function pollDeviceFlow(
     firstAttempt = false;
 
     const poll = await devicePoll(apiBase, opts.deviceCode);
+    if (superseded && (!poll.ok || poll.state === 'pending')) {
+      return {
+        state: 'superseded',
+        error: 'device_code_superseded',
+        message: supersededCodeMessage(superseded),
+      };
+    }
     if (!poll.ok) {
       return {
         state: 'expired',
         error: poll.error,
+        message: EXPIRED_CODE_MESSAGE,
       };
     }
     if (poll.state === 'approved') {
@@ -243,12 +302,14 @@ export async function pollDeviceFlow(
         dataDirOverride: opts.dataDirOverride,
         postLoginDiscovery,
         openBrowser: defaultOpenBrowser,
+        pkceCallbackTimeoutMs: PKCE_CALLBACK_TIMEOUT_MS,
       };
       const datahub = toDatahubCreds(resolved, poll);
       // Revoke the session this machine is replacing (best-effort) so
       // re-logins don't accumulate orphan rows in the admin session list.
       await revokeReplacedSession(opts.dataDirOverride);
       await saveDatahub(datahub, opts.dataDirOverride);
+      await forgetDeviceCodes(opts.deviceCode, opts.dataDirOverride);
 
       const result: AuthLoginResult = {
         ok: true,
@@ -363,15 +424,31 @@ const defaultOpenBrowser = async (url: string): Promise<void> => {
     stdio: 'ignore',
     shell: true,
   });
-  // Don't fail the call if the spawn errors asynchronously; the caller's
-  // callback timeout handles "browser never opened" anyway. But surface
-  // immediate failures (command not found, EACCES, etc.) so auto-mode
-  // can fall back to device-code.
+  // Surface immediate failures so auto-mode can fall back to device-code.
+  // With shell:true the spawn itself almost always succeeds (it starts a
+  // shell); a missing opener or "no browser configured" shows up as the
+  // shell EXITING non-zero (127 for command not found, xdg-open's 3/4).
+  // So watch the exit for a short grace window: a non-zero exit inside it is
+  // a failure; still running or exit 0 counts as opened. Anything slower is
+  // caught by the bounded callback wait.
   await new Promise<void>((resolve, reject) => {
-    child.once('error', reject);
-    // Spawn succeeds the moment the OS hands us a pid. Resolve on the
-    // next tick so an immediate-error handler has had a chance to fire.
-    setImmediate(() => resolve());
+    let settled = false;
+    const settle = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(grace);
+      fn();
+    };
+    const grace = setTimeout(() => settle(resolve), OPENER_EXIT_GRACE_MS);
+    grace.unref?.();
+    child.once('error', (err) => settle(() => reject(err)));
+    child.once('exit', (code) =>
+      settle(() =>
+        code !== null && code !== 0
+          ? reject(new Error(`the browser opener exited with code ${code}`))
+          : resolve(),
+      ),
+    );
   });
   child.unref();
 };
@@ -410,16 +487,34 @@ export async function runAuthLogin(
     dataDirOverride: opts.dataDirOverride,
     postLoginDiscovery: opts.postLoginDiscovery ?? true,
     openBrowser: opts.openBrowser ?? defaultOpenBrowser,
+    pkceCallbackTimeoutMs: opts.pkceCallbackTimeoutMs ?? PKCE_CALLBACK_TIMEOUT_MS,
   };
 
   let result: AuthLoginResult;
   let chosenMode: 'pkce' | 'device';
+  // auto only: the remote-session signal that sent it straight to device-code.
+  let remoteSignal: string | undefined;
+
+  // auto, unless --no-fallback (hard PKCE for debugging): a session the
+  // browser cannot reach goes straight to device-code.
+  const remote =
+    resolved.mode === 'auto' && !resolved.noFallback
+      ? (opts.detectRemote ?? detectRemoteSession)()
+      : { remote: false };
 
   if (resolved.mode === 'pkce') {
     chosenMode = 'pkce';
     result = await runPkceLogin(resolved);
   } else if (resolved.mode === 'device') {
     chosenMode = 'device';
+    result = await runDeviceLogin(resolved);
+  } else if (remote.remote) {
+    process.stderr.write(
+      `\nThis looks like ${remote.reason ?? 'a remote session'}, where your browser cannot reach ` +
+        `this machine, so sign-in uses a link and a code instead of opening a browser here.\n`,
+    );
+    chosenMode = 'device';
+    remoteSignal = remote.signal;
     result = await runDeviceLogin(resolved);
   } else {
     // auto: PKCE first, device-code fallback on browser-open failure
@@ -454,6 +549,7 @@ export async function runAuthLogin(
         mode: chosenMode,
         api_base: resolved.apiBase,
         client_id: resolved.clientId,
+        ...(remoteSignal ? { remote_session: remoteSignal } : {}),
       },
     },
     resolved.dataDirOverride,
@@ -505,6 +601,7 @@ async function runPkceLogin(opts: ResolvedOptions): Promise<AuthLoginResult> {
   const pkce = generatePkce();
   const { server, port, callbackPromise } = await startCallbackServer(
     pkce.state,
+    opts.pkceCallbackTimeoutMs,
   );
 
   try {
@@ -595,8 +692,35 @@ interface CallbackServerHandle {
   callbackPromise: Promise<CallbackResult>;
 }
 
+/**
+ * What browser sign-in says when the callback never arrives: the sentence the
+ * agent relays. Exported for tests and the CLI.
+ */
+export function browserSignInTimeoutMessage(timeoutMs: number): string {
+  const [n, unit] =
+    timeoutMs >= 60_000
+      ? [Math.round(timeoutMs / 60_000), 'minute']
+      : [Math.max(1, Math.round(timeoutMs / 1000)), 'second'];
+  const wait = `${n} ${unit}${n === 1 ? '' : 's'}`;
+  return (
+    `Browser sign-in did not finish within ${wait}, so it stopped waiting. ` +
+    'This happens when your browser cannot reach this machine, for example in a remote or cloud ' +
+    'session. Sign in with a code instead: say "sign in to MixShift" in chat (you get a link and a ' +
+    'code to enter), or run `mixshift auth login --mode device`.'
+  );
+}
+
+/** The browser callback never arrived within the bounded wait. */
+export class PkceCallbackTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(browserSignInTimeoutMessage(timeoutMs));
+    this.name = 'PkceCallbackTimeoutError';
+  }
+}
+
 function startCallbackServer(
   expectedState: string,
+  timeoutMs: number,
 ): Promise<CallbackServerHandle> {
   return new Promise((resolve, reject) => {
     let resolveCallback: (r: CallbackResult) => void = () => {};
@@ -608,13 +732,8 @@ function startCallbackServer(
     });
 
     const timeoutId = setTimeout(() => {
-      rejectCallback(
-        new Error(
-          `Login timed out after ${PKCE_CALLBACK_TIMEOUT_MS / 60000} minutes. ` +
-            `The browser callback never reached the local server.`,
-        ),
-      );
-    }, PKCE_CALLBACK_TIMEOUT_MS);
+      rejectCallback(new PkceCallbackTimeoutError(timeoutMs));
+    }, timeoutMs);
     timeoutId.unref();
 
     const server = createServer((req, res) => {
@@ -673,6 +792,10 @@ function startCallbackServer(
       clearTimeout(timeoutId);
       resolveCallback({ code });
     });
+
+    // A flow that ends another way (browser failed to open, exchange error)
+    // closes the server; the wait must not outlive it and reject later.
+    server.on('close', () => clearTimeout(timeoutId));
 
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
@@ -791,6 +914,12 @@ async function runDeviceLogin(
   opts: ResolvedOptions,
 ): Promise<AuthLoginResult> {
   const init = await deviceInit(opts);
+  const replaced = await recordIssuedDeviceCode(
+    init.deviceCode,
+    init.expiresAt,
+    opts.dataDirOverride,
+  );
+  if (replaced) process.stdout.write(`\n${replacedCodeNotice(replaced)}\n`);
 
   process.stdout.write(deviceLoginInstructions(init.loginUrl, init.deviceCode));
 
@@ -805,6 +934,7 @@ async function runDeviceLogin(
       const datahub = toDatahubCreds(opts, poll);
       await revokeReplacedSession(opts.dataDirOverride);
       await saveDatahub(datahub, opts.dataDirOverride);
+      await forgetDeviceCodes(init.deviceCode, opts.dataDirOverride);
       return {
         ok: true,
         mode: 'device',

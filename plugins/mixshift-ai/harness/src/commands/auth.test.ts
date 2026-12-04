@@ -593,6 +593,45 @@ describe('auth device-poll — additive org_brands on the approved result only',
   }
 });
 
+describe('auth device-init - a re-run says the earlier code no longer works (mx-ops#508)', () => {
+  it('records codes in --data-dir; the second run carries superseded_earlier_code and a notice', async () => {
+    const codes = ['AAAA-1111', 'BBBB-2222'];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => {
+        const code = codes.shift()!;
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            deviceCode: code,
+            loginUrl: `https://svc.example.test/login?device_code=${code}`,
+            expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }),
+    );
+    try {
+      for (let i = 0; i < 2; i++) {
+        await newProgram().parseAsync(
+          ['auth', 'device-init', '--person-label', 'sam@example.com', '--api-base', 'https://svc.example.test', '--data-dir', dataDir],
+          { from: 'user' },
+        );
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const first = nthJsonValue(0)!;
+    const second = nthJsonValue(1)!;
+    expect(first.device_code).toBe('AAAA-1111');
+    expect(first.notice).toBeUndefined();
+    expect(second.device_code).toBe('BBBB-2222');
+    expect(second.superseded_earlier_code).toBe(true);
+    expect(second.notice).toMatch(/^The earlier sign-in link and code from this machine \(the code starting AAAA\) no longer work\./);
+  });
+});
+
 describe('auth service-setup - raw path env names', () => {
   const ENV_KEYS = [
     'MIXSHIFT_SERVICE_CLIENT_SECRET',
