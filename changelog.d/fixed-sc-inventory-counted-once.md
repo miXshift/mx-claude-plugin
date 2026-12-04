@@ -1,0 +1,1 @@
+- **Seller Central FBA stock totals now count each pooled unit once.** When several of your SKUs share one stock pool, Amazon delivers that pool's full quantity on every SKU row. Claude now takes the pool's quantity once per day when it adds up FBA stock for an ASIN or an account, so stock totals match the units Amazon holds for you.

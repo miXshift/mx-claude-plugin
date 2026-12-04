@@ -16,7 +16,7 @@ description: >
   Routes through the same Bearer token as the warehouse. Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.2.9"
+  version: "0.2.10"
   author: "MixShift"
 trigger_phrases:
   - live campaign state
@@ -360,9 +360,9 @@ mixshift ads call sd.list_creative_moderations --legacy-seller-id <id> \
 ```
 
 These enums are **upper case** (`IMAGE`, `VIDEO`, `APPROVED`), unlike the
-lowercase enums of the rest of SD. If `mixshift ads operations` does not list
-the SD creative operations yet, the MixShift service has not been updated: say
-so rather than trying another operation.
+lowercase enums of the rest of SD. The SD creative operations are in the
+catalog; if `mixshift ads operations` does not list one, say so rather
+than trying another operation.
 
 ### Creative Asset Library (finding asset ids)
 
@@ -834,10 +834,10 @@ re-bid them with `sb.update_themes`. A theme carries no keyword text; its
 
 Every update item must change the state, the bid, or both. A theme target
 cannot be archived: pause it instead. Amazon refuses a theme bid change while
-the campaign has an enabled optimization rule. If `mixshift ads operations`
-does not list the theme operations yet, the MixShift service has not been
-updated: tell the user theme changes are not available yet rather than trying
-another operation.
+the campaign has an enabled optimization rule. The theme operations
+(`sb.list_themes`, `sb.update_themes`) are in the catalog; if
+`mixshift ads operations` does not list one, say so rather than trying another
+operation.
 
 **Sponsored Display (campaigns, ad groups, product ads, targets, creatives):**
 
