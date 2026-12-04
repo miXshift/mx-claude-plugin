@@ -9,6 +9,7 @@ import {
   runAuthLogin,
   initDeviceFlow,
   pollDeviceFlow,
+  PkceCallbackTimeoutError,
   type AuthLoginResult,
 } from '../lib/auth/login-flow.js';
 import { formatZodError } from '../lib/profile/format-error.js';
@@ -308,9 +309,14 @@ function registerLoginSubcommand(auth: Command): void {
     .command('login')
     .description(
       'Sign in to the MixShift warehouse via the mx-legacy-auth MCP ' +
-        'service. Opens a browser (PKCE) or falls back to a device-code ' +
-        'flow when no browser is available. Recommended over `auth setup` ' +
-        'for new installs — no IP whitelist, no raw MySQL credentials.',
+        'service. On your own computer it opens a browser (PKCE) and waits ' +
+        'up to 5 minutes for it. In a remote or cloud session (Claude Code ' +
+        'on the web, the claude.ai app, Cowork, SSH, no display) your browser ' +
+        'cannot reach this machine, so it gives you a link and a code ' +
+        '(device-code) instead. In chat, say "sign in to MixShift": the agent ' +
+        'gets the link and code for you, you open the link and enter the code. ' +
+        'Recommended over `auth setup` for new installs — no IP whitelist, no ' +
+        'raw MySQL credentials.',
     )
     .option(
       '--person-label <email>',
@@ -339,9 +345,11 @@ function registerLoginSubcommand(auth: Command): void {
     )
     .option(
       '--mode <flow>',
-      'Login flow: `pkce` (browser callback), `device` (device-code ' +
-        'paste-URL), or `auto` (PKCE first, fall back to device on ' +
-        'browser-open failure).',
+      'Login flow: `pkce` (browser callback, gives up after 5 minutes), ' +
+        '`device` (a link plus a code), or `auto`: device-code in a remote ' +
+        'or cloud session, otherwise PKCE with device-code if the browser ' +
+        'cannot open. Set MIXSHIFT_REMOTE_SESSION=1 (or 0) to override the ' +
+        'remote-session detection.',
       'auto',
     )
     .option(
@@ -389,7 +397,8 @@ function registerLoginSubcommand(auth: Command): void {
           {
             event_name: EventName.AuthFailed,
             outcome: 'failed',
-            error_class: 'login_threw',
+            error_class:
+              err instanceof PkceCallbackTimeoutError ? 'pkce_callback_timeout' : 'login_threw',
             duration_ms: Date.now() - startedAt,
             payload: { message: message.slice(0, 500) },
           },
@@ -539,21 +548,26 @@ function renderLoginResult(
 // ---------------------------------------------------------------------------
 // Two-phase device-code subcommands (for chat-skill orchestration).
 //
-// `mixshift auth login` blocks the CLI for up to 10 minutes waiting for the
-// browser callback. That doesn't fit chat hosts (Cowork, claude.ai) where
-// the Bash tool ceiling is ~45 seconds. These two short-lived commands let
-// the chat skill orchestrate the wait across multiple Bash invocations:
+// `mixshift auth login` blocks the CLI for up to 5 minutes waiting for the
+// browser callback (10 for a device code). That doesn't fit chat hosts
+// (Cowork, claude.ai) where the Bash tool ceiling is ~45 seconds. These two
+// short-lived commands let the chat skill orchestrate the wait across
+// multiple Bash invocations:
 //
 //   `auth device-init` → POST /auth/device/init, prints {device_code,
 //     login_url, ...} JSON, exits immediately. The skill shows login_url
-//     to the user and waits for them to confirm in chat.
+//     to the user and waits for them to confirm in chat. When it replaces a
+//     code from this machine that was still waiting, the JSON also carries
+//     superseded_earlier_code: true and a plain `notice` to relay.
 //
 //   `auth device-poll <device_code>` → polls /auth/device/poll for up to
-//     --max-wait-ms (default 30s). Prints {state: pending|approved|expired}
-//     JSON. On approved, saves the datahub creds + fires post-login
-//     discovery + emits AuthLoginCompleted, identical side effects to
-//     `auth login`. If still pending, the skill re-calls with the same
-//     device_code.
+//     --max-wait-ms (default 30s). Prints {state: pending|approved|expired|
+//     superseded} JSON. On approved, saves the datahub creds + fires
+//     post-login discovery + emits AuthLoginCompleted, identical side effects
+//     to `auth login`. If still pending, the skill re-calls with the same
+//     device_code. `superseded` means a later device-init replaced this code
+//     (see lib/auth/device-code-ledger.ts); `expired` means it timed out or
+//     the service no longer has it.
 //
 // The output is always JSON (`--json` flag is implicit) — these are
 // machine-friendly primitives designed for skill orchestration, not
@@ -879,9 +893,13 @@ function registerDeviceInitSubcommand(auth: Command): void {
   auth
     .command('device-init')
     .description(
-      'Initialize a device-code sign-in flow. Returns {device_code, ' +
-        'login_url, expires_at} as JSON and exits immediately. The chat ' +
-        'skill orchestrates the wait via `auth device-poll`. Humans ' +
+      'Initialize a device-code sign-in flow (a link plus a code; works in ' +
+        'remote and cloud sessions). Returns {device_code, login_url, ' +
+        'expires_at} as JSON and exits immediately. The chat skill ' +
+        'orchestrates the wait via `auth device-poll`. Run it once per ' +
+        'sign-in: a new run replaces a code from this machine that is still ' +
+        'waiting, and the JSON then carries superseded_earlier_code: true and ' +
+        'a `notice` to relay (use the new link; say so if sign-in already finished on the earlier one). Humans ' +
         'should use `auth login` instead.',
     )
     .option(
@@ -891,7 +909,8 @@ function registerDeviceInitSubcommand(auth: Command): void {
     .option('--device-label <label>', 'Device hostname-style label.')
     .option('--client-id <slug>', 'Surface-attribution client_id.')
     .option('--api-base <url>', 'mx-legacy-auth service URL.')
-    .action(async (opts: DeviceInitCliOptions, _cmd: Command) => {
+    .action(async (opts: DeviceInitCliOptions, cmd: Command) => {
+      const root = cmd.optsWithGlobals<RootOptions>();
       try {
         if (!opts.personLabel) {
           throw new Error(
@@ -904,6 +923,7 @@ function registerDeviceInitSubcommand(auth: Command): void {
           deviceLabel: opts.deviceLabel,
           clientId: opts.clientId,
           apiBase: opts.apiBase,
+          dataDirOverride: root.dataDir,
         });
         process.stdout.write(JSON.stringify(result, null, 2) + '\n');
         return;
@@ -934,9 +954,12 @@ function registerDevicePollSubcommand(auth: Command): void {
     .command('device-poll <deviceCode>')
     .description(
       'Poll a device-code sign-in flow for up to --max-wait-ms (default ' +
-        '30s). Returns {state, result?} as JSON. On approved, persists ' +
-        'tokens + runs post-login discovery. Used by the chat skill ' +
-        'after the user completes sign-in in their browser.',
+        '30s). Returns {state, result?} as JSON, state one of pending, ' +
+        'approved, expired (timed out or no longer known to the service) or ' +
+        'superseded (a later device-init on this machine replaced this code); ' +
+        'expired and superseded carry a plain `message` saying what to do. On ' +
+        'approved, persists tokens + runs post-login discovery. Used by the ' +
+        'chat skill after the user completes sign-in in their browser.',
     )
     .option(
       '--person-label <email>',

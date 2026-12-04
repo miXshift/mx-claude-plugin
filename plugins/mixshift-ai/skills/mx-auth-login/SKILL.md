@@ -44,6 +44,7 @@ Ask yourself one question: **will a human be present every time this credential 
 | User wants to query data now, says "sign in", first-run welcome | **Path A** (interactive, device-code) — the default |
 | "scheduled task", "cron", "runs at 9am", "automation", "CI", "when I'm not around", "service credential", auth failing inside a scheduled Cowork task | **Invoke the `mx-auth-service-setup` skill** — it orchestrates the whole machine-credential flow |
 | A MixShift command returned `not_authenticated`, "No credentials found", or "Run `mixshift auth login`" | **Path A**. The CLI ran, so the plugin is installed; the user just is not signed in (normal in every fresh Cowork sandbox) |
+| A remote or cloud session with a Bash tool: Claude Code on the web, the claude.ai app with the MixShift plugin, Cowork, an SSH shell | **Path A**. The person's browser cannot reach this machine, so sign-in is always a link plus a code. Never run `mixshift auth login` here |
 | claude.ai web, or any surface with no Bash tool at all | **Path D** (direct mode, paste token). Never for Cowork: Cowork has a Bash tool |
 | "I don't have a MixShift account", brand-new to MixShift, no login yet | **No-account handoff** (see "No MixShift account yet" below); registration lives on the web platform, not in the plugin |
 
@@ -74,9 +75,13 @@ One or two sentences, then move. Don't repeat the framing at each step.
 
 Accept anything that parses as `<local>@<domain>.<tld>`. If the user gives something that doesn't look like an email, push back gently and ask again. Don't accept partial values.
 
-## Path A — Interactive sign-in (Cowork, Claude Code, terminal)
+## Path A — Interactive sign-in (Cowork, Claude Code, the claude.ai app, terminal)
 
 Two-phase device-code orchestration. Cowork's Bash tool kills processes at ~45s, which is shorter than a typical browser sign-in, so the chat skill drives the flow across multiple short Bash calls instead of one long blocking call.
+
+In plain words, for the person in any session, remote or not: they say "sign in to MixShift"; you get a link and a code; they open the link and enter the code. This works in remote and cloud sessions (Claude Code on the web, the claude.ai app, Cowork) because nothing has to reach back to this machine. Do not run `mixshift auth login` from chat: it waits on a browser on this machine, which a remote session does not have. (In a remote session it now switches to a link and a code by itself, and its browser wait gives up after 5 minutes, but it still blocks the Bash call and hides the link until it ends.)
+
+**Run `device-init` once per sign-in.** Each run issues a new code and the plugin stops waiting on the earlier one. Re-run it only when `device-poll` says `expired` or `superseded`, or the person asks for a new link.
 
 **Step A1 — Initialize the sign-in:**
 
@@ -99,6 +104,8 @@ The CLI returns JSON immediately and exits:
 ```
 
 Capture `device_code` and `login_url`. The other fields don't need to be passed again; `device-poll` only needs `device_code` + `person_label`.
+
+If the JSON also carries `"superseded_earlier_code": true` and a `notice`, this run replaced a code that was still waiting (you sent a link earlier in the conversation). Relay the `notice` with the new link: *"Use the new link. If you already finished signing in on the earlier one, say so."* Keep the earlier `device_code`. If the person says they already finished on the earlier link, run `device-poll` on the earlier code once before the new one (the service still accepts it until it expires, so that sign-in is collected); otherwise poll only the new `device_code`.
 
 (If `mixshift` isn't found, e.g. it isn't on PATH inside this sandbox, run the same command via `node "$MIXSHIFT_CLI" auth device-init ...`. If `$MIXSHIFT_CLI` is also empty (normal in Cowork, which does not run the session hook that sets it), scan for the CLI with `find / -maxdepth 9 -type f -path '*/harness/dist/cli.js' 2>/dev/null`. **If that returns more than one path, take the highest version, not the first line.** A machine keeps every version it has ever installed. Skip any path under a `.trash` folder, and read each remaining copy's version from `.claude-plugin/plugin.json` in its plugin folder (the path minus `/harness/dist/cli.js`), not from the path text and not by running it: many paths carry no version, and text order is not version order (as text, `0.8.10` sorts before both `0.8.9` and `0.9.0`). Set `MIXSHIFT_CLI` to the path you picked, then use `node "$MIXSHIFT_CLI" ...`. Both being absent does not mean the plugin is missing; its CLI is in the plugin directory the scan finds. Say the CLI could not be found only after the scan has run to the end and printed no path; a scan that timed out or was stopped has not finished, so run it again before concluding anything. **In a resumed conversation, resolve the CLI again this way; never reuse an absolute `cli.js` path from earlier turns.** The plugin may have updated since, and an old path keeps running the old version.)
 
@@ -127,7 +134,8 @@ Default max-wait is 30s (fits comfortably under Cowork's Bash timeout). The CLI 
 
 - `{ "state": "approved", "result": { ... } }` — success. Tokens are already saved to `~/.mixshift/auth/credentials` and post-login discovery has fired. Move to the verify step.
 - `{ "state": "pending" }` — user hasn't completed sign-in yet. Ask politely (*"Still finishing? I'll check again."*) and re-call `device-poll` with the same `device_code`. Repeat up to a few times before bailing.
-- `{ "state": "expired", "error": "<reason>" }`: device code is no longer valid (typically 10 min limit on the server side). Restart from Step A1 with a fresh `device-init`.
+- `{ "state": "expired", "error": "<reason>", "message": "..." }`: device code is no longer valid (codes last 10 minutes, and a restart of the sign-in service also drops them). Restart from Step A1 with a fresh `device-init` and send the new link and code: *"That sign-in link expired. Here is a new one."*
+- `{ "state": "superseded", "error": "device_code_superseded", "message": "..." }`: you polled an older code that a later `device-init` replaced. Poll the newest `device_code` instead; if you no longer have it, run Step A1 again and send the new link and code.
 - `{ "ok": false, "error": "<message>" }`: the poll request itself couldn't reach `mcp.mixshift.io` (network/sandbox), not a sign-in state. Don't keep polling; go to **"If the sandbox is blocking sign-in"** below.
 
 One more case arrives in chat rather than in the poll JSON: the user reports the sign-in page rejected them with "Invalid email or password". If they are confident they have a MixShift account, have them retry (typo, stale password manager entry). If they are not sure they have an account at all, stop retrying and use **"No MixShift account yet"** below.

@@ -11,8 +11,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request as httpRequest } from 'node:http';
 
-import { runAuthLogin } from './login-flow.js';
+import {
+  runAuthLogin,
+  initDeviceFlow,
+  pollDeviceFlow,
+  browserSignInTimeoutMessage,
+  PkceCallbackTimeoutError,
+  PKCE_CALLBACK_TIMEOUT_MS,
+} from './login-flow.js';
 import { loadCredentials } from './credentials.js';
+import type { RemoteSessionCheck } from './remote-session.js';
 import { readQueue } from '../telemetry/queue.js';
 
 /**
@@ -47,6 +55,9 @@ function hitLocalhostCallback(
   });
   req.end();
 }
+
+/** Pins remote-session detection so auto mode is deterministic on any runner. */
+const LOCAL = (): RemoteSessionCheck => ({ remote: false });
 
 let testDir: string;
 
@@ -547,6 +558,7 @@ describe('runAuthLogin :: auto mode', () => {
     const result = await runAuthLogin({
       personLabel: 'alice@acmeco.com',
       mode: 'auto',
+      detectRemote: LOCAL,
       apiBase: 'https://mcp.test',
       dataDirOverride: testDir,
       postLoginDiscovery: false,
@@ -568,6 +580,7 @@ describe('runAuthLogin :: auto mode', () => {
       runAuthLogin({
         personLabel: 'alice@acmeco.com',
         mode: 'auto',
+      detectRemote: LOCAL,
         noFallback: true,
         apiBase: 'https://mcp.test',
         dataDirOverride: testDir,
@@ -600,6 +613,7 @@ describe('runAuthLogin :: auto mode', () => {
     const result = await runAuthLogin({
       personLabel: 'alice@acmeco.com',
       mode: 'auto',
+      detectRemote: LOCAL,
       apiBase: 'https://mcp.test',
       dataDirOverride: testDir,
       postLoginDiscovery: false,
@@ -612,6 +626,231 @@ describe('runAuthLogin :: auto mode', () => {
       String(u).includes('/auth/device'),
     );
     expect(deviceCalls).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// mx-ops#508: remote sessions, the bounded browser wait, superseded codes
+// ---------------------------------------------------------------------------
+
+describe('runAuthLogin :: auto mode in a remote session (mx-ops#508)', () => {
+  it('goes straight to device-code, never opens a browser, and says so in one line', async () => {
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/auth/device/init')) {
+        return jsonResponse(200, {
+          ok: true,
+          deviceCode: 'ABCD-EFGH',
+          loginUrl: 'https://mcp.test/login?device_code=ABCD-EFGH',
+          expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        });
+      }
+      if (url.endsWith('/auth/device/poll')) {
+        return jsonResponse(200, { ...validExchangeBody(), state: 'approved' });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', mockFetch);
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const openBrowser = vi.fn(async () => {});
+
+    const result = await runAuthLogin({
+      personLabel: 'alice@acmeco.com',
+      mode: 'auto',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      openBrowser,
+      detectRemote: () => ({
+        remote: true,
+        signal: 'claude_code_remote',
+        reason: 'a cloud Claude Code session (for example Claude Code on the web)',
+      }),
+    });
+
+    expect(result.mode).toBe('device');
+    expect(openBrowser).not.toHaveBeenCalled();
+    const notice = stderr.mock.calls.map((c) => String(c[0])).join('');
+    expect(notice).toContain(
+      'This looks like a cloud Claude Code session (for example Claude Code on the web), where your browser cannot reach this machine, so sign-in uses a link and a code instead of opening a browser here.',
+    );
+    const queue = await readQueue(testDir);
+    const completed = queue.find((e) => e.event_name === 'auth.login_completed');
+    expect(completed?.payload).toMatchObject({ mode: 'device', remote_session: 'claude_code_remote' });
+  }, 15_000);
+
+  it('--no-fallback keeps auto as hard PKCE even in a remote session', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const detectRemote = vi.fn(() => ({ remote: true, signal: 'ssh' as const, reason: 'an SSH session' }));
+
+    await expect(
+      runAuthLogin({
+        personLabel: 'alice@acmeco.com',
+        mode: 'auto',
+        noFallback: true,
+        apiBase: 'https://mcp.test',
+        dataDirOverride: testDir,
+        postLoginDiscovery: false,
+        openBrowser: async () => {
+          throw new Error('No display');
+        },
+        detectRemote,
+      }),
+    ).rejects.toThrow(/Failed to open browser/);
+    expect(detectRemote).not.toHaveBeenCalled();
+  });
+});
+
+describe('runAuthLogin :: the browser wait is bounded (mx-ops#508)', () => {
+  it('stops waiting when the callback never arrives and points at code sign-in', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    const err = await runAuthLogin({
+      personLabel: 'alice@acmeco.com',
+      mode: 'pkce',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      openBrowser: async () => {}, // the browser "opens" but never calls back
+      pkceCallbackTimeoutMs: 150,
+    }).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(PkceCallbackTimeoutError);
+    expect((err as Error).message).toBe(
+      'Browser sign-in did not finish within 1 second, so it stopped waiting. If your browser cannot reach this machine (for example in a remote or cloud session), sign in with a code instead: say "sign in to MixShift" in chat (you get a link and a code to enter), or run `mixshift auth login --mode device`. If you were still signing in, run it again.',
+    );
+  });
+
+  it('auto mode (not remote) times out the same way instead of hanging', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    await expect(
+      runAuthLogin({
+        personLabel: 'alice@acmeco.com',
+        mode: 'auto',
+        apiBase: 'https://mcp.test',
+        dataDirOverride: testDir,
+        postLoginDiscovery: false,
+        openBrowser: async () => {},
+        detectRemote: LOCAL,
+        pkceCallbackTimeoutMs: 150,
+      }),
+    ).rejects.toBeInstanceOf(PkceCallbackTimeoutError);
+  });
+
+  it('defaults to a 5-minute wait, named in the message', () => {
+    expect(PKCE_CALLBACK_TIMEOUT_MS).toBe(5 * 60 * 1000);
+    expect(browserSignInTimeoutMessage(PKCE_CALLBACK_TIMEOUT_MS)).toMatch(
+      /^Browser sign-in did not finish within 5 minutes, so it stopped waiting\..*If you were still signing in, run it again\.$/,
+    );
+  });
+});
+
+describe('device-init / device-poll :: superseded codes (mx-ops#508)', () => {
+  /** A fake sign-in service: issues the codes in order; poll answers from `states` (absent = 410). */
+  function fakeService(codes: string[], states: Record<string, 'pending' | 'approved'>, expiresInMs = 10 * 60_000) {
+    let next = 0;
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/auth/device/init')) {
+        const code = codes[next++]!;
+        return jsonResponse(200, {
+          ok: true,
+          deviceCode: code,
+          loginUrl: `https://mcp.test/login?device_code=${code}`,
+          expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+        });
+      }
+      if (url.endsWith('/auth/device/poll')) {
+        const code = JSON.parse(String(init?.body)).device_code as string;
+        const state = states[code];
+        if (state === 'approved') return jsonResponse(200, { ...validExchangeBody(), state: 'approved' });
+        if (state === 'pending') return jsonResponse(200, { ok: true, state: 'pending' });
+        return jsonResponse(410, { ok: false, error: 'device_code_unknown_or_expired' });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  const init = () =>
+    initDeviceFlow({ personLabel: 'alice@acmeco.com', apiBase: 'https://mcp.test', dataDirOverride: testDir });
+  const poll = (deviceCode: string) =>
+    pollDeviceFlow({
+      deviceCode,
+      personLabel: 'alice@acmeco.com',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      maxWaitMs: 1_000,
+      pollIntervalMs: 10,
+      postLoginDiscovery: false,
+    });
+
+  it('the first device-init carries no notice', async () => {
+    fakeService(['AAAA-1111'], {});
+    const first = await init();
+    expect(first.device_code).toBe('AAAA-1111');
+    expect(first.superseded_earlier_code).toBeUndefined();
+    expect(first.notice).toBeUndefined();
+  });
+
+  it('device-init over a pending code says it replaced the earlier one (without calling it dead)', async () => {
+    fakeService(['AAAA-1111', 'BBBB-2222'], {});
+    await init();
+    const second = await init();
+    expect(second.device_code).toBe('BBBB-2222');
+    expect(second.superseded_earlier_code).toBe(true);
+    expect(second.notice).toBe(
+      'This is a new sign-in link and code; it replaces the earlier one from this machine. Use the new link. If you already finished signing in on the earlier one, say so.',
+    );
+  });
+
+  it('device-init after the earlier code expired gives no notice (it was dead anyway)', async () => {
+    fakeService(['AAAA-1111', 'BBBB-2222'], {}, -1_000);
+    await init();
+    const second = await init();
+    expect(second.notice).toBeUndefined();
+  });
+
+  it('poll answers superseded for the replaced code, whether the service lost it or still has it pending', async () => {
+    fakeService(['AAAA-1111', 'BBBB-2222'], { 'BBBB-2222': 'pending' });
+    await init();
+    await init();
+
+    const gone = await poll('AAAA-1111'); // service: 410
+    expect(gone.state).toBe('superseded');
+    expect(gone.error).toBe('device_code_superseded');
+    expect(gone.message).toMatch(/^This sign-in code was replaced by a newer one when device-init ran again at /);
+
+    fakeService([], { 'AAAA-1111': 'pending' });
+    const pending = await poll('AAAA-1111');
+    expect(pending.state).toBe('superseded');
+  });
+
+  it('poll answers expired (not superseded) for a code that simply timed out', async () => {
+    fakeService(['AAAA-1111'], {});
+    await init();
+    const r = await poll('AAAA-1111'); // the current code, gone from the service
+    expect(r.state).toBe('expired');
+    expect(r.error).toBe('device_code_unknown_or_expired');
+    expect(r.message).toBe(
+      'This sign-in code has expired (codes last 10 minutes) or the sign-in service no longer has it. Run device-init again and give the person the new link and code.',
+    );
+  });
+
+  it('a replaced code the person already approved is still collected, and the next init has nothing to replace', async () => {
+    fakeService(['AAAA-1111', 'BBBB-2222', 'CCCC-3333'], { 'AAAA-1111': 'approved' });
+    await init();
+    await init();
+    const r = await poll('AAAA-1111');
+    expect(r.state).toBe('approved');
+    const { credentials } = await loadCredentials(testDir);
+    expect(credentials?.datahub?.access_token).toBe('eyJtest.token');
+
+    const third = await init();
+    expect(third.notice).toBeUndefined();
   });
 });
 
