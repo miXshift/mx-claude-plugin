@@ -555,7 +555,7 @@ tables:
   # ---------------------------------------------------------------------
 
   mws_inventory_history:
-    description: "Daily Seller Central inventory snapshots: FulfillableQuantity, Quantity, InboundShippedQuantity, InboundWorkingQuantity, InboundReceivingQuantity, TotalReservedQuantity, TotalUnfulfillableQuantity, DetailedDisposition (e.g. 'OUT_OF_STOCK'). Use for OOS analysis and replenishment."
+    description: "Daily Seller Central inventory snapshots: FulfillableQuantity, Quantity, InboundShippedQuantity, InboundWorkingQuantity, InboundReceivingQuantity, TotalReservedQuantity, TotalUnfulfillableQuantity, DetailedDisposition (e.g. 'OUT_OF_STOCK'). Use for OOS analysis and replenishment. One row per SKU per day, and SKUs that share one FNSKU pool (commingled or stickerless: an FBA SKU, a stickerless SKU and a merchant-fulfilled SKU on the same ASIN) each carry the pool's full quantities, so never SUM quantity columns across rows: take MAX per (SellerID, day, ASIN, FNSKU, InventoryCondition), leave out merchant-fulfilled rows, then add the pools up. Ready-made: shared/sql-library/LIB-INVENTORY-01.sql (see gotchas)."
     category: inventory
     account_types: [SC]
     time_series: true
@@ -569,6 +569,8 @@ tables:
       - "There is no `SellerSKU`; the SKU column is `SKU` (`FNSKU` is Amazon's fulfillment network SKU)."
       - "There is no `sellable_qty` or `FBAInventory`; the sellable count is `FulfillableQuantity`."
       - "There is no `UnfulfillableQuantity`; the total is `TotalUnfulfillableQuantity`, broken out as `CustomerDamagedQuantity`, `WarehouseDamagedQuantity`, `DistributorDamagedQuantity`, `CarrierDamagedQuantity`, `DefectiveQuantity` and `ExpiredQuantity`."
+      - "Do not SUM(FulfillableQuantity), or any other quantity column, across rows: every SKU row of an FNSKU pool repeats the pool's quantities, so a row sum counts the same units once per SKU in the pool (two to three times the real stock for a pooled ASIN). Take MAX per (SellerID, DATE(DateTime), ASIN, FNSKU, InventoryCondition), then SUM those per day and ASIN, or per day for an account total such as month-end sellable. shared/sql-library/LIB-INVENTORY-01.sql does both. A zero-stock test is unaffected (a row sum is 0 exactly when every pool is 0)."
+      - "Merchant-fulfilled rows are not FBA stock: leave out `FulfillmentChannel` 'DEFAULT' (also 'Merchant', 'MFN', 'FBM') for any FBA count."
 
   mws_inventory_health:
     description: "Current FBA inventory planning state per SKU, loaded from Amazon's GET_FBA_INVENTORY_PLANNING_DATA report: Available, DaysOfSupply, Alert, WeeksOfCoverT7, SalesShippedLast7Days, StorageVolume. Not a history: each daily pull deletes the previous snapshot for the marketplace it loads, so a seller row holds one snapshot. For trends and stockout history use mws_inventory_history."

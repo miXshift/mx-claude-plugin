@@ -1258,6 +1258,16 @@ tables:
       - { name: FutureSupplyBuyableQuantity, type: "int" }
       - { name: LastUpdatedTime, type: "datetime" }
       - { name: Repetitive_check, type: "text" }
+    notes: |
+      One row per SKU per day. SKUs that share one FNSKU pool (commingled or
+      stickerless: an FBA SKU, a stickerless SKU and a merchant-fulfilled SKU
+      on the same ASIN) each repeat the pool's full quantities, so never SUM
+      FulfillableQuantity or any other quantity column across rows: take MAX
+      per (SellerID, DATE(DateTime), ASIN, FNSKU, InventoryCondition), leave
+      out merchant-fulfilled rows (FulfillmentChannel 'DEFAULT', also
+      'Merchant', 'MFN', 'FBM'), then SUM the pools. Ready-made:
+      shared/sql-library/LIB-INVENTORY-01.sql. Cataloged in data-tables.yaml
+      (category inventory).
   targetexpressionsmetric:
     columns:
       - { name: TargetID, type: "int" }

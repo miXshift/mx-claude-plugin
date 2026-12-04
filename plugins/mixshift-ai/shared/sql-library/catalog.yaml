@@ -489,6 +489,24 @@ queries:
       business_reports_dpst_date. Not a skill sql_ids entry: it is read on
       demand, not prefetched.
 
+  - id: LIB-INVENTORY-01
+    file: LIB-INVENTORY-01.sql
+    purpose: Daily Seller Central FBA stock per ASIN for one seller over a date range (optional single-ASIN filter), from mws_inventory_history with each FNSKU pool's units counted once per day; fulfillable, inbound, reserved and unfulfillable, merchant-fulfilled rows left out.
+    consumers: [mx-max-report, mx-data-explore]
+    tier: 1
+    notes: |
+      Use for any stock question on mws_inventory_history instead of
+      writing SQL from scratch. Params: seller_id, start_date and end_date
+      (inclusive days), asin (one ASIN or NULL). SKUs that share one FNSKU
+      pool (commingled or stickerless) each carry the pool's full
+      quantities, so a SUM over rows counts the same units once per SKU in
+      the pool; the query takes MAX per (seller, day, ASIN, FNSKU,
+      InventoryCondition), then sums the pools per day and ASIN. For an
+      account total on one day (month-end sellable) run it for that one day
+      and add up the fulfillable column; the header comment also carries a
+      one-statement version. Not a skill sql_ids entry: it is read on
+      demand, not prefetched.
+
   - id: RSC-01
     file: RSC-01.sql
     dispatch: named   # SQL served server-side from the mx-legacy-auth query pack; .sql kept as fallback + byte-diff reference until the Phase 5 sweep
