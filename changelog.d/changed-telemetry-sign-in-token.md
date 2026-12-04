@@ -1,0 +1,1 @@
+- **Usage events can now be checked against your sign-in.** When you are signed in, the plugin sends its usage events to the MixShift service you signed in to with your sign-in token, so MixShift can confirm an event came from the person it names. Nothing changes in what you do or see, and events still send when you are signed out. The privacy page says so.

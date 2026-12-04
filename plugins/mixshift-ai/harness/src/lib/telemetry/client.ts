@@ -1,14 +1,18 @@
 /**
  * Telemetry HTTP client.
  *
- * Sends batched events to Supabase's PostgREST `/rest/v1/events` endpoint.
- * Uses Node 20+'s built-in `fetch`. Wraps everything in a timeout so a
- * misconfigured endpoint can't hang the CLI.
+ * Sends batched events to the configured endpoint: the gateway's
+ * `POST /telemetry/events` by default, or a PostgREST `/rest/v1/events` URL
+ * (dev override). When the person is signed in to that same gateway, the
+ * request carries their access token so the gateway can verify who sent the
+ * events (see telemetryBearer). Uses Node 20+'s built-in `fetch`. Wraps
+ * everything in a timeout so a misconfigured endpoint can't hang the CLI.
  *
  * Best-effort: never throws. On failure, events stay queued and the next
  * CLI invocation will retry them.
  */
 
+import { loadCredentials } from '../auth/credentials.js';
 import { loadPluginDefaults } from '../defaults/load.js';
 import { getPluginVersion } from '../plugin-version.js';
 import { claimQueue, deadLetterEvents, replayDeadLetter } from './queue.js';
@@ -114,6 +118,9 @@ export async function flushQueue(
     return { status: 'no_events', events_sent: 0 };
   }
 
+  // Read once per flush, after we know there is something to send.
+  const bearer = await telemetryBearer(endpoint, apikey, dataDirOverride);
+
   // Rows kept queued because the dead-letter file could not take them (full, or
   // unwritable). They go back to the END of queue.jsonl, behind newer events.
   const requeue: TelemetryEventRecord[] = [];
@@ -178,7 +185,7 @@ export async function flushQueue(
     const refusedBefore = setAside.length + requeue.length;
     const batch = events.slice(i, i + batch_size);
     try {
-      await postBatch(endpoint, apikey, batch.map((e) => e.wire), timeoutMs);
+      await postBatch(endpoint, apikey, bearer, batch.map((e) => e.wire), timeoutMs);
       sentCount += batch.length;
       allRefusedStreak = 0;
     } catch (err) {
@@ -199,7 +206,7 @@ export async function flushQueue(
         }
         try {
           if (batch.length === 1) throw err;
-          await postBatch(endpoint, apikey, [one.wire], timeoutMs);
+          await postBatch(endpoint, apikey, bearer, [one.wire], timeoutMs);
           sentCount++;
         } catch (rowErr) {
           if (!isPermanentRejection(rowErr)) {
@@ -220,6 +227,62 @@ export async function flushQueue(
     requeue.length ? `${requeue.length} refused event(s) stay queued because deadletter.jsonl is full` : '',
   ].filter(Boolean).join('; ');
   return { status: 'sent', events_sent: sentCount, ...summary(), ...(note ? { error: note } : {}) };
+}
+
+/** A stored access token this close to its expiry is not sent (the gateway would refuse it anyway). */
+const TOKEN_EXPIRY_SKEW_MS = 30_000;
+
+function originOf(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The value for this flush's `Authorization: Bearer` header (mx-ops#471).
+ *
+ * The gateway route `POST /telemetry/events` stays open to callers with no
+ * token, but it marks a row `identity_verified` only when the request carries a
+ * member sign-in access token it verifies itself and the row names that person
+ * (mx-gateway#592). So when the person is signed in, the flush sends their
+ * stored access token, and every other case keeps the old header (the apikey,
+ * which the gateway ignores and a direct PostgREST endpoint requires).
+ *
+ * The token is sent ONLY when all of these hold:
+ *   - a human sign-in (`datahub`) is on disk; a service credential is never
+ *     sent, since its events can never be a verified person;
+ *   - the telemetry endpoint has the same origin as that sign-in's `api_base`,
+ *     the service the token is already sent to on every call. A
+ *     MIXSHIFT_TELEMETRY_ENDPOINT override that points anywhere else (a
+ *     PostgREST URL, a test host) gets the apikey and never the token;
+ *   - the stored token has not expired. The flush never refreshes it: a refresh
+ *     rotates the one-time refresh token, and a telemetry flush at the end of
+ *     every command must not race the command's own refresh. An expired
+ *     token's events are simply stored unverified, as they are today.
+ *
+ * Never throws; any problem reading the sign-in falls back to the apikey.
+ */
+export async function telemetryBearer(
+  endpoint: string,
+  apikey: string,
+  dataDirOverride?: string,
+  now: number = Date.now(),
+): Promise<string> {
+  try {
+    const { credentials } = await loadCredentials(dataDirOverride);
+    const datahub = credentials?.datahub;
+    if (!datahub?.access_token) return apikey;
+    const target = originOf(endpoint);
+    if (target === null || target !== originOf(datahub.api_base)) return apikey;
+    const expiresAt = Date.parse(datahub.expires_at);
+    if (!Number.isFinite(expiresAt) || expiresAt - TOKEN_EXPIRY_SKEW_MS <= now) return apikey;
+    return datahub.access_token;
+  } catch {
+    return apikey;
+  }
 }
 
 /**
@@ -243,6 +306,7 @@ export async function flushQueue(
 async function postBatch(
   endpoint: string,
   apikey: string,
+  bearer: string,
   normalized: Record<string, unknown>[],
   timeoutMs: number,
 ): Promise<void> {
@@ -254,7 +318,7 @@ async function postBatch(
       headers: {
         'Content-Type': 'application/json',
         apikey,
-        Authorization: `Bearer ${apikey}`,
+        Authorization: `Bearer ${bearer}`,
         Prefer: 'return=minimal, missing=default',
       },
       body: JSON.stringify(normalized),
