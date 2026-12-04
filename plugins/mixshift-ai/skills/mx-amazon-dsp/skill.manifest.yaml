@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-amazon-dsp
 display_name: Amazon DSP (reports + live account reads)
-version: "0.8.0"
+version: "0.8.1"
 description: >
   Read an Amazon DSP (Demand-Side Platform) advertiser straight from Amazon
   through MixShift's service. Two surfaces, addressed differently. REPORTING is
@@ -172,6 +172,16 @@ notes: >
   line items are served by VIDEO-typed creatives; and an empty body returns ONE
   row rather than a first page, while the truncation signal differs per
   operation.
+
+  Id filters on dsp.list_campaigns and dsp.list_ad_groups are PLAIN ARRAYS,
+  not the {"include": [...]} wrapper the dsp.query_* reads take. Example:
+  dsp.list_ad_groups --body '{"adGroupIdFilter":["<adGroupId>"],"maxResults":100}'.
+  dsp.list_campaigns accepts campaignIdFilter, includeRegional, maxResults and
+  nextToken; dsp.list_ad_groups accepts those plus adGroupIdFilter. The
+  service refuses the {"include"} wrapper (naming the field) and any other body
+  key (naming the key, including adGroupIdFilter on dsp.list_campaigns) with
+  invalid_request before the call reaches Amazon (mx-gateway#544). Before that
+  check an unknown key was dropped silently and one unrelated row came back.
 
   Report shape: body { startDate, endDate, type, dimensions, metrics }. Types:
   CAMPAIGN (dimensions ORDER/LINE_ITEM/CREATIVE, the validated known-good

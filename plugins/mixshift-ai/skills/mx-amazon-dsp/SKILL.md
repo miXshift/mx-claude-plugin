@@ -16,7 +16,7 @@ description: >
   pacing. Previewed; applied on confirmation. Console only: other
   creatives, "Automatically create responsive ads". No brand setup, only sign-in.
 metadata:
-  version: "0.8.0"
+  version: "0.8.1"
   author: "MixShift"
 trigger_phrases:
   - pull a dsp report
@@ -233,8 +233,8 @@ the notes before calling. The operations, used in the order below:
 | `reporting_v1.create_report` | Submit a UNIFIED (v1) report. The only way to reach DSP data older than 90 days. |
 | `reporting_v1.retrieve_report` | Poll a v1 report (PENDING, PROCESSING, COMPLETED, FAILED, DELETED). |
 | `reporting_v1.delete_report` | Cancel a v1 report you created and no longer need. It does not free a place for new reports right away. |
-| `dsp.list_campaigns` | Campaigns, with budgets, flights and state. |
-| `dsp.list_ad_groups` | Line items, with `inventoryType`, bid, flights and state. |
+| `dsp.list_campaigns` | Campaigns, with budgets, flights and state. Filter by id with a plain array, `"campaignIdFilter": ["<id>"]`. |
+| `dsp.list_ad_groups` | Line items, with `inventoryType`, bid, flights and state. Filter by id with a plain array, `"adGroupIdFilter": ["<id>"]` (not `{"include": [...]}`). |
 | `dsp.list_ad_creatives` | The advertiser's creatives, including console-built ones. |
 | `dsp.list_creative_associations` | Creative-to-line-item placements and whether each is ACTIVE or INACTIVE. |
 | `dsp.list_association_moderations` | Per-placement approval status with rejection reasons. |
@@ -383,6 +383,52 @@ request goes to. Pick a merchant in the same region as the advertiser.
 mixshift ads call dsp.list_ad_groups --legacy-seller-id <id> \
   --path advertiserId=<dspAdvertiserId> --body '{"maxResults":100}' --json
 ```
+
+#### Reading one campaign or line item by id: the filters are plain arrays
+
+On `dsp.list_campaigns` and `dsp.list_ad_groups` the id filters are **plain
+arrays of ids**: `"adGroupIdFilter": ["<adGroupId>"]`, not the
+`{"include": [...]}` wrapper that `dsp.query_targets` and the other
+`dsp.query_*` reads take. The two families look alike and do not share a filter
+shape.
+
+```bash
+# one or more line items by id
+mixshift ads call dsp.list_ad_groups --legacy-seller-id <id> \
+  --path advertiserId=<dspAdvertiserId> \
+  --body '{"adGroupIdFilter":["<adGroupId>"],"maxResults":100}' --json
+
+# the line items of one or more campaigns
+mixshift ads call dsp.list_ad_groups --legacy-seller-id <id> \
+  --path advertiserId=<dspAdvertiserId> \
+  --body '{"campaignIdFilter":["<campaignId>"],"maxResults":100}' --json
+
+# one or more campaigns by id
+mixshift ads call dsp.list_campaigns --legacy-seller-id <id> \
+  --path advertiserId=<dspAdvertiserId> \
+  --body '{"campaignIdFilter":["<campaignId>"],"maxResults":100}' --json
+```
+
+The body keys each one accepts:
+
+| Operation | Body keys |
+|---|---|
+| `dsp.list_campaigns` | `campaignIdFilter` (array), `includeRegional`, `maxResults`, `nextToken` |
+| `dsp.list_ad_groups` | `adGroupIdFilter` (array), `campaignIdFilter` (array), `includeRegional`, `maxResults`, `nextToken` |
+
+MixShift refuses anything else before it reaches Amazon, with
+`invalid_request` (exit 15) and `invalid_params` naming the field:
+
+- **The `{"include": [...]}` wrapper** on either filter is refused, naming
+  `adGroupIdFilter` or `campaignIdFilter`. Rewrite it as the plain array; it is
+  not accepted as an alias.
+- **Any other body key is refused, naming the key.** This includes
+  `adGroupIdFilter` on `dsp.list_campaigns`: to read a line item, use
+  `dsp.list_ad_groups`. Before this check an unknown key was dropped without a
+  word and the call came back with one unrelated row (an empty body returns one
+  row, not a first page), which reads like a filtered answer. If a filtered read
+  returns rows whose ids are not the ones you asked for, do not report them as
+  the answer.
 
 **Two of the seven need more than the advertiser id, and both fail hard rather
 than degrading, so the pattern above does not generalize to them:**
