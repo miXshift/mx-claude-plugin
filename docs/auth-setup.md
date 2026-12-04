@@ -74,7 +74,7 @@ Claude: ✓ Signed in as you@yourcompany.com. You have 8 active brands.
 
 The chat-driven path uses the device-code variant of the flow under the hood — fits comfortably within Cowork's per-command time budget.
 
-This is also how you sign in from a remote or cloud session (Claude Code on the web, the claude.ai app with the MixShift plugin, Cowork): say "sign in to MixShift", Claude gets a link and a code, and you open the link and enter the code. Nothing has to reach back to the machine the session runs on. Ask for one sign-in at a time: each new request replaces the earlier code, and Claude tells you when an earlier link no longer works.
+This is also how you sign in from a remote or cloud session (Claude Code on the web, the claude.ai app with the MixShift plugin, Cowork): say "sign in to MixShift", Claude gets a link and a code, and you open the link and enter the code. Nothing has to reach back to the machine the session runs on. Ask for one sign-in at a time: each new request replaces the earlier code, and Claude says so. Use the newest link; if you already finished signing in on an earlier one, say so and Claude collects that sign-in.
 
 ### Method 2 — CLI direct (terminal, no Claude)
 
@@ -84,7 +84,7 @@ If you're in your own terminal:
 mixshift auth login --person-label you@yourcompany.com
 ```
 
-This opens your default browser via PKCE (Proof Key for Code Exchange), spins up a local callback server, and waits for you to complete sign-in. Returns when the browser callback hits. The wait is bounded: if the browser has not come back within 3 minutes, sign-in stops and tells you to sign in with a code instead (`--mode device`).
+This opens your default browser via PKCE (Proof Key for Code Exchange), spins up a local callback server, and waits for you to complete sign-in. Returns when the browser callback hits. The wait is bounded: if the browser has not come back within 5 minutes, sign-in stops and tells you to sign in with a code instead (`--mode device`) if your browser cannot reach this machine, or to run it again if you were still signing in.
 
 In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork, an SSH shell, or a Linux machine with no display) your browser cannot reach the local callback, so the default `--mode auto` skips the browser and goes straight to the device-code flow, saying so in one line. It also falls back to device-code when the browser cannot be opened. Either way it prints a link and a code you can use on any device:
 

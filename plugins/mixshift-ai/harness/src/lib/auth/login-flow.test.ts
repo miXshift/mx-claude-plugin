@@ -718,7 +718,7 @@ describe('runAuthLogin :: the browser wait is bounded (mx-ops#508)', () => {
 
     expect(err).toBeInstanceOf(PkceCallbackTimeoutError);
     expect((err as Error).message).toBe(
-      'Browser sign-in did not finish within 1 second, so it stopped waiting. This happens when your browser cannot reach this machine, for example in a remote or cloud session. Sign in with a code instead: say "sign in to MixShift" in chat (you get a link and a code to enter), or run `mixshift auth login --mode device`.',
+      'Browser sign-in did not finish within 1 second, so it stopped waiting. If your browser cannot reach this machine (for example in a remote or cloud session), sign in with a code instead: say "sign in to MixShift" in chat (you get a link and a code to enter), or run `mixshift auth login --mode device`. If you were still signing in, run it again.',
     );
   });
 
@@ -740,10 +740,10 @@ describe('runAuthLogin :: the browser wait is bounded (mx-ops#508)', () => {
     ).rejects.toBeInstanceOf(PkceCallbackTimeoutError);
   });
 
-  it('defaults to a 3-minute wait, named in the message', () => {
-    expect(PKCE_CALLBACK_TIMEOUT_MS).toBe(3 * 60 * 1000);
+  it('defaults to a 5-minute wait, named in the message', () => {
+    expect(PKCE_CALLBACK_TIMEOUT_MS).toBe(5 * 60 * 1000);
     expect(browserSignInTimeoutMessage(PKCE_CALLBACK_TIMEOUT_MS)).toMatch(
-      /^Browser sign-in did not finish within 3 minutes, so it stopped waiting\./,
+      /^Browser sign-in did not finish within 5 minutes, so it stopped waiting\..*If you were still signing in, run it again\.$/,
     );
   });
 });
@@ -796,14 +796,14 @@ describe('device-init / device-poll :: superseded codes (mx-ops#508)', () => {
     expect(first.notice).toBeUndefined();
   });
 
-  it('device-init over a pending code says the earlier code no longer works', async () => {
+  it('device-init over a pending code says it replaced the earlier one (without calling it dead)', async () => {
     fakeService(['AAAA-1111', 'BBBB-2222'], {});
     await init();
     const second = await init();
     expect(second.device_code).toBe('BBBB-2222');
     expect(second.superseded_earlier_code).toBe(true);
     expect(second.notice).toBe(
-      'The earlier sign-in link and code from this machine (the code starting AAAA) no longer work. Use this new link and code instead.',
+      'This is a new sign-in link and code; it replaces the earlier one from this machine. Use the new link. If you already finished signing in on the earlier one, say so.',
     );
   });
 
@@ -822,7 +822,7 @@ describe('device-init / device-poll :: superseded codes (mx-ops#508)', () => {
     const gone = await poll('AAAA-1111'); // service: 410
     expect(gone.state).toBe('superseded');
     expect(gone.error).toBe('device_code_superseded');
-    expect(gone.message).toMatch(/^This sign-in code \(starting AAAA\) was replaced by a newer one when device-init ran again at /);
+    expect(gone.message).toMatch(/^This sign-in code was replaced by a newer one when device-init ran again at /);
 
     fakeService([], { 'AAAA-1111': 'pending' });
     const pending = await poll('AAAA-1111');

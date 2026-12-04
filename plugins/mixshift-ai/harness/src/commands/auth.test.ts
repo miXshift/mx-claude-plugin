@@ -593,7 +593,7 @@ describe('auth device-poll — additive org_brands on the approved result only',
   }
 });
 
-describe('auth device-init - a re-run says the earlier code no longer works (mx-ops#508)', () => {
+describe('auth device-init - a re-run says it replaced the earlier code (mx-ops#508)', () => {
   it('records codes in --data-dir; the second run carries superseded_earlier_code and a notice', async () => {
     const codes = ['AAAA-1111', 'BBBB-2222'];
     vi.stubGlobal(
@@ -628,7 +628,7 @@ describe('auth device-init - a re-run says the earlier code no longer works (mx-
     expect(first.notice).toBeUndefined();
     expect(second.device_code).toBe('BBBB-2222');
     expect(second.superseded_earlier_code).toBe(true);
-    expect(second.notice).toMatch(/^The earlier sign-in link and code from this machine \(the code starting AAAA\) no longer work\./);
+    expect(second.notice).toMatch(/^This is a new sign-in link and code; it replaces the earlier one from this machine\. Use the new link\./);
   });
 });
 

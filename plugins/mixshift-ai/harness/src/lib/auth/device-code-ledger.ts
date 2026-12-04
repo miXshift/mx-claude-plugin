@@ -17,8 +17,9 @@
  * `expired`. The ledger only changes what is reported, never the outcome: a
  * code the service says is approved is still collected.
  *
- * Stores a SHA-256 of each code, not the code (it is a short-lived bearer for
- * collecting the sign-in), plus its first group as a hint for messages.
+ * Stores only a SHA-256 of each code, never the code or any part of it (it is
+ * a short-lived bearer for collecting the sign-in, and a code is short enough
+ * that a hash plus a few known characters could be brute-forced).
  * Best-effort throughout: an unreadable or unwritable ledger never blocks a
  * sign-in; it only loses the superseded wording.
  */
@@ -34,8 +35,6 @@ const MAX_SUPERSEDED = 10;
 
 interface IssuedCode {
   code_sha256: string;
-  /** First group of the code (e.g. "ABCD"), for messages. */
-  hint: string;
   issued_at: string;
   expires_at: string;
 }
@@ -55,10 +54,6 @@ export function deviceCodeLedgerPath(dataDirOverride?: string): string {
 
 function hashCode(code: string): string {
   return createHash('sha256').update(code.trim().toUpperCase()).digest('hex');
-}
-
-function hintOf(code: string): string {
-  return code.trim().toUpperCase().split('-')[0]!.slice(0, 4);
 }
 
 async function readLedger(dataDirOverride?: string): Promise<Ledger> {
@@ -91,8 +86,6 @@ function prune(superseded: SupersededCode[], now: number): SupersededCode[] {
 }
 
 export interface ReplacedCode {
-  /** First group of the earlier code, e.g. "ABCD". */
-  hint: string;
   issued_at: string;
 }
 
@@ -114,13 +107,12 @@ export async function recordIssuedDeviceCode(
     let replaced: ReplacedCode | null = null;
     if (earlier && earlier.code_sha256 !== hashCode(code) && Date.parse(earlier.expires_at) > now) {
       superseded.push({ ...earlier, superseded_at: new Date(now).toISOString() });
-      replaced = { hint: earlier.hint, issued_at: earlier.issued_at };
+      replaced = { issued_at: earlier.issued_at };
     }
     await writeLedger(
       {
         current: {
           code_sha256: hashCode(code),
-          hint: hintOf(code),
           issued_at: new Date(now).toISOString(),
           expires_at: expiresAt,
         },
@@ -135,7 +127,6 @@ export async function recordIssuedDeviceCode(
 }
 
 export interface SupersededInfo {
-  hint: string;
   superseded_at: string;
 }
 
@@ -148,7 +139,7 @@ export async function findSupersededDeviceCode(
   const ledger = await readLedger(dataDirOverride);
   const hash = hashCode(code);
   const hit = prune(ledger.superseded, now).find((s) => s.code_sha256 === hash);
-  return hit ? { hint: hit.hint, superseded_at: hit.superseded_at } : null;
+  return hit ? { superseded_at: hit.superseded_at } : null;
 }
 
 /**
@@ -168,19 +159,24 @@ export async function forgetDeviceCodes(code: string, dataDirOverride?: string):
   }
 }
 
-/** What device-init says when it replaced a still-pending code. */
-export function replacedCodeNotice(replaced: ReplacedCode): string {
+/**
+ * What device-init says when it replaced a still-pending code. It does not
+ * call the earlier code dead: the service still accepts it until it expires,
+ * so a person who already finished on it is asked to say so (the agent then
+ * polls that code once).
+ */
+export function replacedCodeNotice(_replaced: ReplacedCode): string {
   return (
-    `The earlier sign-in link and code from this machine (the code starting ${replaced.hint}) ` +
-    'no longer work. Use this new link and code instead.'
+    'This is a new sign-in link and code; it replaces the earlier one from this machine. ' +
+    'Use the new link. If you already finished signing in on the earlier one, say so.'
   );
 }
 
 /** What device-poll says for a code a later device-init replaced. */
 export function supersededCodeMessage(info: SupersededInfo): string {
   return (
-    `This sign-in code (starting ${info.hint}) was replaced by a newer one when device-init ran again ` +
-    `at ${info.superseded_at}, so it no longer works. Poll the newest code from device-init; if you no ` +
+    `This sign-in code was replaced by a newer one when device-init ran again at ${info.superseded_at}, ` +
+    'and it has no finished sign-in to collect. Poll the newest code from device-init; if you no ' +
     'longer have it, run device-init again and give the person the new link and code.'
   );
 }

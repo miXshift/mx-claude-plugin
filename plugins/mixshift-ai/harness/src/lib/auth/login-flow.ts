@@ -26,9 +26,12 @@
  *     stderr notice. Pass --no-fallback to turn auto into hard PKCE for
  *     dev/debug.
  *
- *   The PKCE wait for the browser callback is bounded (3 minutes by
- *   default, PKCE_CALLBACK_TIMEOUT_MS). When it runs out the login stops
- *   and says to sign in with a code instead; it never waits indefinitely.
+ *   The PKCE wait for the browser callback is bounded (5 minutes by
+ *   default, PKCE_CALLBACK_TIMEOUT_MS). It is a backstop for a local
+ *   terminal whose browser never calls back: when it runs out the login
+ *   stops, says to sign in with a code if the browser cannot reach this
+ *   machine, or to run it again if the person was still signing in. It
+ *   never waits indefinitely.
  *
  * Successful login saves `datahub` creds via saveDatahub, fires a
  * best-effort post-login brand discovery (parity with the legacy
@@ -72,9 +75,10 @@ import {
 } from './device-code-ledger.js';
 
 /** How long browser sign-in waits for the browser to call back before it
- *  stops and points at code sign-in. A person at a desktop finishes well
- *  inside this; a remote session never would. */
-export const PKCE_CALLBACK_TIMEOUT_MS = 3 * 60 * 1000;
+ *  stops. Remote sessions never get here (auto mode sends them to
+ *  device-code first), so this is a backstop for a local terminal: long
+ *  enough for a password reset or a first MFA setup. */
+export const PKCE_CALLBACK_TIMEOUT_MS = 5 * 60 * 1000;
 /** How long the default opener is watched for an immediate failure
  *  (command missing, no browser configured) before it counts as opened. */
 const OPENER_EXIT_GRACE_MS = 1_500;
@@ -704,9 +708,9 @@ export function browserSignInTimeoutMessage(timeoutMs: number): string {
   const wait = `${n} ${unit}${n === 1 ? '' : 's'}`;
   return (
     `Browser sign-in did not finish within ${wait}, so it stopped waiting. ` +
-    'This happens when your browser cannot reach this machine, for example in a remote or cloud ' +
-    'session. Sign in with a code instead: say "sign in to MixShift" in chat (you get a link and a ' +
-    'code to enter), or run `mixshift auth login --mode device`.'
+    'If your browser cannot reach this machine (for example in a remote or cloud session), sign in ' +
+    'with a code instead: say "sign in to MixShift" in chat (you get a link and a code to enter), or ' +
+    'run `mixshift auth login --mode device`. If you were still signing in, run it again.'
   );
 }
 

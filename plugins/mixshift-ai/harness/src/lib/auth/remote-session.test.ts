@@ -32,6 +32,8 @@ describe('detectRemoteSession (mx-ops#508)', () => {
 
   it('Cowork env and the cloud-session payload path are remote', () => {
     expect(detectRemoteSession(inputs({ env: { COWORK: '1' } })).signal).toBe('cowork_env');
+    expect(detectRemoteSession(inputs({ env: { COWORK_VERSION: '1.2.3' } })).signal).toBe('cowork_env');
+    expect(detectRemoteSession(inputs({ env: { COWORK_PLUGIN_HOST: 'x' } })).signal).toBe('cowork_env');
     expect(
       detectRemoteSession(inputs({ paths: ['/sessions/abc/mnt/.remote-plugins/plugin_1/harness/dist/cli.js'] })).signal,
     ).toBe('cloud_session_path');
@@ -42,6 +44,7 @@ describe('detectRemoteSession (mx-ops#508)', () => {
   it('SSH shells are remote, even on macOS', () => {
     expect(detectRemoteSession(inputs({ platform: 'darwin', env: { SSH_CONNECTION: '1.2.3.4 5 6.7.8.9 22' } })).signal).toBe('ssh');
     expect(detectRemoteSession(inputs({ env: { SSH_TTY: '/dev/pts/0' } })).signal).toBe('ssh');
+    expect(detectRemoteSession(inputs({ platform: 'win32', env: { SSH_CLIENT: '1.2.3.4 5 22' } })).signal).toBe('ssh');
   });
 
   it('Linux with no display is remote; a Wayland display counts as a display', () => {

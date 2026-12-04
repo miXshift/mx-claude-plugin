@@ -310,7 +310,7 @@ function registerLoginSubcommand(auth: Command): void {
     .description(
       'Sign in to the MixShift warehouse via the mx-legacy-auth MCP ' +
         'service. On your own computer it opens a browser (PKCE) and waits ' +
-        'up to 3 minutes for it. In a remote or cloud session (Claude Code ' +
+        'up to 5 minutes for it. In a remote or cloud session (Claude Code ' +
         'on the web, the claude.ai app, Cowork, SSH, no display) your browser ' +
         'cannot reach this machine, so it gives you a link and a code ' +
         '(device-code) instead. In chat, say "sign in to MixShift": the agent ' +
@@ -345,7 +345,7 @@ function registerLoginSubcommand(auth: Command): void {
     )
     .option(
       '--mode <flow>',
-      'Login flow: `pkce` (browser callback, gives up after 3 minutes), ' +
+      'Login flow: `pkce` (browser callback, gives up after 5 minutes), ' +
         '`device` (a link plus a code), or `auto`: device-code in a remote ' +
         'or cloud session, otherwise PKCE with device-code if the browser ' +
         'cannot open. Set MIXSHIFT_REMOTE_SESSION=1 (or 0) to override the ' +
@@ -548,7 +548,7 @@ function renderLoginResult(
 // ---------------------------------------------------------------------------
 // Two-phase device-code subcommands (for chat-skill orchestration).
 //
-// `mixshift auth login` blocks the CLI for up to 3 minutes waiting for the
+// `mixshift auth login` blocks the CLI for up to 5 minutes waiting for the
 // browser callback (10 for a device code). That doesn't fit chat hosts
 // (Cowork, claude.ai) where the Bash tool ceiling is ~45 seconds. These two
 // short-lived commands let the chat skill orchestrate the wait across
@@ -899,7 +899,7 @@ function registerDeviceInitSubcommand(auth: Command): void {
         'orchestrates the wait via `auth device-poll`. Run it once per ' +
         'sign-in: a new run replaces a code from this machine that is still ' +
         'waiting, and the JSON then carries superseded_earlier_code: true and ' +
-        'a `notice` saying the earlier link and code no longer work. Humans ' +
+        'a `notice` to relay (use the new link; say so if sign-in already finished on the earlier one). Humans ' +
         'should use `auth login` instead.',
     )
     .option(
