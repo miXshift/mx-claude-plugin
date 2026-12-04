@@ -1,6 +1,6 @@
 {
-  "built_at": "2026-11-24T21:32:07.795Z",
-  "node_version": "v24.14.1",
+  "built_at": "2026-12-04T16:33:09.981Z",
+  "node_version": "v24.19.0",
   "entry": "src/cli.ts",
-  "output_bytes": 5175038
+  "output_bytes": 5193429
 }

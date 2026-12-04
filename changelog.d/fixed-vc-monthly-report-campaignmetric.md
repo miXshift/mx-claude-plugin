@@ -1,1 +1,0 @@
-- **The Vendor Central monthly report now builds ad totals from daily campaign data, like every other report.** Totals now include every campaign type MixShift holds, not only Sponsored Products, Sponsored Brands and Sponsored Display, so they can differ slightly from earlier monthly reports. Setup no longer checks for a monthly rollup table.

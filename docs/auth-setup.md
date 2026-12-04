@@ -125,7 +125,7 @@ All auth state lives under `~/.mixshift/` on your local machine:
 ```
 ~/.mixshift/
 ├── auth/
-│   ├── credentials      # JSON, 0600 permissions — tokens + identity
+│   ├── credentials      # JSON, 0600 permissions: tokens + identity
 │   └── device-codes.json  # which sign-in code this machine is waiting on (hashes, not the codes)
 ├── profile.yaml         # Your email + plugin defaults overrides
 ├── clients/             # Per-brand context directories

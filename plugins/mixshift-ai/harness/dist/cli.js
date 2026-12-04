@@ -21137,7 +21137,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        */
       unknownOption(flag) {
         if (this._allowUnknownOption) return;
-        let suggestion = "";
+        let suggestion2 = "";
         if (flag.startsWith("--") && this._showSuggestionAfterError) {
           let candidateFlags = [];
           let command = this;
@@ -21146,9 +21146,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
             candidateFlags = candidateFlags.concat(moreFlags);
             command = command.parent;
           } while (command && !command._enablePositionalOptions);
-          suggestion = suggestSimilar(flag, candidateFlags);
+          suggestion2 = suggestSimilar(flag, candidateFlags);
         }
-        const message = `error: unknown option '${flag}'${suggestion}`;
+        const message = `error: unknown option '${flag}'${suggestion2}`;
         this.error(message, { code: "commander.unknownOption" });
       }
       /**
@@ -21172,16 +21172,16 @@ Expecting one of '${allowedValues.join("', '")}'`);
        */
       unknownCommand() {
         const unknownName = this.args[0];
-        let suggestion = "";
+        let suggestion2 = "";
         if (this._showSuggestionAfterError) {
           const candidateNames = [];
           this.createHelp().visibleCommands(this).forEach((command) => {
             candidateNames.push(command.name());
             if (command.alias()) candidateNames.push(command.alias());
           });
-          suggestion = suggestSimilar(unknownName, candidateNames);
+          suggestion2 = suggestSimilar(unknownName, candidateNames);
         }
-        const message = `error: unknown command '${unknownName}'${suggestion}`;
+        const message = `error: unknown command '${unknownName}'${suggestion2}`;
         this.error(message, { code: "commander.unknownCommand" });
       }
       /**
@@ -61540,7 +61540,7 @@ var require_named_placeholders = __commonJS({
         }
         return s;
       }
-      function join41(tree) {
+      function join42(tree) {
         if (tree.length === 1) {
           return tree;
         }
@@ -61566,7 +61566,7 @@ var require_named_placeholders = __commonJS({
         if (cache && (tree = cache.get(query2))) {
           return toArrayParams(tree, paramsObj);
         }
-        tree = join41(parse4(query2));
+        tree = join42(parse4(query2));
         if (cache) {
           cache.set(query2, tree);
         }
@@ -65160,6 +65160,7 @@ async function flushQueue(dataDirOverride, timeoutMs = DEFAULT_TIMEOUT_MS) {
   if (claim === null) {
     return { status: "no_events", events_sent: 0 };
   }
+  const bearer = await telemetryBearer(endpoint, apikey, dataDirOverride);
   const requeue = [];
   const setAside = [];
   let sentCount = 0;
@@ -65210,7 +65211,7 @@ async function flushQueue(dataDirOverride, timeoutMs = DEFAULT_TIMEOUT_MS) {
     const refusedBefore = setAside.length + requeue.length;
     const batch = events.slice(i, i + batch_size);
     try {
-      await postBatch(endpoint, apikey, batch.map((e) => e.wire), timeoutMs);
+      await postBatch(endpoint, apikey, bearer, batch.map((e) => e.wire), timeoutMs);
       sentCount += batch.length;
       allRefusedStreak = 0;
     } catch (err) {
@@ -65228,7 +65229,7 @@ async function flushQueue(dataDirOverride, timeoutMs = DEFAULT_TIMEOUT_MS) {
         }
         try {
           if (batch.length === 1) throw err;
-          await postBatch(endpoint, apikey, [one.wire], timeoutMs);
+          await postBatch(endpoint, apikey, bearer, [one.wire], timeoutMs);
           sentCount++;
         } catch (rowErr) {
           if (!isPermanentRejection(rowErr)) {
@@ -65249,7 +65250,29 @@ async function flushQueue(dataDirOverride, timeoutMs = DEFAULT_TIMEOUT_MS) {
   ].filter(Boolean).join("; ");
   return { status: "sent", events_sent: sentCount, ...summary(), ...note ? { error: note } : {} };
 }
-async function postBatch(endpoint, apikey, normalized, timeoutMs) {
+function originOf(url2) {
+  try {
+    const u = new URL(url2);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+async function telemetryBearer(endpoint, apikey, dataDirOverride, now = Date.now()) {
+  try {
+    const { credentials } = await loadCredentials(dataDirOverride);
+    const datahub = credentials?.datahub;
+    if (!datahub?.access_token) return apikey;
+    const target = originOf(endpoint);
+    if (target === null || target !== originOf(datahub.api_base)) return apikey;
+    const expiresAt = Date.parse(datahub.expires_at);
+    if (!Number.isFinite(expiresAt) || expiresAt - TOKEN_EXPIRY_SKEW_MS <= now) return apikey;
+    return datahub.access_token;
+  } catch {
+    return apikey;
+  }
+}
+async function postBatch(endpoint, apikey, bearer, normalized, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -65258,7 +65281,7 @@ async function postBatch(endpoint, apikey, normalized, timeoutMs) {
       headers: {
         "Content-Type": "application/json",
         apikey,
-        Authorization: `Bearer ${apikey}`,
+        Authorization: `Bearer ${bearer}`,
         Prefer: "return=minimal, missing=default"
       },
       body: JSON.stringify(normalized),
@@ -65346,10 +65369,11 @@ function storable(v) {
   }
   return v;
 }
-var DEFAULT_TIMEOUT_MS, FLUSH_BUDGET_MS, TelemetryHttpError, PERMANENT_REJECTION, MAX_ROW_BYTES, MAX_STRING_CHARS, INT4_MAX, UNSTORABLE, REPLACEMENT_CHAR;
+var DEFAULT_TIMEOUT_MS, FLUSH_BUDGET_MS, TelemetryHttpError, PERMANENT_REJECTION, TOKEN_EXPIRY_SKEW_MS, MAX_ROW_BYTES, MAX_STRING_CHARS, INT4_MAX, UNSTORABLE, REPLACEMENT_CHAR;
 var init_client = __esm({
   "src/lib/telemetry/client.ts"() {
     "use strict";
+    init_credentials();
     init_load3();
     init_plugin_version();
     init_queue();
@@ -65364,6 +65388,7 @@ var init_client = __esm({
       status;
     };
     PERMANENT_REJECTION = /* @__PURE__ */ new Set([400, 409, 413, 422]);
+    TOKEN_EXPIRY_SKEW_MS = 3e4;
     MAX_ROW_BYTES = 2e5;
     MAX_STRING_CHARS = 32768;
     INT4_MAX = 2147483647;
@@ -65774,10 +65799,11 @@ function probeSurface(flagValue) {
   };
 }
 function isCloudCoworkPath() {
-  return runtimePaths().some((p) => {
-    const s = p.toLowerCase().replace(/\\/g, "/");
-    return s.includes("/sessions/") && /(^|\/)\.remote-plugins(\/|$)/.test(s);
-  });
+  return runtimePaths().some(isCloudSessionPayloadPath);
+}
+function isCloudSessionPayloadPath(path2) {
+  const s = path2.toLowerCase().replace(/\\/g, "/");
+  return s.includes("/sessions/") && /(^|\/)\.remote-plugins(\/|$)/.test(s);
 }
 function hasClaudeCodeEngineEnv() {
   return process.env.CLAUDECODE === "1" || process.env.CLAUDE_CODE === "1" || Boolean(process.env.CLAUDE_CODE_ENTRYPOINT) || Boolean(process.env.CLAUDE_CODE_VERSION);
@@ -70276,16 +70302,16 @@ __export(bootstrap_exports, {
 });
 import { mkdir as mkdir6, rename as rename6, writeFile as writeFile6, access, readFile as readFile11 } from "node:fs/promises";
 import { dirname as dirname9 } from "node:path";
-async function bootstrapBrand(suggestion, options = {}) {
-  const dir = brandDir(suggestion.slug, options.dataDirOverride);
-  const ctxPath = contextPath(suggestion.slug, options.dataDirOverride);
-  const narrPath = narrativePath(suggestion.slug, options.dataDirOverride);
-  const validAccounts = suggestion.accounts.filter(
+async function bootstrapBrand(suggestion2, options = {}) {
+  const dir = brandDir(suggestion2.slug, options.dataDirOverride);
+  const ctxPath = contextPath(suggestion2.slug, options.dataDirOverride);
+  const narrPath = narrativePath(suggestion2.slug, options.dataDirOverride);
+  const validAccounts = suggestion2.accounts.filter(
     (a) => a.account_type === "SC" || a.account_type === "VC"
   );
   if (validAccounts.length === 0) {
     throw new Error(
-      `Cannot bootstrap "${suggestion.slug}": none of the ${suggestion.accounts.length} accounts are SC or VC (DSP-only and unclassified brands can't be set up yet). If the MerchantType looks wrong, fix the warehouse seller table and re-run \`mixshift brand discover\`.`
+      `Cannot bootstrap "${suggestion2.slug}": none of the ${suggestion2.accounts.length} accounts are SC or VC (DSP-only and unclassified brands can't be set up yet). If the MerchantType looks wrong, fix the warehouse seller table and re-run \`mixshift brand discover\`.`
     );
   }
   if (!options.force) {
@@ -70300,14 +70326,14 @@ Either pick a different slug, delete the existing directory, or pass --force to 
     }
   }
   const existingBinding = options.force ? await readExistingBinding(ctxPath) : null;
-  const context2 = buildContext(suggestion, validAccounts, options.asOfDate);
+  const context2 = buildContext(suggestion2, validAccounts, options.asOfDate);
   if (existingBinding) {
     context2.binding = existingBinding;
   }
   const parsed = contextSchema.safeParse(context2);
   if (!parsed.success) {
     throw new Error(
-      `Bootstrap produced an invalid context.yaml for "${suggestion.slug}". This is a bug in the harness; please report it.
+      `Bootstrap produced an invalid context.yaml for "${suggestion2.slug}". This is a bug in the harness; please report it.
 ` + formatZodError(parsed.error)
     );
   }
@@ -70315,12 +70341,12 @@ Either pick a different slug, delete the existing directory, or pass --force to 
   await mkdir6(`${dir}/corpora`, { recursive: true });
   const yaml = (0, import_yaml8.stringify)(parsed.data, { lineWidth: 0, indent: 2 });
   await writeAtomic(ctxPath, yaml);
-  await writeAtomic(narrPath, narrativeTemplate(suggestion));
+  await writeAtomic(narrPath, narrativeTemplate(suggestion2));
   const readmePath = `${dir}/README.md`;
-  await writeAtomic(readmePath, readmeTemplate(suggestion));
+  await writeAtomic(readmePath, readmeTemplate(suggestion2));
   let pushStatus;
   if (!options.deferPush) {
-    const pushResult = await pushAfterWrite(suggestion.slug, {
+    const pushResult = await pushAfterWrite(suggestion2.slug, {
       dataDirOverride: options.dataDirOverride
     });
     pushStatus = toBootstrapPushStatus(pushResult);
@@ -70355,7 +70381,7 @@ function toBootstrapPushStatus(result) {
     detail: result.detail
   };
 }
-function buildContext(suggestion, accounts, asOfDate) {
+function buildContext(suggestion2, accounts, asOfDate) {
   const sorted = sortAccountsForPrimary(accounts);
   const primaryAccount = sorted[0];
   const primaryType = primaryAccount.account_type;
@@ -70364,8 +70390,8 @@ function buildContext(suggestion, accounts, asOfDate) {
   const acosTargetSource = acosFromWarehouse !== void 0 ? "warehouse" : "default";
   return {
     schema_version: 1,
-    brand_slug: suggestion.slug,
-    brand_name: suggestion.display_name,
+    brand_slug: suggestion2.slug,
+    brand_name: suggestion2.display_name,
     last_updated: asOfDate ?? todayISO(),
     accounts: sorted.map((a, i) => buildAccountEntry(a, i === 0)),
     sources: sourcesFor(primaryType),
@@ -70427,11 +70453,11 @@ function sortAccountsForPrimary(accounts) {
     return (a.marketplace ?? "").localeCompare(b.marketplace ?? "");
   });
 }
-function narrativeTemplate(suggestion) {
-  return `# ${suggestion.display_name}
+function narrativeTemplate(suggestion2) {
+  return `# ${suggestion2.display_name}
 
-*Generated by \`mixshift brand add ${suggestion.slug}\` on ${todayISO()}.*
-*Run \`/mx-brand-context ${suggestion.slug}\` in Claude to complete AM intake (positioning, goals, structural events).*
+*Generated by \`mixshift brand add ${suggestion2.slug}\` on ${todayISO()}.*
+*Run \`/mx-brand-context ${suggestion2.slug}\` in Claude to complete AM intake (positioning, goals, structural events).*
 
 ---
 
@@ -70448,10 +70474,10 @@ _To be populated by AM intake._
 _To be populated by AM intake._
 `;
 }
-function readmeTemplate(suggestion) {
-  return `# ${suggestion.display_name} brand context
+function readmeTemplate(suggestion2) {
+  return `# ${suggestion2.display_name} brand context
 
-Generated by \`mixshift brand add ${suggestion.slug}\`.
+Generated by \`mixshift brand add ${suggestion2.slug}\`.
 
 | File | Purpose |
 |---|---|
@@ -70460,7 +70486,7 @@ Generated by \`mixshift brand add ${suggestion.slug}\`.
 | \`corpora/\` | Lists referenced by skills (manual-targeting ASINs, conquest sets, etc.). Empty at bootstrap. |
 | \`runs/\` | Per-skill run sidecars accumulate here over time. Created by the runner; do not edit. |
 
-**Next step:** run \`/mx-brand-context ${suggestion.slug}\` in Claude. The skill walks you through AM intake and fills in everything the bootstrap couldn't derive from the warehouse.
+**Next step:** run \`/mx-brand-context ${suggestion2.slug}\` in Claude. The skill walks you through AM intake and fills in everything the bootstrap couldn't derive from the warehouse.
 `;
 }
 async function readExistingBinding(ctxPath) {
@@ -70935,15 +70961,15 @@ __export(flush_log_exports, {
   flushLogPath: () => flushLogPath,
   tailFlushLog: () => tailFlushLog
 });
-import { appendFile as appendFile2, mkdir as mkdir26, readFile as readFile36 } from "node:fs/promises";
-import { join as join25, dirname as dirname32 } from "node:path";
+import { appendFile as appendFile2, mkdir as mkdir27, readFile as readFile37 } from "node:fs/promises";
+import { join as join26, dirname as dirname33 } from "node:path";
 function flushLogPath(dataDirOverride) {
-  return join25(telemetryDir(dataDirOverride), LOG_FILENAME);
+  return join26(telemetryDir(dataDirOverride), LOG_FILENAME);
 }
 async function appendFlushLog(result, dataDirOverride) {
   try {
     const path2 = flushLogPath(dataDirOverride);
-    await mkdir26(dirname32(path2), { recursive: true });
+    await mkdir27(dirname33(path2), { recursive: true });
     const errorField = result.error ? result.error.replace(/[\t\n\r]+/g, " ").slice(0, 300) : "";
     const line = `${(/* @__PURE__ */ new Date()).toISOString()}	${result.status}	${result.events_sent}	${errorField}
 `;
@@ -70954,7 +70980,7 @@ async function appendFlushLog(result, dataDirOverride) {
 async function tailFlushLog(lines = 5, dataDirOverride) {
   try {
     const path2 = flushLogPath(dataDirOverride);
-    const raw = await readFile36(path2, "utf-8");
+    const raw = await readFile37(path2, "utf-8");
     const allLines = raw.split("\n").filter((l) => l.trim().length > 0);
     return allLines.slice(-lines);
   } catch {
@@ -71632,15 +71658,15 @@ async function mirrorKeyAssignments(op, brandSlugs, dataDirOverride, client) {
 }
 function mirrorStatusNote(outcomes) {
   if (outcomes.length === 0) return "";
-  const failed2 = outcomes.filter((o) => !o.mirrored);
-  if (failed2.length === 0) {
+  const failed3 = outcomes.filter((o) => !o.mirrored);
+  if (failed3.length === 0) {
     return "  \u2713 Key brands mirrored to the org store.\n";
   }
-  const mirrored = outcomes.length - failed2.length;
-  const detail = failed2[0]?.detail ?? "unreachable";
-  const commands = [...new Set(failed2.map((o) => `mixshift brand key ${o.op} ${o.brand_slug}`))];
+  const mirrored = outcomes.length - failed3.length;
+  const detail = failed3[0]?.detail ?? "unreachable";
+  const commands = [...new Set(failed3.map((o) => `mixshift brand key ${o.op} ${o.brand_slug}`))];
   const lead = mirrored > 0 ? `  \u2713 ${mirrored} mirrored to the org store. Note: ` : "  note: ";
-  return `${lead}${failed2.length} key-brand change(s) could not be mirrored to the org store (${detail}). Your local list is updated. To mirror when back online, re-run: ${commands.join("; ")}
+  return `${lead}${failed3.length} key-brand change(s) could not be mirrored to the org store (${detail}). Your local list is updated. To mirror when back online, re-run: ${commands.join("; ")}
 `;
 }
 
@@ -73947,7 +73973,7 @@ function computeSettlementCurve(rows) {
     const acos14 = agg.s14 > 0 ? agg.spend / agg.s14 * 100 : null;
     const imp7 = acos1 !== null && acos7 !== null ? acos1 - acos7 : null;
     const imp14 = acos1 !== null && acos14 !== null ? acos1 - acos14 : null;
-    const settled = agg.s14 > 0 ? agg.s1 / agg.s14 * 100 : null;
+    const settled2 = agg.s14 > 0 ? agg.s1 / agg.s14 * 100 : null;
     if (acos14 === null) {
       by_campaign_type[ct] = insufficientCell();
       continue;
@@ -73958,7 +73984,7 @@ function computeSettlementCurve(rows) {
       acos_14day: round2(acos14),
       improvement_pts_1_to_7: round2(imp7),
       improvement_pts_1_to_14: round2(imp14),
-      settled_pct_at_1day: round2(settled),
+      settled_pct_at_1day: round2(settled2),
       status: "computed"
     };
   }
@@ -74422,11 +74448,11 @@ function deriveCaptureRateCalibration(input) {
 }
 function firstUsableMonthly(rows, settledSalesKey) {
   for (const r of rows ?? []) {
-    const settled = toNumber2(r[settledSalesKey]);
+    const settled2 = toNumber2(r[settledSalesKey]);
     const oneDay = toNumber2(r.sales_1day);
     const acos1 = toNumber2(r.acos_1day);
     const imp = toNumber2(r.improvement_pts);
-    if (settled !== null || oneDay !== null || acos1 !== null || imp !== null) {
+    if (settled2 !== null || oneDay !== null || acos1 !== null || imp !== null) {
       return {
         sales_1day: oneDay,
         sales_7day: toNumber2(r.sales_7day),
@@ -79648,10 +79674,10 @@ var SBD_QUERY_COUNT = 7;
 var REPORT_BEARING_QUERY_IDS = ["sbd-01", "sbd-02", "sbd-03", "sbd-04"];
 function classifyFetchOutcome(fetched) {
   if (fetched.ok) return "ok";
-  const failed2 = new Set(fetched.errors.map((e) => e.query_id));
-  if (failed2.has("resolve_seller_ids")) return "error";
-  if (REPORT_BEARING_QUERY_IDS.every((id) => failed2.has(id))) return "error";
-  return failed2.size >= SBD_QUERY_COUNT ? "error" : "partial";
+  const failed3 = new Set(fetched.errors.map((e) => e.query_id));
+  if (failed3.has("resolve_seller_ids")) return "error";
+  if (REPORT_BEARING_QUERY_IDS.every((id) => failed3.has(id))) return "error";
+  return failed3.size >= SBD_QUERY_COUNT ? "error" : "partial";
 }
 
 // src/lib/binding/stake.ts
@@ -80265,7 +80291,7 @@ async function promoteLabelItem(item, amazonSellerId, opts) {
       `No warehouse account rows resolved for seller_id(s) ${opts.resolvedSellerIds.join(", ")}; cannot create "${slug}".`
     );
   }
-  const suggestion = {
+  const suggestion2 = {
     slug,
     display_name: item.label,
     accounts,
@@ -80283,7 +80309,7 @@ async function promoteLabelItem(item, amazonSellerId, opts) {
   if (binding === null) return failClosed("label", noLabelFilterMessage(item.label));
   const { bootstrapBrand: bootstrapBrand2 } = await Promise.resolve().then(() => (init_bootstrap(), bootstrap_exports));
   try {
-    await bootstrapBrand2(suggestion, { dataDirOverride: opts.dataDirOverride, deferPush: true });
+    await bootstrapBrand2(suggestion2, { dataDirOverride: opts.dataDirOverride, deferPush: true });
   } catch (err) {
     return failClosed("label", err instanceof Error ? err.message : String(err));
   }
@@ -80291,7 +80317,7 @@ async function promoteLabelItem(item, amazonSellerId, opts) {
   if (!writeResult.ok) {
     return failClosed("label", writeResult.detail);
   }
-  await upsertIndexRow(suggestion, opts.dataDirOverride);
+  await upsertIndexRow(suggestion2, opts.dataDirOverride);
   return {
     status: "ok",
     detail: `Promoted "${item.label}" to sub-brand "${slug}".`,
@@ -80402,20 +80428,20 @@ async function writeYamlAtomic2(path2, obj2) {
   await writeFile16(tmpPath, yamlText, "utf-8");
   await rename14(tmpPath, path2);
 }
-async function upsertIndexRow(suggestion, dataDirOverride) {
+async function upsertIndexRow(suggestion2, dataDirOverride) {
   const { index, source } = await readIndex(dataDirOverride);
   const base2 = source === "empty" ? emptyIndex() : index;
   const row = {
-    slug: suggestion.slug,
-    display_name: suggestion.display_name,
-    ads_active: suggestion.ads_active,
-    retail_active: suggestion.retail_active,
-    is_dormant: !suggestion.ads_active && !suggestion.retail_active,
+    slug: suggestion2.slug,
+    display_name: suggestion2.display_name,
+    ads_active: suggestion2.ads_active,
+    retail_active: suggestion2.retail_active,
+    is_dormant: !suggestion2.ads_active && !suggestion2.retail_active,
     // context.yaml already exists the moment this runs — cold_started is a
     // true fact, not an aspiration.
     cold_started: true,
     cold_started_at: (/* @__PURE__ */ new Date()).toISOString(),
-    accounts: suggestion.accounts.map((a) => ({
+    accounts: suggestion2.accounts.map((a) => ({
       seller_id: a.seller_id,
       seller_name: a.seller_name,
       merchant_alias: a.merchant_alias,
@@ -80428,7 +80454,7 @@ async function upsertIndexRow(suggestion, dataDirOverride) {
       retail_active: a.retail_active
     }))
   };
-  const next = [...base2.brands.filter((b) => b.slug !== suggestion.slug), row];
+  const next = [...base2.brands.filter((b) => b.slug !== suggestion2.slug), row];
   await saveIndex({ ...base2, brands: next }, dataDirOverride);
 }
 async function removeIndexRow(slug, dataDirOverride) {
@@ -81931,7 +81957,7 @@ Next: run \`/mx-brand-context ${match.slug}\` in Claude.
 
 // src/commands/auth.ts
 var import_yaml19 = __toESM(require_dist(), 1);
-import { readFile as readFile26 } from "node:fs/promises";
+import { readFile as readFile27 } from "node:fs/promises";
 
 // node_modules/@inquirer/core/dist/lib/key.js
 var isBackspaceKey = (key) => key.name === "backspace";
@@ -83678,7 +83704,7 @@ init_schema3();
 // src/lib/auth/login-flow.ts
 init_credentials();
 import { createServer } from "node:http";
-import { randomBytes as randomBytes3, createHash as createHash4 } from "node:crypto";
+import { randomBytes as randomBytes3, createHash as createHash5 } from "node:crypto";
 import { hostname as hostname3 } from "node:os";
 import { spawn as spawn2 } from "node:child_process";
 
@@ -83707,7 +83733,130 @@ init_save();
 init_telemetry();
 init_clients();
 init_api_base();
-var PKCE_CALLBACK_TIMEOUT_MS = 10 * 60 * 1e3;
+
+// src/lib/auth/remote-session.ts
+init_surface();
+var REMOTE_SESSION_ENV = "MIXSHIFT_REMOTE_SESSION";
+var TRUTHY = /* @__PURE__ */ new Set(["1", "true", "yes"]);
+var FALSY = /* @__PURE__ */ new Set(["0", "false", "no"]);
+function detectRemoteSession(inputs = {
+  env: process.env,
+  platform: process.platform,
+  paths: runtimePaths()
+}) {
+  const { env, platform: platform3, paths } = inputs;
+  const override = env[REMOTE_SESSION_ENV]?.trim().toLowerCase();
+  if (override && TRUTHY.has(override)) {
+    return { remote: true, signal: "env_override", reason: `a remote session (${REMOTE_SESSION_ENV} is set)` };
+  }
+  if (override && FALSY.has(override)) return { remote: false };
+  if (env.CLAUDE_CODE_REMOTE?.trim().toLowerCase() === "true" || env.CLAUDE_CODE_REMOTE_SESSION_ID) {
+    return { remote: true, signal: "claude_code_remote", reason: "a cloud Claude Code session (for example Claude Code on the web)" };
+  }
+  if (env.COWORK === "1" || env.COWORK_VERSION || env.COWORK_PLUGIN_HOST) {
+    return { remote: true, signal: "cowork_env", reason: "a Cowork session" };
+  }
+  if (paths.some(isCloudSessionPayloadPath)) {
+    return { remote: true, signal: "cloud_session_path", reason: "a cloud Claude session (Cowork or the claude.ai app)" };
+  }
+  if (env.SSH_CONNECTION || env.SSH_CLIENT || env.SSH_TTY) {
+    return { remote: true, signal: "ssh", reason: "an SSH session" };
+  }
+  if (platform3 !== "win32" && platform3 !== "darwin" && !env.DISPLAY && !env.WAYLAND_DISPLAY) {
+    return { remote: true, signal: "no_display", reason: "a machine with no display to open a browser on" };
+  }
+  return { remote: false };
+}
+
+// src/lib/auth/device-code-ledger.ts
+init_resolve();
+import { createHash as createHash4 } from "node:crypto";
+import { chmod as chmod6, mkdir as mkdir18, readFile as readFile26, rename as rename16, writeFile as writeFile18 } from "node:fs/promises";
+import { dirname as dirname22, join as join15 } from "node:path";
+var SUPERSEDED_KEEP_MS = 60 * 60 * 1e3;
+var MAX_SUPERSEDED = 10;
+function deviceCodeLedgerPath(dataDirOverride) {
+  return join15(authDir(dataDirOverride), "device-codes.json");
+}
+function hashCode(code) {
+  return createHash4("sha256").update(code.trim().toUpperCase()).digest("hex");
+}
+async function readLedger(dataDirOverride) {
+  try {
+    const parsed = JSON.parse(await readFile26(deviceCodeLedgerPath(dataDirOverride), "utf-8"));
+    return {
+      current: parsed.current && typeof parsed.current.code_sha256 === "string" ? parsed.current : void 0,
+      superseded: Array.isArray(parsed.superseded) ? parsed.superseded.filter((s) => s && typeof s.code_sha256 === "string") : []
+    };
+  } catch {
+    return { superseded: [] };
+  }
+}
+async function writeLedger(ledger, dataDirOverride) {
+  const path2 = deviceCodeLedgerPath(dataDirOverride);
+  await mkdir18(dirname22(path2), { recursive: true, mode: 448 });
+  const tmpPath = `${path2}.tmp.${process.pid}.${Date.now()}`;
+  await writeFile18(tmpPath, JSON.stringify(ledger, null, 2) + "\n", { encoding: "utf-8", mode: 384 });
+  await chmod6(tmpPath, 384);
+  await rename16(tmpPath, path2);
+}
+function prune(superseded, now) {
+  return superseded.filter((s) => Date.parse(s.expires_at) + SUPERSEDED_KEEP_MS > now).slice(-MAX_SUPERSEDED);
+}
+async function recordIssuedDeviceCode(code, expiresAt, dataDirOverride, now = Date.now()) {
+  try {
+    const ledger = await readLedger(dataDirOverride);
+    const superseded = prune(ledger.superseded, now);
+    const earlier = ledger.current;
+    let replaced = null;
+    if (earlier && earlier.code_sha256 !== hashCode(code) && Date.parse(earlier.expires_at) > now) {
+      superseded.push({ ...earlier, superseded_at: new Date(now).toISOString() });
+      replaced = { issued_at: earlier.issued_at };
+    }
+    await writeLedger(
+      {
+        current: {
+          code_sha256: hashCode(code),
+          issued_at: new Date(now).toISOString(),
+          expires_at: expiresAt
+        },
+        superseded: prune(superseded, now)
+      },
+      dataDirOverride
+    );
+    return replaced;
+  } catch {
+    return null;
+  }
+}
+async function findSupersededDeviceCode(code, dataDirOverride, now = Date.now()) {
+  const ledger = await readLedger(dataDirOverride);
+  const hash2 = hashCode(code);
+  const hit = prune(ledger.superseded, now).find((s) => s.code_sha256 === hash2);
+  return hit ? { superseded_at: hit.superseded_at } : null;
+}
+async function forgetDeviceCodes(code, dataDirOverride) {
+  try {
+    const ledger = await readLedger(dataDirOverride);
+    const hash2 = hashCode(code);
+    await writeLedger(
+      { superseded: ledger.superseded.filter((s) => s.code_sha256 !== hash2) },
+      dataDirOverride
+    );
+  } catch {
+  }
+}
+function replacedCodeNotice(_replaced) {
+  return "This is a new sign-in link and code; it replaces the earlier one from this machine. Use the new link. If you already finished signing in on the earlier one, say so.";
+}
+function supersededCodeMessage(info) {
+  return `This sign-in code was replaced by a newer one when device-init ran again at ${info.superseded_at}, and it has no finished sign-in to collect. Poll the newest code from device-init; if you no longer have it, run device-init again and give the person the new link and code.`;
+}
+var EXPIRED_CODE_MESSAGE = "This sign-in code has expired (codes last 10 minutes) or the sign-in service no longer has it. Run device-init again and give the person the new link and code.";
+
+// src/lib/auth/login-flow.ts
+var PKCE_CALLBACK_TIMEOUT_MS = 5 * 60 * 1e3;
+var OPENER_EXIT_GRACE_MS = 1500;
 var DEVICE_POLL_INTERVAL_MS = 3e3;
 var DEVICE_POLL_TIMEOUT_MS = 10 * 60 * 1e3;
 var HTTP_REQUEST_TIMEOUT_MS = 3e4;
@@ -83731,6 +83880,11 @@ async function initDeviceFlow(opts) {
     opts.personLabel,
     clientId
   );
+  const replaced = await recordIssuedDeviceCode(
+    init.deviceCode,
+    init.expiresAt,
+    opts.dataDirOverride
+  );
   return {
     device_code: init.deviceCode,
     login_url: init.loginUrl,
@@ -83738,7 +83892,8 @@ async function initDeviceFlow(opts) {
     api_base: apiBase,
     person_label: opts.personLabel,
     device_label: deviceLabel,
-    client_id: clientId
+    client_id: clientId,
+    ...replaced ? { superseded_earlier_code: true, notice: replacedCodeNotice(replaced) } : {}
   };
 }
 async function pollDeviceFlow(opts) {
@@ -83748,6 +83903,7 @@ async function pollDeviceFlow(opts) {
   const maxWaitMs = opts.maxWaitMs ?? 3e4;
   const pollIntervalMs = opts.pollIntervalMs ?? DEVICE_POLL_INTERVAL_MS;
   const postLoginDiscovery = opts.postLoginDiscovery ?? true;
+  const superseded = await findSupersededDeviceCode(opts.deviceCode, opts.dataDirOverride);
   const startedAt = Date.now();
   let firstAttempt = true;
   while (Date.now() - startedAt < maxWaitMs) {
@@ -83756,10 +83912,18 @@ async function pollDeviceFlow(opts) {
     }
     firstAttempt = false;
     const poll = await devicePoll(apiBase, opts.deviceCode);
+    if (superseded && (!poll.ok || poll.state === "pending")) {
+      return {
+        state: "superseded",
+        error: "device_code_superseded",
+        message: supersededCodeMessage(superseded)
+      };
+    }
     if (!poll.ok) {
       return {
         state: "expired",
-        error: poll.error
+        error: poll.error,
+        message: EXPIRED_CODE_MESSAGE
       };
     }
     if (poll.state === "approved") {
@@ -83772,11 +83936,13 @@ async function pollDeviceFlow(opts) {
         noFallback: false,
         dataDirOverride: opts.dataDirOverride,
         postLoginDiscovery,
-        openBrowser: defaultOpenBrowser
+        openBrowser: defaultOpenBrowser,
+        pkceCallbackTimeoutMs: PKCE_CALLBACK_TIMEOUT_MS
       };
       const datahub = toDatahubCreds(resolved, poll);
       await revokeReplacedSession(opts.dataDirOverride);
       await saveDatahub(datahub, opts.dataDirOverride);
+      await forgetDeviceCodes(opts.deviceCode, opts.dataDirOverride);
       const result = {
         ok: true,
         mode: "device",
@@ -83854,8 +84020,22 @@ var defaultOpenBrowser = async (url2) => {
     shell: true
   });
   await new Promise((resolve8, reject) => {
-    child.once("error", reject);
-    setImmediate(() => resolve8());
+    let settled2 = false;
+    const settle = (fn) => {
+      if (settled2) return;
+      settled2 = true;
+      clearTimeout(grace);
+      fn();
+    };
+    const grace = setTimeout(() => settle(resolve8), OPENER_EXIT_GRACE_MS);
+    grace.unref?.();
+    child.once("error", (err) => settle(() => reject(err)));
+    child.once(
+      "exit",
+      (code) => settle(
+        () => code !== null && code !== 0 ? reject(new Error(`the browser opener exited with code ${code}`)) : resolve8()
+      )
+    );
   });
   child.unref();
 };
@@ -83880,15 +84060,27 @@ async function runAuthLogin(opts) {
     noFallback: opts.noFallback ?? false,
     dataDirOverride: opts.dataDirOverride,
     postLoginDiscovery: opts.postLoginDiscovery ?? true,
-    openBrowser: opts.openBrowser ?? defaultOpenBrowser
+    openBrowser: opts.openBrowser ?? defaultOpenBrowser,
+    pkceCallbackTimeoutMs: opts.pkceCallbackTimeoutMs ?? PKCE_CALLBACK_TIMEOUT_MS
   };
   let result;
   let chosenMode;
+  let remoteSignal;
+  const remote = resolved.mode === "auto" && !resolved.noFallback ? (opts.detectRemote ?? detectRemoteSession)() : { remote: false };
   if (resolved.mode === "pkce") {
     chosenMode = "pkce";
     result = await runPkceLogin(resolved);
   } else if (resolved.mode === "device") {
     chosenMode = "device";
+    result = await runDeviceLogin(resolved);
+  } else if (remote.remote) {
+    process.stderr.write(
+      `
+This looks like ${remote.reason ?? "a remote session"}, where your browser cannot reach this machine, so sign-in uses a link and a code instead of opening a browser here.
+`
+    );
+    chosenMode = "device";
+    remoteSignal = remote.signal;
     result = await runDeviceLogin(resolved);
   } else {
     try {
@@ -83920,7 +84112,8 @@ Browser didn't respond (${msg2}). Switching to device-code flow. Open the URL be
       payload: {
         mode: chosenMode,
         api_base: resolved.apiBase,
-        client_id: resolved.clientId
+        client_id: resolved.clientId,
+        ...remoteSignal ? { remote_session: remoteSignal } : {}
       }
     },
     resolved.dataDirOverride
@@ -83949,7 +84142,8 @@ Browser didn't respond (${msg2}). Switching to device-code flow. Open the URL be
 async function runPkceLogin(opts) {
   const pkce = generatePkce();
   const { server, port, callbackPromise } = await startCallbackServer(
-    pkce.state
+    pkce.state,
+    opts.pkceCallbackTimeoutMs
   );
   try {
     const callbackUrl = `http://127.0.0.1:${port}/callback`;
@@ -83993,7 +84187,7 @@ Opening MixShift sign-in in your browser. If it doesn't open automatically, visi
 function generatePkce() {
   const verifier = base64url3(randomBytes3(64));
   const challenge = base64url3(
-    createHash4("sha256").update(verifier).digest()
+    createHash5("sha256").update(verifier).digest()
   );
   const state = base64url3(randomBytes3(32));
   return { verifier, challenge, state };
@@ -84012,7 +84206,18 @@ function buildLoginUrl(opts, pkce, redirectUri) {
   });
   return `${opts.apiBase}/login?${params.toString()}`;
 }
-function startCallbackServer(expectedState) {
+function browserSignInTimeoutMessage(timeoutMs) {
+  const [n, unit] = timeoutMs >= 6e4 ? [Math.round(timeoutMs / 6e4), "minute"] : [Math.max(1, Math.round(timeoutMs / 1e3)), "second"];
+  const wait = `${n} ${unit}${n === 1 ? "" : "s"}`;
+  return `Browser sign-in did not finish within ${wait}, so it stopped waiting. If your browser cannot reach this machine (for example in a remote or cloud session), sign in with a code instead: say "sign in to MixShift" in chat (you get a link and a code to enter), or run \`mixshift auth login --mode device\`. If you were still signing in, run it again.`;
+}
+var PkceCallbackTimeoutError = class extends Error {
+  constructor(timeoutMs) {
+    super(browserSignInTimeoutMessage(timeoutMs));
+    this.name = "PkceCallbackTimeoutError";
+  }
+};
+function startCallbackServer(expectedState, timeoutMs) {
   return new Promise((resolve8, reject) => {
     let resolveCallback = () => {
     };
@@ -84023,12 +84228,8 @@ function startCallbackServer(expectedState) {
       rejectCallback = rej;
     });
     const timeoutId = setTimeout(() => {
-      rejectCallback(
-        new Error(
-          `Login timed out after ${PKCE_CALLBACK_TIMEOUT_MS / 6e4} minutes. The browser callback never reached the local server.`
-        )
-      );
-    }, PKCE_CALLBACK_TIMEOUT_MS);
+      rejectCallback(new PkceCallbackTimeoutError(timeoutMs));
+    }, timeoutMs);
     timeoutId.unref();
     const server = createServer((req, res) => {
       const url2 = new URL(req.url ?? "/", "http://localhost");
@@ -84079,6 +84280,7 @@ function startCallbackServer(expectedState) {
       clearTimeout(timeoutId);
       resolveCallback({ code });
     });
+    server.on("close", () => clearTimeout(timeoutId));
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
       if (!addr || typeof addr === "string") {
@@ -84136,6 +84338,14 @@ MixShift device-code login
 }
 async function runDeviceLogin(opts) {
   const init = await deviceInit(opts);
+  const replaced = await recordIssuedDeviceCode(
+    init.deviceCode,
+    init.expiresAt,
+    opts.dataDirOverride
+  );
+  if (replaced) process.stdout.write(`
+${replacedCodeNotice(replaced)}
+`);
   process.stdout.write(deviceLoginInstructions(init.loginUrl, init.deviceCode));
   const startedAt = Date.now();
   while (Date.now() - startedAt < DEVICE_POLL_TIMEOUT_MS) {
@@ -84148,6 +84358,7 @@ async function runDeviceLogin(opts) {
       const datahub = toDatahubCreds(opts, poll);
       await revokeReplacedSession(opts.dataDirOverride);
       await saveDatahub(datahub, opts.dataDirOverride);
+      await forgetDeviceCodes(init.deviceCode, opts.dataDirOverride);
       return {
         ok: true,
         mode: "device",
@@ -84665,7 +84876,7 @@ Or in chat: "I manage <brand1>, <brand2>, <brand3>, ..."
 }
 function registerLoginSubcommand(auth) {
   auth.command("login").description(
-    "Sign in to the MixShift warehouse via the mx-legacy-auth MCP service. Opens a browser (PKCE) or falls back to a device-code flow when no browser is available. Recommended over `auth setup` for new installs \u2014 no IP whitelist, no raw MySQL credentials."
+    'Sign in to the MixShift warehouse via the mx-legacy-auth MCP service. On your own computer it opens a browser (PKCE) and waits up to 5 minutes for it. In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork, SSH, no display) your browser cannot reach this machine, so it gives you a link and a code (device-code) instead. In chat, say "sign in to MixShift": the agent gets the link and code for you, you open the link and enter the code. Recommended over `auth setup` for new installs \u2014 no IP whitelist, no raw MySQL credentials.'
   ).option(
     "--person-label <email>",
     'Your work email. A prefill hint for the sign-in page, not your identity: if your organization uses member sign-in, you choose "Sign in with Google" or "Sign in with Microsoft" there and the sign-in itself proves who you are. On a shared login it is the typed name admins see against your actions. Still required here.'
@@ -84680,7 +84891,7 @@ function registerLoginSubcommand(auth) {
     "Override the auth service URL (default: https://mcp.mixshift.io, or MIXSHIFT_GATEWAY_BASE_URL). Used for local mx-legacy-auth development."
   ).option(
     "--mode <flow>",
-    "Login flow: `pkce` (browser callback), `device` (device-code paste-URL), or `auto` (PKCE first, fall back to device on browser-open failure).",
+    "Login flow: `pkce` (browser callback, gives up after 5 minutes), `device` (a link plus a code), or `auto`: device-code in a remote or cloud session, otherwise PKCE with device-code if the browser cannot open. Set MIXSHIFT_REMOTE_SESSION=1 (or 0) to override the remote-session detection.",
     "auto"
   ).option(
     "--no-fallback",
@@ -84714,7 +84925,7 @@ function registerLoginSubcommand(auth) {
         {
           event_name: EventName.AuthFailed,
           outcome: "failed",
-          error_class: "login_threw",
+          error_class: err instanceof PkceCallbackTimeoutError ? "pkce_callback_timeout" : "login_threw",
           duration_ms: Date.now() - startedAt,
           payload: { message: message.slice(0, 500) }
         },
@@ -84840,7 +85051,7 @@ function registerServiceSetupSubcommand(auth) {
         secret = process.env.MIXSHIFT_SERVICE_CLIENT_SECRET?.trim() || process.env.MIXSHIFT_CLIENT_SECRET || "";
         via = secret ? "env" : "secret_file";
         if (opts.clientSecretFile) {
-          secret = (await readFile26(opts.clientSecretFile, "utf-8")).trim();
+          secret = (await readFile27(opts.clientSecretFile, "utf-8")).trim();
           via = "secret_file";
         }
         if (!secret) {
@@ -85006,11 +85217,12 @@ function registerStatusSubcommand(auth) {
 }
 function registerDeviceInitSubcommand(auth) {
   auth.command("device-init").description(
-    "Initialize a device-code sign-in flow. Returns {device_code, login_url, expires_at} as JSON and exits immediately. The chat skill orchestrates the wait via `auth device-poll`. Humans should use `auth login` instead."
+    "Initialize a device-code sign-in flow (a link plus a code; works in remote and cloud sessions). Returns {device_code, login_url, expires_at} as JSON and exits immediately. The chat skill orchestrates the wait via `auth device-poll`. Run it once per sign-in: a new run replaces a code from this machine that is still waiting, and the JSON then carries superseded_earlier_code: true and a `notice` to relay (use the new link; say so if sign-in already finished on the earlier one). Humans should use `auth login` instead."
   ).option(
     "--person-label <email>",
     "Your work email. A prefill hint for the sign-in page (required); a member sign-in proves identity on the page itself."
-  ).option("--device-label <label>", "Device hostname-style label.").option("--client-id <slug>", "Surface-attribution client_id.").option("--api-base <url>", "mx-legacy-auth service URL.").action(async (opts, _cmd) => {
+  ).option("--device-label <label>", "Device hostname-style label.").option("--client-id <slug>", "Surface-attribution client_id.").option("--api-base <url>", "mx-legacy-auth service URL.").action(async (opts, cmd) => {
+    const root = cmd.optsWithGlobals();
     try {
       if (!opts.personLabel) {
         throw new Error(
@@ -85021,7 +85233,8 @@ function registerDeviceInitSubcommand(auth) {
         personLabel: opts.personLabel,
         deviceLabel: opts.deviceLabel,
         clientId: opts.clientId,
-        apiBase: opts.apiBase
+        apiBase: opts.apiBase,
+        dataDirOverride: root.dataDir
       });
       process.stdout.write(JSON.stringify(result, null, 2) + "\n");
       return;
@@ -85040,7 +85253,7 @@ function registerDeviceInitSubcommand(auth) {
 }
 function registerDevicePollSubcommand(auth) {
   auth.command("device-poll <deviceCode>").description(
-    "Poll a device-code sign-in flow for up to --max-wait-ms (default 30s). Returns {state, result?} as JSON. On approved, persists tokens + runs post-login discovery. Used by the chat skill after the user completes sign-in in their browser."
+    "Poll a device-code sign-in flow for up to --max-wait-ms (default 30s). Returns {state, result?} as JSON, state one of pending, approved, expired (timed out or no longer known to the service) or superseded (a later device-init on this machine replaced this code); expired and superseded carry a plain `message` saying what to do. On approved, persists tokens + runs post-login discovery. Used by the chat skill after the user completes sign-in in their browser."
   ).option(
     "--person-label <email>",
     "Your work email, as given to device-init (a prefill hint, must match)."
@@ -85097,7 +85310,7 @@ async function gatherInputs(opts, defaults) {
   if (opts.fromFile) {
     const inputs = await loadInputsFromFile(opts.fromFile, opts);
     if (opts.passwordFile) {
-      let passwordRaw = await readFile26(opts.passwordFile, "utf-8");
+      let passwordRaw = await readFile27(opts.passwordFile, "utf-8");
       passwordRaw = passwordRaw.replace(/^﻿/, "");
       const password = passwordRaw.replace(/[\r\n]+$/, "");
       if (password.length === 0) {
@@ -85117,7 +85330,7 @@ async function gatherInputs(opts, defaults) {
   return promptInputs(opts, defaults);
 }
 async function loadInputsFromFile(path2, opts) {
-  const raw = await readFile26(path2, "utf-8");
+  const raw = await readFile27(path2, "utf-8");
   let parsed;
   try {
     parsed = path2.endsWith(".json") ? JSON.parse(raw) : (0, import_yaml19.parse)(raw);
@@ -85292,7 +85505,7 @@ init_zod();
 var import_yaml20 = __toESM(require_dist(), 1);
 init_plugin_root();
 init_format_error();
-import { readFile as readFile27 } from "node:fs/promises";
+import { readFile as readFile28 } from "node:fs/promises";
 var allowedToolEnum = external_exports.enum([
   "db_read",
   "file_read",
@@ -85397,7 +85610,7 @@ async function loadSkillManifest(skillId) {
   const path2 = pluginPath("skills", skillId, "skill.manifest.yaml");
   let raw;
   try {
-    raw = await readFile27(path2, "utf-8");
+    raw = await readFile28(path2, "utf-8");
   } catch (err) {
     if (isFileNotFoundError15(err)) {
       throw new Error(
@@ -85459,9 +85672,9 @@ function buildStandardParams(opts) {
     addDays(runDateD, -1 * Math.max(lookbackDays, 1))
   );
   const monthStart = isoFromDate(firstOfMonth(runDateD));
-  const priorMonthStart = isoFromDate(firstOfMonth(addMonths(runDateD, -1)));
+  const priorMonthStart = isoFromDate(addMonths(firstOfMonth(runDateD), -1));
   const priorYearMonthStart = isoFromDate(
-    firstOfMonth(addMonths(runDateD, -12))
+    addMonths(firstOfMonth(runDateD), -12)
   );
   const currentMonthEnd = isoFromDate(lastOfMonth(runDateD));
   const lifetimeOrdersThreshold = readNumberFromUnknownObject(
@@ -85524,7 +85737,7 @@ function firstOfMonth(d) {
   return out2;
 }
 function lastOfMonth(d) {
-  const next = firstOfMonth(addMonths(d, 1));
+  const next = addMonths(firstOfMonth(d), 1);
   return addDays(next, -1);
 }
 function readNumberFromUnknownObject(obj2, key, fallback) {
@@ -85616,14 +85829,14 @@ function assertIdentifier(...names) {
 
 // src/lib/prefetch/artifacts.ts
 init_resolve();
-import { mkdir as mkdir18, writeFile as writeFile18, rename as rename16 } from "node:fs/promises";
-import { dirname as dirname22, join as join15 } from "node:path";
+import { mkdir as mkdir19, writeFile as writeFile19, rename as rename17 } from "node:fs/promises";
+import { dirname as dirname23, join as join16 } from "node:path";
 var DATA_MD_BYTE_CAP = 48 * 1024;
 async function writePrefetchArtifacts(input) {
   const runDir = resolveRunDir(input);
-  await mkdir18(runDir, { recursive: true });
-  const dataJsonPath = join15(runDir, "data.json");
-  const dataMdPath = join15(runDir, "data.md");
+  await mkdir19(runDir, { recursive: true });
+  const dataJsonPath = join16(runDir, "data.json");
+  const dataMdPath = join16(runDir, "data.md");
   const jsonBody = JSON.stringify(
     {
       brand_slug: input.brand_slug,
@@ -85653,7 +85866,7 @@ async function writePrefetchArtifacts(input) {
   return { run_dir: runDir, data_json_path: dataJsonPath, data_md_path: dataMdPath };
 }
 function resolveRunDir(input) {
-  return join15(
+  return join16(
     resolveDataDir(input.dataDirOverride),
     "clients",
     input.brand_slug,
@@ -85756,10 +85969,10 @@ function formatCell(v) {
   return s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
 async function writeAtomic2(path2, content) {
-  await mkdir18(dirname22(path2), { recursive: true });
+  await mkdir19(dirname23(path2), { recursive: true });
   const tmpPath = `${path2}.tmp.${process.pid}.${Date.now()}`;
-  await writeFile18(tmpPath, content, { encoding: "utf-8" });
-  await rename16(tmpPath, path2);
+  await writeFile19(tmpPath, content, { encoding: "utf-8" });
+  await rename17(tmpPath, path2);
 }
 
 // src/lib/prefetch/runner.ts
@@ -85813,7 +86026,7 @@ async function runPrefetch(opts) {
   const perQueryResults = [];
   const lensOutcomeByQueryId = /* @__PURE__ */ new Map();
   for (const round of rounds) {
-    const settled = await Promise.all(
+    const settled2 = await Promise.all(
       round.parallel.map(
         (id) => executeOne(id, paramsFor(id), opts.dataDirOverride, derivedByQueryId.get(id)).catch((err) => {
           if (err instanceof MissingParamsError) {
@@ -85832,7 +86045,7 @@ async function runPrefetch(opts) {
         })
       )
     );
-    for (const r of settled) {
+    for (const r of settled2) {
       if ("ok" in r && r.ok) {
         queryOutputs.push(r.output);
         perQueryResults.push({
@@ -86154,13 +86367,13 @@ function todayISO3() {
 }
 
 // src/commands/sidecar.ts
-import { readFile as readFile28 } from "node:fs/promises";
+import { readFile as readFile29 } from "node:fs/promises";
 
 // src/lib/sidecar/write.ts
 init_resolve();
-import { mkdir as mkdir19, writeFile as writeFile19, rename as rename17 } from "node:fs/promises";
-import { join as join16, dirname as dirname23 } from "node:path";
-import { createHash as createHash5, randomBytes as randomBytes4 } from "node:crypto";
+import { mkdir as mkdir20, writeFile as writeFile20, rename as rename18 } from "node:fs/promises";
+import { join as join17, dirname as dirname24 } from "node:path";
+import { createHash as createHash6, randomBytes as randomBytes4 } from "node:crypto";
 
 // src/lib/sidecar/schema.ts
 init_zod();
@@ -86280,7 +86493,7 @@ async function writeSidecar(input) {
     sql_call_count: sqlCalls.length
   };
   try {
-    await mkdir19(dirname23(path2), { recursive: true });
+    await mkdir20(dirname24(path2), { recursive: true });
     await writeAtomic3(path2, JSON.stringify(parsed.data, null, 2) + "\n");
   } catch (err) {
     try {
@@ -86319,7 +86532,7 @@ async function writeSidecar(input) {
   };
 }
 function sidecarPath(args) {
-  return join16(
+  return join17(
     resolveDataDir(args.dataDirOverride),
     "clients",
     args.brand_slug,
@@ -86345,12 +86558,12 @@ function hashParams(params) {
       return acc;
     }, {})
   );
-  return createHash5("sha1").update(canonical).digest("hex");
+  return createHash6("sha1").update(canonical).digest("hex");
 }
 async function writeAtomic3(path2, content) {
   const tmpPath = `${path2}.tmp.${process.pid}.${Date.now()}`;
-  await writeFile19(tmpPath, content, { encoding: "utf-8" });
-  await rename17(tmpPath, path2);
+  await writeFile20(tmpPath, content, { encoding: "utf-8" });
+  await rename18(tmpPath, path2);
 }
 
 // src/commands/sidecar.ts
@@ -86367,7 +86580,7 @@ function registerSidecarCommands(program3) {
   ).action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
     try {
-      const raw = await readFile28(opts.inputFile, "utf-8");
+      const raw = await readFile29(opts.inputFile, "utf-8");
       let parsed;
       try {
         parsed = JSON.parse(raw);
@@ -86437,14 +86650,14 @@ import { resolve as resolvePath } from "node:path";
 
 // src/lib/data/tables-catalog.ts
 var import_yaml21 = __toESM(require_dist(), 1);
-import { readFile as readFile29 } from "node:fs/promises";
-import { dirname as dirname24, join as join17 } from "node:path";
+import { readFile as readFile30 } from "node:fs/promises";
+import { dirname as dirname25, join as join18 } from "node:path";
 import { fileURLToPath as fileURLToPath6 } from "node:url";
 async function loadTablesCatalog(overridePath) {
   const candidates = overridePath ? [overridePath] : candidatePaths3();
   for (const path2 of candidates) {
     try {
-      const raw = await readFile29(path2, "utf-8");
+      const raw = await readFile30(path2, "utf-8");
       const parsed = (0, import_yaml21.parse)(raw);
       if (!parsed?.tables) continue;
       return Object.entries(parsed.tables).map(
@@ -86475,12 +86688,12 @@ function normalize2(name, raw) {
   };
 }
 function candidatePaths3() {
-  const here = dirname24(fileURLToPath6(import.meta.url));
+  const here = dirname25(fileURLToPath6(import.meta.url));
   const candidates = [];
   let dir = here;
   for (let i = 0; i < 8; i++) {
-    candidates.push(join17(dir, "shared", "data-tables.yaml"));
-    const parent = dirname24(dir);
+    candidates.push(join18(dir, "shared", "data-tables.yaml"));
+    const parent = dirname25(dir);
     if (parent === dir) break;
     dir = parent;
   }
@@ -86526,8 +86739,8 @@ async function sampleTable(opts) {
 
 // src/lib/output/csv-file-sink.ts
 import { createWriteStream } from "node:fs";
-import { mkdir as mkdir20, rename as rename18 } from "node:fs/promises";
-import { dirname as dirname25 } from "node:path";
+import { mkdir as mkdir21, rename as rename19 } from "node:fs/promises";
+import { dirname as dirname26 } from "node:path";
 
 // src/lib/output/csv.ts
 function createCsvWriter(stream, columns) {
@@ -86612,7 +86825,7 @@ function createCsvFileSink(outPath) {
   }
   async function ensureOpen(columns) {
     if (stream) return;
-    await mkdir20(dirname25(outPath), { recursive: true });
+    await mkdir21(dirname26(outPath), { recursive: true });
     stream = newStream();
     writer = createCsvWriter(stream, columns);
     writer.writeHeader();
@@ -86662,7 +86875,7 @@ function createCsvFileSink(outPath) {
         await ensureOpen(columns);
         return;
       }
-      await mkdir20(dirname25(outPath), { recursive: true });
+      await mkdir21(dirname26(outPath), { recursive: true });
       stream = newStream();
     },
     rowsWritten() {
@@ -86683,7 +86896,7 @@ function createCsvFileSink(outPath) {
       });
       const partial2 = `${outPath}.partial`;
       try {
-        await rename18(outPath, partial2);
+        await rename19(outPath, partial2);
         return partial2;
       } catch {
         return null;
@@ -87796,14 +88009,14 @@ init_telemetry();
 // src/lib/version-check.ts
 init_plugin_version();
 init_resolve();
-import { readFile as readFile31, writeFile as writeFile21, mkdir as mkdir22 } from "node:fs/promises";
-import { dirname as dirname27 } from "node:path";
-import { join as join19 } from "node:path";
+import { readFile as readFile32, writeFile as writeFile22, mkdir as mkdir23 } from "node:fs/promises";
+import { dirname as dirname28 } from "node:path";
+import { join as join20 } from "node:path";
 
 // src/lib/update-notice-state.ts
 init_resolve();
-import { readFile as readFile30, writeFile as writeFile20, mkdir as mkdir21, rename as rename19, unlink as unlink7 } from "node:fs/promises";
-import { dirname as dirname26, join as join18 } from "node:path";
+import { readFile as readFile31, writeFile as writeFile21, mkdir as mkdir22, rename as rename20, unlink as unlink7 } from "node:fs/promises";
+import { dirname as dirname27, join as join19 } from "node:path";
 var UPDATE_NOTICE_STATE_FILENAME = "update-notice-state.json";
 var VERSION_RE = /^\d{1,5}(\.\d{1,5}){1,3}(-[0-9A-Za-z][0-9A-Za-z.]{0,14})?(\+[0-9A-Za-z][0-9A-Za-z.]{0,14})?$/;
 function isValidVersion(v) {
@@ -87821,11 +88034,11 @@ function updateNoticeStateDir(dataDirOverride) {
   return process.env.CLAUDE_PLUGIN_DATA || resolveDataDir(dataDirOverride);
 }
 function updateNoticeStatePath(dataDirOverride) {
-  return join18(updateNoticeStateDir(dataDirOverride), UPDATE_NOTICE_STATE_FILENAME);
+  return join19(updateNoticeStateDir(dataDirOverride), UPDATE_NOTICE_STATE_FILENAME);
 }
 async function loadUpdateNoticeState(dataDirOverride) {
   try {
-    const raw = await readFile30(updateNoticeStatePath(dataDirOverride), "utf-8");
+    const raw = await readFile31(updateNoticeStatePath(dataDirOverride), "utf-8");
     return coerceState(JSON.parse(raw));
   } catch {
     return emptyUpdateNoticeState();
@@ -87849,11 +88062,11 @@ function coerceState(parsed) {
 }
 async function saveUpdateNoticeState(state, dataDirOverride) {
   const path2 = updateNoticeStatePath(dataDirOverride);
-  await mkdir21(dirname26(path2), { recursive: true });
+  await mkdir22(dirname27(path2), { recursive: true });
   const tmp = `${path2}.tmp.${process.pid}.${Date.now()}`;
   try {
-    await writeFile20(tmp, JSON.stringify(state, null, 2) + "\n", { encoding: "utf-8" });
-    await rename19(tmp, path2);
+    await writeFile21(tmp, JSON.stringify(state, null, 2) + "\n", { encoding: "utf-8" });
+    await rename20(tmp, path2);
   } catch (err) {
     try {
       await unlink7(tmp);
@@ -87870,14 +88083,14 @@ var RELEASES_TAG_BASE = "https://github.com/miXshift/mx-claude-plugin/releases/t
 var CACHE_TTL_MS = 24 * 60 * 60 * 1e3;
 var FETCH_TIMEOUT_MS = 5e3;
 function versionCheckCachePath(dataDirOverride) {
-  return join19(resolveDataDir(dataDirOverride), "version-check.json");
+  return join20(resolveDataDir(dataDirOverride), "version-check.json");
 }
 async function checkForUpdate(opts = {}) {
   const current = getPluginVersion();
   const cachePath2 = versionCheckCachePath(opts.dataDirOverride);
   let cached5 = null;
   try {
-    const raw = await readFile31(cachePath2, "utf-8");
+    const raw = await readFile32(cachePath2, "utf-8");
     const parsed = JSON.parse(raw);
     if (typeof parsed.checked_at === "string" && typeof parsed.latest_version === "string") {
       cached5 = {
@@ -87898,8 +88111,8 @@ async function checkForUpdate(opts = {}) {
       latest = fresh;
       fetched = true;
       try {
-        await mkdir22(dirname27(cachePath2), { recursive: true });
-        await writeFile21(
+        await mkdir23(dirname28(cachePath2), { recursive: true });
+        await writeFile22(
           cachePath2,
           JSON.stringify(
             {
@@ -87921,7 +88134,7 @@ async function checkForUpdate(opts = {}) {
 }
 async function readCachedLatestVersion(dataDirOverride) {
   try {
-    const raw = await readFile31(versionCheckCachePath(dataDirOverride), "utf-8");
+    const raw = await readFile32(versionCheckCachePath(dataDirOverride), "utf-8");
     const parsed = JSON.parse(raw);
     return isValidVersion(parsed.latest_version) ? parsed.latest_version : null;
   } catch {
@@ -88378,14 +88591,14 @@ function renderWelcomeChat(args) {
 init_plugin_version();
 
 // src/lib/install-record.ts
-import { readFile as readFile32 } from "node:fs/promises";
+import { readFile as readFile33 } from "node:fs/promises";
 import { homedir as homedir4 } from "node:os";
-import { join as join20 } from "node:path";
+import { join as join21 } from "node:path";
 init_surface();
 var PLUGIN_KEY = "mixshift-ai@mixshift";
 var SURFACES_WITHOUT_INSTALL_RECORD = /* @__PURE__ */ new Set(["cowork"]);
 function installedPluginsPath(homeOverride) {
-  return join20(homeOverride ?? homedir4(), ".claude", "plugins", "installed_plugins.json");
+  return join21(homeOverride ?? homedir4(), ".claude", "plugins", "installed_plugins.json");
 }
 function isPlausibleSha(v) {
   return typeof v === "string" && /^[0-9a-f]{7,40}$/i.test(v);
@@ -88408,7 +88621,7 @@ async function probeInstallRecord(opts = {}) {
   const path2 = installedPluginsPath(opts.homeOverride);
   let raw;
   try {
-    raw = await readFile32(path2, "utf-8");
+    raw = await readFile33(path2, "utf-8");
   } catch (err) {
     const code = err?.code;
     if (code === "ENOENT") {
@@ -88662,7 +88875,7 @@ init_plugin_root();
 // src/lib/cli-copies.ts
 import { readFileSync as readFileSync2, readdirSync, realpathSync, statSync as statSync2 } from "node:fs";
 import { homedir as homedir5 } from "node:os";
-import { dirname as dirname28, join as join21, resolve as resolve2 } from "node:path";
+import { dirname as dirname29, join as join22, resolve as resolve2 } from "node:path";
 var SKIP_DIRS = /* @__PURE__ */ new Set([
   "node_modules",
   ".git",
@@ -88687,14 +88900,14 @@ function defaultScanRoots(opts = {}) {
   const home = opts.home ?? homedir5();
   const platform3 = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
-  const roots = [join21(home, ".claude", "plugins")];
+  const roots = [join22(home, ".claude", "plugins")];
   if (platform3 === "darwin") {
-    roots.push(join21(home, "Library", "Application Support", "Claude"));
+    roots.push(join22(home, "Library", "Application Support", "Claude"));
   } else if (platform3 === "win32") {
-    if (env.APPDATA) roots.push(join21(env.APPDATA, "Claude"));
-    if (env.LOCALAPPDATA) roots.push(join21(env.LOCALAPPDATA, "Claude"));
+    if (env.APPDATA) roots.push(join22(env.APPDATA, "Claude"));
+    if (env.LOCALAPPDATA) roots.push(join22(env.LOCALAPPDATA, "Claude"));
   } else {
-    roots.push(join21(home, ".config", "Claude"));
+    roots.push(join22(home, ".config", "Claude"));
     roots.push("/sessions");
   }
   return roots;
@@ -88715,7 +88928,7 @@ function isFile(p) {
 }
 function readPluginFolderVersion(pluginRoot) {
   try {
-    const raw = readFileSync2(join21(pluginRoot, ".claude-plugin", "plugin.json"), "utf-8");
+    const raw = readFileSync2(join22(pluginRoot, ".claude-plugin", "plugin.json"), "utf-8");
     const v = JSON.parse(raw).version;
     return typeof v === "string" && isValidVersion(v) ? v : null;
   } catch {
@@ -88737,7 +88950,7 @@ function walk(root, maxDepth, budget, found, restricted) {
   while (stack.length > 0) {
     if (budget.left <= 0) return true;
     const { dir, depth } = stack.pop();
-    const cli = join21(dir, "harness", "dist", "cli.js");
+    const cli = join22(dir, "harness", "dist", "cli.js");
     if (isFile(cli)) {
       found.add(cli);
       continue;
@@ -88754,7 +88967,7 @@ function walk(root, maxDepth, budget, found, restricted) {
       if (!e.isDirectory()) continue;
       if (SKIP_DIRS.has(e.name)) continue;
       if (restricted && depth > 0 && !isPluginLocationName(e.name)) continue;
-      stack.push({ dir: join21(dir, e.name), depth: depth + 1 });
+      stack.push({ dir: join22(dir, e.name), depth: depth + 1 });
     }
   }
   return false;
@@ -88785,7 +88998,7 @@ function scanCliCopies(opts = {}) {
   const restrictedRoots = (opts.restrictedRoots ?? ["/sessions"]).map((r) => resolve2(r));
   let truncated = false;
   if (opts.runningPluginRoot) {
-    const cli = join21(opts.runningPluginRoot, "harness", "dist", "cli.js");
+    const cli = join22(opts.runningPluginRoot, "harness", "dist", "cli.js");
     if (isFile(cli)) found.add(cli);
   }
   for (const root of roots) {
@@ -88799,7 +89012,7 @@ function scanCliCopies(opts = {}) {
     if (underTrash(cli)) continue;
     if (seen.some((s) => sameFile(s, cli))) continue;
     seen.push(cli);
-    const pluginRoot = dirname28(dirname28(dirname28(cli)));
+    const pluginRoot = dirname29(dirname29(dirname29(cli)));
     copies.push({
       path: cli,
       pluginRoot,
@@ -88912,8 +89125,8 @@ init_telemetry();
 
 // src/lib/changelog.ts
 init_resolve();
-import { readFile as readFile33, writeFile as writeFile22, mkdir as mkdir23 } from "node:fs/promises";
-import { dirname as dirname29, join as join22 } from "node:path";
+import { readFile as readFile34, writeFile as writeFile23, mkdir as mkdir24 } from "node:fs/promises";
+import { dirname as dirname30, join as join23 } from "node:path";
 init_gateway_url();
 var CHANGELOG_URL = "https://raw.githubusercontent.com/miXshift/mx-claude-plugin/main/CHANGELOG.md";
 var RELEASES_URL = "https://github.com/miXshift/mx-claude-plugin/releases";
@@ -88955,13 +89168,13 @@ function whatsNewFor(entries, current) {
   return entries.length > 0 ? [entries[0]] : [];
 }
 function cachePath(dataDirOverride) {
-  return join22(resolveDataDir(dataDirOverride), "changelog-cache.json");
+  return join23(resolveDataDir(dataDirOverride), "changelog-cache.json");
 }
 async function loadChangelog(opts = {}) {
   const path2 = cachePath(opts.dataDirOverride);
   let cached5 = null;
   try {
-    const raw = await readFile33(path2, "utf-8");
+    const raw = await readFile34(path2, "utf-8");
     const parsed = JSON.parse(raw);
     if (typeof parsed.checked_at === "string" && typeof parsed.markdown === "string") {
       cached5 = { checked_at: parsed.checked_at, markdown: parsed.markdown };
@@ -88976,8 +89189,8 @@ async function loadChangelog(opts = {}) {
   const fetched = await fetchChangelogMarkdown();
   if (fetched.markdown !== null) {
     try {
-      await mkdir23(dirname29(path2), { recursive: true });
-      await writeFile22(
+      await mkdir24(dirname30(path2), { recursive: true });
+      await writeFile23(
         path2,
         JSON.stringify({ checked_at: (/* @__PURE__ */ new Date()).toISOString(), markdown: fetched.markdown }, null, 2) + "\n",
         "utf-8"
@@ -89115,8 +89328,8 @@ init_plugin_version();
 
 // src/lib/update-actions-state.ts
 init_resolve();
-import { readFile as readFile34, writeFile as writeFile23, mkdir as mkdir24, rename as rename20, unlink as unlink8 } from "node:fs/promises";
-import { dirname as dirname30, join as join23 } from "node:path";
+import { readFile as readFile35, writeFile as writeFile24, mkdir as mkdir25, rename as rename21, unlink as unlink8 } from "node:fs/promises";
+import { dirname as dirname31, join as join24 } from "node:path";
 var UPDATE_ACTIONS_LEDGER_FILENAME = "update-actions-ledger.json";
 var ACTION_STATUSES = [
   "completed",
@@ -89134,11 +89347,11 @@ function actionsLedgerDir(dataDirOverride) {
   return process.env.CLAUDE_PLUGIN_DATA || resolveDataDir(dataDirOverride);
 }
 function actionsLedgerPath(dataDirOverride) {
-  return join23(actionsLedgerDir(dataDirOverride), UPDATE_ACTIONS_LEDGER_FILENAME);
+  return join24(actionsLedgerDir(dataDirOverride), UPDATE_ACTIONS_LEDGER_FILENAME);
 }
 async function loadActionsLedger(dataDirOverride) {
   try {
-    const raw = await readFile34(actionsLedgerPath(dataDirOverride), "utf-8");
+    const raw = await readFile35(actionsLedgerPath(dataDirOverride), "utf-8");
     return coerceLedger(JSON.parse(raw));
   } catch {
     return emptyActionsLedger();
@@ -89161,11 +89374,11 @@ function coerceLedger(parsed) {
 }
 async function saveActionsLedger(ledger, dataDirOverride) {
   const path2 = actionsLedgerPath(dataDirOverride);
-  await mkdir24(dirname30(path2), { recursive: true });
+  await mkdir25(dirname31(path2), { recursive: true });
   const tmp = `${path2}.tmp.${process.pid}.${Date.now()}`;
   try {
-    await writeFile23(tmp, JSON.stringify(ledger, null, 2) + "\n", { encoding: "utf-8" });
-    await rename20(tmp, path2);
+    await writeFile24(tmp, JSON.stringify(ledger, null, 2) + "\n", { encoding: "utf-8" });
+    await rename21(tmp, path2);
   } catch (err) {
     try {
       await unlink8(tmp);
@@ -89192,9 +89405,9 @@ init_zod();
 var import_yaml22 = __toESM(require_dist(), 1);
 init_resolve();
 init_plugin_root();
-import { readFile as readFile35, writeFile as writeFile24, mkdir as mkdir25 } from "node:fs/promises";
+import { readFile as readFile36, writeFile as writeFile25, mkdir as mkdir26 } from "node:fs/promises";
 import { readdir as readdir5 } from "node:fs/promises";
-import { dirname as dirname31, join as join24 } from "node:path";
+import { dirname as dirname32, join as join25 } from "node:path";
 init_credentials();
 init_clients();
 init_gateway_url();
@@ -89285,13 +89498,13 @@ function parseActions(yamlText) {
   return out2;
 }
 function actionsCachePath(dataDirOverride) {
-  return join24(resolveDataDir(dataDirOverride), "actions.yaml.cache.json");
+  return join25(resolveDataDir(dataDirOverride), "actions.yaml.cache.json");
 }
 async function loadActions(opts = {}) {
   const path2 = actionsCachePath(opts.dataDirOverride);
   let cached5 = null;
   try {
-    const raw = await readFile35(path2, "utf-8");
+    const raw = await readFile36(path2, "utf-8");
     const parsed = JSON.parse(raw);
     if (typeof parsed.checked_at === "string" && typeof parsed.yaml === "string") {
       cached5 = { checked_at: parsed.checked_at, yaml: parsed.yaml };
@@ -89306,8 +89519,8 @@ async function loadActions(opts = {}) {
   const fetched = await fetchActionsYaml();
   if (fetched.yaml !== null) {
     try {
-      await mkdir25(dirname31(path2), { recursive: true });
-      await writeFile24(
+      await mkdir26(dirname32(path2), { recursive: true });
+      await writeFile25(
         path2,
         JSON.stringify({ checked_at: (/* @__PURE__ */ new Date()).toISOString(), yaml: fetched.yaml }, null, 2) + "\n",
         "utf-8"
@@ -89885,9 +90098,83 @@ Context:
 
 // src/lib/calibration/confirm-flow.ts
 var import_yaml23 = __toESM(require_dist(), 1);
-import { readFile as readFile37 } from "node:fs/promises";
+import { readFile as readFile38 } from "node:fs/promises";
 init_resolve();
 init_push_after_write();
+
+// src/lib/calibration/bid-threshold-check.ts
+var SCALE_SEED = "context.bid_health.scale_threshold_pct";
+var PULLBACK_SEED = "context.bid_health.pullback_threshold_pct";
+var TARGET_SEED = "context.management.acos_target_pct";
+var BID_THRESHOLD_ACK_KEY = "bid_threshold_ack";
+function checkBidThresholds(fields, effective, extras) {
+  const scaleId = idForSeed(fields, SCALE_SEED);
+  const pullbackId = idForSeed(fields, PULLBACK_SEED);
+  if (!scaleId || !pullbackId) return null;
+  const targetId = idForSeed(fields, TARGET_SEED);
+  const values = {
+    scale_threshold_pct: wholePct(effective[scaleId]),
+    pullback_threshold_pct: wholePct(effective[pullbackId]),
+    acos_target: targetId ? wholePct(effective[targetId]) : null
+  };
+  const { scale_threshold_pct: s, pullback_threshold_pct: p, acos_target: t } = values;
+  const warnings = [];
+  if (s !== null && p !== null && s >= p) {
+    warnings.push({
+      code: "scale_at_or_above_pullback",
+      fields: [scaleId, pullbackId],
+      message: `Scale threshold (${s}%) is at or above the pullback threshold (${p}%). Both are ACoS levels, not offsets from your target, so a keyword between them would be a scale and a cut candidate at once. ` + suggestion(t)
+    });
+  }
+  if (p !== null && t !== null && p < t) {
+    warnings.push({
+      code: "pullback_below_target",
+      fields: [pullbackId],
+      message: `Pullback threshold (${p}%) is below your ACoS target (${t}%), so keywords under target would be flagged for a bid cut. The pullback threshold is the ACoS level itself: for a ${t}% target, "20% above target" is ${round1(t * 1.2)}%. ` + suggestion(t)
+    });
+  }
+  if (warnings.length === 0) return null;
+  const acknowledged2 = ackMatches(extras[BID_THRESHOLD_ACK_KEY], values);
+  return {
+    warnings,
+    values,
+    acknowledged: acknowledged2,
+    reconfirm_required: !acknowledged2
+  };
+}
+function buildAck(values, now = /* @__PURE__ */ new Date()) {
+  return { ...values, kept_at: now.toISOString() };
+}
+function suggestion(target) {
+  if (target === null) {
+    return "Enter the ACoS levels themselves, or leave both unset to use the skill defaults.";
+  }
+  return `Enter the ACoS levels themselves, or leave both unset to use ${round1(target * 0.7)}% and ${round1(target * 1.5)}% (your ${target}% target x 0.7 and x 1.5).`;
+}
+function idForSeed(fields, seed) {
+  const f = fields.find((x) => !x.deprecated && x.seed_from === seed);
+  return f ? f.id : null;
+}
+function wholePct(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  return Math.round(v * 1e4) / 100;
+}
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+function ackMatches(raw, values) {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const a = raw;
+  const same = (k) => {
+    const want = values[k];
+    const got = a[k];
+    if (want === null) return got === null || got === void 0;
+    return typeof got === "number" && Math.abs(got - want) < 5e-3;
+  };
+  return same("scale_threshold_pct") && same("pullback_threshold_pct") && same("acos_target");
+}
+
+// src/lib/calibration/confirm-flow.ts
 async function prepareConfirmation(opts) {
   const { brandSlug, brandName, skillId, manifest, dataDirOverride } = opts;
   const { config: brandConfig } = await readBrandConfig(
@@ -89945,6 +90232,15 @@ async function prepareConfirmation(opts) {
     (e) => e.field.seed_from === `context.${BRAND_ACOS_TARGET_PATH}`
   );
   const productTargets = seedsBrandTarget ? extractProductAcosTargets(ctx) : null;
+  const effectiveById = {};
+  for (const e of entries) {
+    if (e.effective_value !== void 0) effectiveById[e.field.id] = e.effective_value;
+  }
+  const thresholdCheck = checkBidThresholds(
+    entries.map((e) => e.field),
+    effectiveById,
+    view.extras
+  );
   return {
     skill_id: skillId,
     brand_slug: brandSlug,
@@ -89956,7 +90252,8 @@ async function prepareConfirmation(opts) {
       has_missing_required: missing_keys.length > 0,
       missing_keys
     },
-    ...productTargets ? { product_acos_targets: productTargets } : {}
+    ...productTargets ? { product_acos_targets: productTargets } : {},
+    ...thresholdCheck ? { threshold_check: thresholdCheck } : {}
   };
 }
 var BRAND_ACOS_TARGET_PATH = "management.acos_target_pct";
@@ -89992,14 +90289,26 @@ async function applyConfirmation(payload, decision, opts) {
         }))
       };
     }
+    const ackIssue = acknowledgeTypeIssue(decision);
+    if (ackIssue) return failed([ackIssue]);
+    const check2 = payload.threshold_check;
+    let ackPath = null;
+    if (check2?.reconfirm_required) {
+      if (!acknowledged(decision)) {
+        return { ...failed(thresholdIssues(check2)), threshold_check: check2 };
+      }
+      ackPath = await saveThresholdAck(payload, check2, opts.dataDirOverride);
+    }
     return {
       status: "ok",
       effective_config: toConsumableConfig(payload.fields, effective),
-      did_persist: false,
-      saved_to: null,
+      did_persist: ackPath !== null,
+      saved_to: ackPath,
       validation_issues: [],
       ...accountWideFieldsResult(payload, decision),
-      ...productTargetsResult(payload)
+      ...productTargetsResult(payload),
+      ...check2 ? { threshold_check: ackPath ? settled(check2) : check2 } : {},
+      ...ackPath ? { threshold_ack_saved: "confirm" } : {}
     };
   }
   if (decision.action !== "edit") {
@@ -90078,6 +90387,8 @@ async function applyConfirmation(payload, decision, opts) {
   for (const issue2 of sanity.issues) {
     if (!issues.find((i) => i.field === issue2.field)) issues.push(issue2);
   }
+  const ackTypeIssue = acknowledgeTypeIssue(decision);
+  if (ackTypeIssue) issues.push(ackTypeIssue);
   if (issues.length > 0) {
     return {
       status: "validation_failed",
@@ -90087,6 +90398,15 @@ async function applyConfirmation(payload, decision, opts) {
       validation_issues: issues
     };
   }
+  const editCheck = checkBidThresholds(
+    payload.fields.map((e) => e.field),
+    effective,
+    payload.extras
+  );
+  if (editCheck?.reconfirm_required && !acknowledged(decision)) {
+    return { ...failed(thresholdIssues(editCheck)), threshold_check: editCheck };
+  }
+  const recordAck = !!editCheck?.reconfirm_required && !!decision.save;
   if (!decision.save) {
     return {
       status: "ok",
@@ -90095,19 +90415,21 @@ async function applyConfirmation(payload, decision, opts) {
       saved_to: null,
       validation_issues: [],
       ...accountWideFieldsResult(payload, decision),
-      ...productTargetsResult(payload)
+      ...productTargetsResult(payload),
+      ...editCheck ? { threshold_check: editCheck } : {}
     };
   }
   const accountWideSaved = accountWideFieldsResult(payload, decision).account_wide_fields;
+  const extrasToSave = recordAck && editCheck ? { ...payload.extras, [BID_THRESHOLD_ACK_KEY]: buildAck(editCheck.values) } : payload.extras;
   const blockToSave = composeSkillBlock(
     effective,
     accountWideSaved && accountWideSaved.length > 0 ? {
-      ...payload.extras,
+      ...extrasToSave,
       account_wide_at_save: {
         fields: accountWideSaved,
         note: "These values came from data covering the WHOLE seller account, not just this sub-brand, and were accepted without edit. Re-confirm them against label-scoped numbers when the sub-brand data lens can serve them."
       }
-    } : payload.extras
+    } : extrasToSave
   );
   const { path: path2 } = await saveSkillConfig(
     payload.brand_slug,
@@ -90144,8 +90466,51 @@ async function applyConfirmation(payload, decision, opts) {
       value: s.display
     })),
     ...accountWideFieldsResult(payload, decision),
-    ...productTargetsResult(payload)
+    ...productTargetsResult(payload),
+    ...editCheck ? { threshold_check: recordAck ? settled(editCheck) : editCheck } : {},
+    ...recordAck ? { threshold_ack_saved: "edit" } : {}
   };
+}
+function failed(issues) {
+  return {
+    status: "validation_failed",
+    effective_config: {},
+    did_persist: false,
+    saved_to: null,
+    validation_issues: issues
+  };
+}
+function acknowledged(decision) {
+  return decision.acknowledge_warnings === true;
+}
+function acknowledgeTypeIssue(decision) {
+  const raw = decision.acknowledge_warnings;
+  if (raw === void 0 || typeof raw === "boolean") return null;
+  return {
+    field: "acknowledge_warnings",
+    message: `Expected true or false, got ${describeJsonType(raw)}.`
+  };
+}
+function thresholdIssues(check2) {
+  return check2.warnings.map((w) => ({
+    field: w.fields[0] ?? "bid_thresholds",
+    message: `${w.message} Edit the value, or keep it as it is with {"action":"confirm","acknowledge_warnings":true} (asked once).`
+  }));
+}
+function settled(check2) {
+  return { ...check2, acknowledged: true, reconfirm_required: false };
+}
+async function saveThresholdAck(payload, check2, dataDirOverride) {
+  const { config: config2 } = await readBrandConfig(payload.brand_slug, dataDirOverride);
+  const block = config2[payload.skill_id] ?? {};
+  const { path: path2 } = await saveSkillConfig(
+    payload.brand_slug,
+    payload.skill_id,
+    { ...block, [BID_THRESHOLD_ACK_KEY]: buildAck(check2.values) },
+    dataDirOverride
+  );
+  await pushAfterWrite(payload.brand_slug, { dataDirOverride });
+  return path2;
 }
 function accountWideFieldsResult(payload, decision) {
   const editedKeys = decision.action === "edit" && decision.edits !== null && typeof decision.edits === "object" && !Array.isArray(decision.edits) ? new Set(Object.keys(decision.edits)) : /* @__PURE__ */ new Set();
@@ -90235,7 +90600,7 @@ function getByPath4(obj2, path2) {
 async function tryReadContext(brandSlug, dataDirOverride) {
   const path2 = contextPath(brandSlug, dataDirOverride);
   try {
-    const raw = await readFile37(path2, "utf-8");
+    const raw = await readFile38(path2, "utf-8");
     return (0, import_yaml23.parse)(raw);
   } catch {
     return null;
@@ -90268,19 +90633,35 @@ function renderConfirmationCard(payload, options = {}) {
     }
   }
   const fields = lines.join("\n");
-  const extras_note = Object.keys(payload.extras).length > 0 ? renderExtrasNote(payload.extras) : null;
+  const userExtras = Object.fromEntries(
+    Object.entries(payload.extras).filter(([k]) => k !== BID_THRESHOLD_ACK_KEY)
+  );
+  const extras_note = Object.keys(userExtras).length > 0 ? renderExtrasNote(userExtras) : null;
   const blocking_note = payload.blocking.has_missing_required ? renderBlockingNote(payload.blocking.missing_keys) : null;
+  const tc = payload.threshold_check;
+  const threshold_note = tc ? renderThresholdNote(tc) : null;
   const captureCandidates = payload.is_first_run ? selectCaptureCandidates(payload, { limit: 3 }) : [];
   const capture_note = captureCandidates.length > 0 ? renderCaptureNudge(captureCandidates, payload.brand_name) : null;
-  const action_prompt = payload.blocking.has_missing_required ? `Some required fields are unset. Choose a number above to set, or "cancel".` : payload.is_first_run ? `Confirm and run, or edit a field?  [number to edit / "run" / "cancel"]` : `Confirm and run, or edit?  [Enter / number to edit / "cancel"]`;
+  const action_prompt = payload.blocking.has_missing_required ? `Some required fields are unset. Choose a number above to set, or "cancel".` : tc?.reconfirm_required ? `Fix the bid thresholds, or keep them as they are?  [number to edit / "keep" / "cancel"]` : payload.is_first_run ? `Confirm and run, or edit a field?  [number to edit / "run" / "cancel"]` : `Confirm and run, or edit?  [Enter / number to edit / "cancel"]`;
   return {
     header,
     capture_note,
     fields,
     extras_note,
     blocking_note,
+    threshold_note,
     action_prompt
   };
+}
+function renderThresholdNote(check2) {
+  const lines = check2.reconfirm_required ? [
+    "Check your bid thresholds before this run (asked once):",
+    ...check2.warnings.map((w) => `  - ${w.message}`)
+  ] : [
+    "You chose to keep these bid thresholds earlier, even though:",
+    ...check2.warnings.map((w) => `  - ${w.message}`)
+  ];
+  return lines.join("\n");
 }
 function joinCard(parts) {
   const blocks = [parts.header];
@@ -90288,6 +90669,7 @@ function joinCard(parts) {
   blocks.push("", parts.fields);
   if (parts.extras_note) blocks.push("", parts.extras_note);
   if (parts.blocking_note) blocks.push("", parts.blocking_note);
+  if (parts.threshold_note) blocks.push("", parts.threshold_note);
   blocks.push("", parts.action_prompt);
   return blocks.join("\n");
 }
@@ -90379,7 +90761,9 @@ function renderValidationIssues(result, fieldsById) {
 function renderPersistenceFooter(result, brandName, skillDisplayName) {
   if (result.status !== "ok") return "";
   if (!result.did_persist) return "";
-  const lines = [`Saved your edits to ${brandName}'s ${skillDisplayName} config.`];
+  const kept = `Kept your bid thresholds for ${brandName}'s ${skillDisplayName} as they are. You won't be asked about these values again.`;
+  const lines = result.threshold_ack_saved === "confirm" ? [kept] : [`Saved your edits to ${brandName}'s ${skillDisplayName} config.`];
+  if (result.threshold_ack_saved === "edit") lines.push(kept);
   const learned = result.captured ?? [];
   if (learned.length > 0) {
     const items = learned.map((c) => `${c.label} = ${c.value}`).join(", ");
@@ -90413,8 +90797,8 @@ function indexConfirmationEntries(payload) {
 init_clients();
 init_telemetry();
 init_resolve();
-import { mkdir as mkdir27, readFile as readFile38, writeFile as writeFile25 } from "node:fs/promises";
-import { dirname as dirname33 } from "node:path";
+import { mkdir as mkdir28, readFile as readFile39, writeFile as writeFile26 } from "node:fs/promises";
+import { dirname as dirname34 } from "node:path";
 function registerSkillCommands(program3) {
   const skill = program3.command("skill").description(
     "Per-skill OCL (Objective Level Configuration) management and the apply-gate (the apply-gate is not yet wired to any shipped skill). See `mixshift skill config --help`."
@@ -90739,7 +91123,13 @@ async function runApplyDecision2(args) {
           // mx-ops#291: per-ASIN / per-SKU ACoS targets (whole percents) beside
           // effective_config's brand-level acos_target. Only when the brand sets
           // product targets, so every other brand's output is unchanged.
-          ...result.product_acos_targets ? { product_acos_targets: result.product_acos_targets } : {}
+          ...result.product_acos_targets ? { product_acos_targets: result.product_acos_targets } : {},
+          // mx-ops#409: the bid threshold check (only when a threshold reads
+          // like an offset from target). On validation_failed with
+          // reconfirm_required, show the warnings and ask the user once:
+          // edit, or keep with acknowledge_warnings: true.
+          ...result.threshold_check ? { threshold_check: result.threshold_check } : {},
+          ...result.threshold_ack_saved ? { threshold_ack_saved: result.threshold_ack_saved } : {}
         },
         null,
         2
@@ -90826,7 +91216,7 @@ async function applyDryRun(args) {
     args.runDate,
     args.dataDir
   );
-  const runDir = dirname33(path2);
+  const runDir = dirname34(path2);
   const suggestions = await readJsonIfExists(`${runDir}/suggestions.json`);
   if (!suggestions) {
     throw new Error(
@@ -90873,8 +91263,8 @@ async function applyDryRun(args) {
     rows_with_overrides: rowsWithOverrides,
     rows: appliedRows
   };
-  await mkdir27(dirname33(path2), { recursive: true });
-  await writeFile25(path2, JSON.stringify(body, null, 2), "utf-8");
+  await mkdir28(dirname34(path2), { recursive: true });
+  await writeFile26(path2, JSON.stringify(body, null, 2), "utf-8");
   return {
     applied_path: path2,
     row_count: appliedRows.length,
@@ -90903,7 +91293,7 @@ ${candidates}`
 }
 async function readJsonIfExists(path2) {
   try {
-    const raw = await readFile38(path2, "utf-8");
+    const raw = await readFile39(path2, "utf-8");
     return JSON.parse(raw);
   } catch (err) {
     if (err !== null && typeof err === "object" && "code" in err && err.code === "ENOENT") {
@@ -90949,16 +91339,16 @@ function emitError8(json3, message) {
 }
 
 // src/commands/amazon.ts
-import { resolve as resolvePath2, dirname as dirname37 } from "node:path";
-import { mkdir as mkdir30, writeFile as writeFile27 } from "node:fs/promises";
+import { resolve as resolvePath2, dirname as dirname38 } from "node:path";
+import { mkdir as mkdir31, writeFile as writeFile28 } from "node:fs/promises";
 
 // src/lib/amazon/reports.ts
 init_credentials();
 init_intent();
 init_refusal_copy();
 import { createWriteStream as createWriteStream2 } from "node:fs";
-import { mkdir as mkdir28, rename as rename21 } from "node:fs/promises";
-import { dirname as dirname34 } from "node:path";
+import { mkdir as mkdir29, rename as rename22 } from "node:fs/promises";
+import { dirname as dirname35 } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, gunzipSync } from "node:zlib";
@@ -90994,8 +91384,9 @@ function exitCodeForKind(kind) {
       return 11;
     // credential lacks a required scope (e.g. ads:write)
     case "throttled":
+    case "paced":
       return 8;
-    // Amazon rate limit — retry later
+    // rate limit or MixShift pacing — wait, then retry
     case "report_fatal":
       return 9;
     // Amazon returned FATAL / CANCELLED
@@ -91325,7 +91716,7 @@ async function attemptDownloadOnce(document, outPath, opts, stallMs, deadlineMs)
   }
   let out2;
   try {
-    await mkdir28(dirname34(outPath), { recursive: true });
+    await mkdir29(dirname35(outPath), { recursive: true });
     out2 = createWriteStream2(outPath);
     const source = Readable.fromWeb(res.body);
     const monitor = new Transform({
@@ -91381,7 +91772,7 @@ function transientDownloadFailure(err, abortedReason) {
 }
 async function renamePartial(outPath) {
   try {
-    await rename21(outPath, `${outPath}.partial`);
+    await rename22(outPath, `${outPath}.partial`);
   } catch {
   }
 }
@@ -91622,6 +92013,7 @@ var KNOWN_KINDS = /* @__PURE__ */ new Set([
   "restricted_report",
   "merchant_not_found",
   "throttled",
+  "paced",
   "report_fatal",
   "host_unreachable",
   "not_authenticated",
@@ -91834,7 +92226,7 @@ function toReportFailure(json3, httpStatus, surface) {
     message,
     amazonSellerId: strOrUndef(json3.amazonSellerId),
     reportType: strOrUndef(json3.reportType),
-    retryAfterMs: numOrUndef(json3.retryAfterMs),
+    retryAfterMs: numOrUndef(json3.retryAfterMs) ?? numOrUndef(json3.retry_after_ms),
     reportId: strOrUndef(json3.reportId),
     status: strOrUndef(json3.status),
     candidates: parseCandidates(json3.candidates),
@@ -92036,6 +92428,8 @@ function defaultFriendly(kind, surface) {
       return "This account already has the maximum number of open proposals. Approve, reject or wait for some to expire, then propose again.";
     case "throttled":
       return `Amazon is rate-limiting ${requestPlural(surface)} right now. Wait a moment and retry.`;
+    case "paced":
+      return "MixShift is spacing out these requests to stay inside a limit Amazon sets. Wait a moment and send this again.";
     case "report_fatal":
       return "Amazon could not generate this report (it returned a FATAL or CANCELLED status). This usually means the report type does not apply to this merchant, or the requested window is invalid.";
     case "host_unreachable":
@@ -92068,14 +92462,14 @@ function safeJsonPreview(json3) {
 
 // src/lib/reports/catalog.ts
 var import_yaml24 = __toESM(require_dist(), 1);
-import { readFile as readFile39 } from "node:fs/promises";
-import { dirname as dirname35, join as join26 } from "node:path";
+import { readFile as readFile40 } from "node:fs/promises";
+import { dirname as dirname36, join as join27 } from "node:path";
 import { fileURLToPath as fileURLToPath7 } from "node:url";
 async function loadReportCatalog(overridePath) {
   const candidates = overridePath ? [overridePath] : candidatePaths4();
   for (const path2 of candidates) {
     try {
-      const raw = await readFile39(path2, "utf-8");
+      const raw = await readFile40(path2, "utf-8");
       const parsed = (0, import_yaml24.parse)(raw);
       if (!parsed?.reports) continue;
       return parsed.reports.filter((r) => !!r && typeof r.report_type === "string").map(normalize3);
@@ -92121,12 +92515,12 @@ function normalizeOptions(v) {
   return v.filter((o) => !!o && typeof o.key === "string").map((o) => ({ key: o.key, example: o.example, note: o.note }));
 }
 function candidatePaths4() {
-  const here = dirname35(fileURLToPath7(import.meta.url));
+  const here = dirname36(fileURLToPath7(import.meta.url));
   const candidates = [];
   let dir = here;
   for (let i = 0; i < 8; i++) {
-    candidates.push(join26(dir, "shared", "reports", "catalog.yaml"));
-    const parent = dirname35(dir);
+    candidates.push(join27(dir, "shared", "reports", "catalog.yaml"));
+    const parent = dirname36(dir);
     if (parent === dir) break;
     dir = parent;
   }
@@ -92141,7 +92535,7 @@ init_resolve();
 init_telemetry();
 
 // src/commands/amazon-pricing.ts
-import { readFile as readFile41 } from "node:fs/promises";
+import { readFile as readFile42 } from "node:fs/promises";
 
 // src/lib/amazon/pricing.ts
 function buildMerchantBody(input) {
@@ -92236,12 +92630,12 @@ init_telemetry();
 
 // src/lib/amazon/pricing-handles.ts
 init_resolve();
-import { mkdir as mkdir29, readFile as readFile40, rename as rename22, writeFile as writeFile26 } from "node:fs/promises";
-import { dirname as dirname36 } from "node:path";
+import { mkdir as mkdir30, readFile as readFile41, rename as rename23, writeFile as writeFile27 } from "node:fs/promises";
+import { dirname as dirname37 } from "node:path";
 var MAX_HANDLES = 50;
 async function loadLedger(path2) {
   try {
-    const raw = await readFile40(path2, "utf8");
+    const raw = await readFile41(path2, "utf8");
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
@@ -92252,10 +92646,10 @@ async function loadLedger(path2) {
   }
 }
 async function saveLedger(path2, handles) {
-  await mkdir29(dirname36(path2), { recursive: true });
+  await mkdir30(dirname37(path2), { recursive: true });
   const tmp = `${path2}.tmp`;
-  await writeFile26(tmp, JSON.stringify(handles, null, 2), "utf8");
-  await rename22(tmp, path2);
+  await writeFile27(tmp, JSON.stringify(handles, null, 2), "utf8");
+  await rename23(tmp, path2);
 }
 async function recordPricingRun(input, dataDirOverride) {
   try {
@@ -92699,7 +93093,7 @@ async function loadItemList(inline, file2) {
     return inline.split(",").map((s) => s.trim()).filter(Boolean);
   }
   if (file2) {
-    const text = await readFile41(file2, "utf8");
+    const text = await readFile42(file2, "utf8");
     return text.split(/\r?\n/).map((s) => s.trim()).filter((s) => s.length > 0 && !s.startsWith("#"));
   }
   return [];
@@ -92783,7 +93177,7 @@ function writeJson(obj2) {
 }
 
 // src/commands/amazon-spapi.ts
-import { readFile as readFile42 } from "node:fs/promises";
+import { readFile as readFile43 } from "node:fs/promises";
 
 // src/lib/amazon/spapi-call.ts
 var LISTINGS_WRITE_OPERATIONS = /* @__PURE__ */ new Set([
@@ -93076,7 +93470,7 @@ function registerCall(amazon) {
         return emitError9(new Error("Pass --body-file or --body, not both."), !!root.json);
       }
       if (opts.bodyFile) {
-        body = JSON.parse(await readFile42(opts.bodyFile, "utf8"));
+        body = JSON.parse(await readFile43(opts.bodyFile, "utf8"));
       } else if (opts.body) {
         body = JSON.parse(opts.body);
       }
@@ -93088,7 +93482,7 @@ function registerCall(amazon) {
       }
       let changeSetFromFlag;
       if (opts.changeSetFile) {
-        changeSetFromFlag = JSON.parse(await readFile42(opts.changeSetFile, "utf8"));
+        changeSetFromFlag = JSON.parse(await readFile43(opts.changeSetFile, "utf8"));
       } else if (opts.changeSet) {
         changeSetFromFlag = JSON.parse(opts.changeSet);
       }
@@ -93635,8 +94029,8 @@ function registerReportGet(report) {
         const spillPath = resolvePath2(
           `${outputDir(root.dataDir)}/report-${sanitizeForFilename(runId)}-${Date.now()}.txt`
         );
-        await mkdir30(dirname37(spillPath), { recursive: true });
-        await writeFile27(spillPath, document, "utf-8");
+        await mkdir31(dirname38(spillPath), { recursive: true });
+        await writeFile28(spillPath, document, "utf-8");
         const { preview, truncated, totalLines } = previewLines(document);
         if (root.json) {
           writeJson3({
@@ -93919,8 +94313,8 @@ function registerReportRun(report) {
       try {
         const merged = mergeSqpDocuments(docs, fullAsinList);
         bytes2 = Buffer.byteLength(merged, "utf8");
-        await mkdir30(dirname37(outPath), { recursive: true });
-        await writeFile27(outPath, merged, "utf8");
+        await mkdir31(dirname38(outPath), { recursive: true });
+        await writeFile28(outPath, merged, "utf8");
       } catch (mergeErr) {
         emitMergeFailure(mergeErr, !!root.json, chunks.length, runIds, outPath);
         return;
@@ -93996,7 +94390,7 @@ async function startAndPollUntilReady(input, ctx) {
   while (Date.now() < deadline) {
     const poll = await pollReport(runId, clientOpts);
     if (isReportFailure(poll)) {
-      if (poll.kind !== "throttled") {
+      if (poll.kind !== "throttled" && poll.kind !== "paced") {
         pollFailure = poll;
         break;
       }
@@ -94396,7 +94790,7 @@ function sleep(ms) {
 }
 
 // src/commands/ads.ts
-import { readFile as readFile44 } from "node:fs/promises";
+import { readFile as readFile45 } from "node:fs/promises";
 
 // src/lib/amazon/ads-call.ts
 async function listAdsProfiles(opts = {}) {
@@ -94947,8 +95341,8 @@ init_resolve();
 init_credentials();
 init_token_claims();
 init_service_attribution_cache();
-import { mkdir as mkdir31, readFile as readFile43, rename as rename23, writeFile as writeFile28, chmod as chmod6 } from "node:fs/promises";
-import { dirname as dirname38, join as join27 } from "node:path";
+import { mkdir as mkdir32, readFile as readFile44, rename as rename24, writeFile as writeFile29, chmod as chmod7 } from "node:fs/promises";
+import { dirname as dirname39, join as join28 } from "node:path";
 var NUMERIC_ID = /^\d{1,30}$/;
 var entrySchema = external_exports.object({
   tenant: external_exports.string().min(1),
@@ -94968,13 +95362,13 @@ var fileSchema = external_exports.object({
   entries: external_exports.array(entrySchema)
 });
 function creativeMapPath(dataDirOverride) {
-  return join27(resolveDataDir(dataDirOverride), "dsp", "creative-map.json");
+  return join28(resolveDataDir(dataDirOverride), "dsp", "creative-map.json");
 }
 async function loadCreativeMap(dataDirOverride) {
   const path2 = creativeMapPath(dataDirOverride);
   let raw;
   try {
-    raw = await readFile43(path2, "utf8");
+    raw = await readFile44(path2, "utf8");
   } catch (err) {
     if (err?.code === "ENOENT") return { ok: true, entries: [] };
     return { ok: false, reason: `could not read ${path2}: ${err.message}` };
@@ -94992,11 +95386,11 @@ async function loadCreativeMap(dataDirOverride) {
 async function saveCreativeMap(file2, dataDirOverride) {
   const validated = fileSchema.parse(file2);
   const path2 = creativeMapPath(dataDirOverride);
-  await mkdir31(dirname38(path2), { recursive: true, mode: 448 });
+  await mkdir32(dirname39(path2), { recursive: true, mode: 448 });
   const tmp = `${path2}.tmp.${process.pid}.${Date.now()}`;
-  await writeFile28(tmp, JSON.stringify(validated, null, 2) + "\n", { encoding: "utf8", mode: 384 });
-  await chmod6(tmp, 384);
-  await rename23(tmp, path2);
+  await writeFile29(tmp, JSON.stringify(validated, null, 2) + "\n", { encoding: "utf8", mode: 384 });
+  await chmod7(tmp, 384);
+  await rename24(tmp, path2);
 }
 var sameKey = (a, b) => a.tenant === b.tenant && a.advertiser_id === b.advertiser_id && a.order_id === b.order_id && a.creative_id === b.creative_id;
 async function recordCreativeMappings(entries, dataDirOverride) {
@@ -95316,7 +95710,7 @@ function registerCall2(ads) {
         return emitError11(new Error("Pass --body-file or --body, not both."), !!root.json);
       }
       if (opts.bodyFile) {
-        body = JSON.parse(await readFile44(opts.bodyFile, "utf8"));
+        body = JSON.parse(await readFile45(opts.bodyFile, "utf8"));
       } else if (opts.body) {
         body = JSON.parse(opts.body);
       }
@@ -95337,7 +95731,7 @@ function registerCall2(ads) {
       if (opts.propose) {
         let evidence;
         if (opts.evidenceFile) {
-          evidence = JSON.parse(await readFile44(opts.evidenceFile, "utf8"));
+          evidence = JSON.parse(await readFile45(opts.evidenceFile, "utf8"));
         }
         const created = await createProposal(
           {
@@ -96716,9 +97110,9 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
   }
   for (const li of report.lineItems) {
     const label = `Targeting on line item ${li.name ? `"${li.name}" ` : ""}${li.adGroupId}`;
-    const failed2 = targetFailures.get(li.adGroupId);
-    if (failed2) {
-      add({ id: "targeting", adGroupId: li.adGroupId, level: "unchecked", label, detail: `Could not read targets: ${failed2}` });
+    const failed3 = targetFailures.get(li.adGroupId);
+    if (failed3) {
+      add({ id: "targeting", adGroupId: li.adGroupId, level: "unchecked", label, detail: `Could not read targets: ${failed3}` });
       continue;
     }
     const intended = Object.entries(li.targetsByType).filter(([t]) => !DEFAULT_TARGET_TYPES.has(t));
@@ -97092,8 +97486,8 @@ function renderSupplyPlan(plan) {
 // src/commands/dsp.ts
 init_resolve();
 init_telemetry();
-import { mkdir as mkdir32, writeFile as writeFile29 } from "node:fs/promises";
-import { join as join28, resolve as resolve3 } from "node:path";
+import { mkdir as mkdir33, writeFile as writeFile30 } from "node:fs/promises";
+import { join as join29, resolve as resolve3 } from "node:path";
 var EXIT_NOT_READY2 = 3;
 var NUMERIC_ID2 = /^\d{1,30}$/;
 function registerDspCommands(program3) {
@@ -97459,13 +97853,13 @@ function registerSupplyPreset(dsp) {
         await trackSupply("failed", startedAt, root.dataDir, { kind: plan.kind, stage: "plan" });
         return emitFailure6(plan, json3);
       }
-      const outDir = resolve3(opts.outDir ?? join28(resolveDataDir(root.dataDir), "dsp"));
+      const outDir = resolve3(opts.outDir ?? join29(resolveDataDir(root.dataDir), "dsp"));
       const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
       const previews = [];
-      if (plan.batches.length) await mkdir32(outDir, { recursive: true });
+      if (plan.batches.length) await mkdir33(outDir, { recursive: true });
       for (const [i, targetIds] of plan.batches.entries()) {
-        const bodyFile = join28(outDir, `supply-${opts.preset}-${opts.advertiserId}-${stamp}-${i + 1}.json`);
-        await writeFile29(bodyFile, JSON.stringify({ targetIds }, null, 2) + "\n", "utf8");
+        const bodyFile = join29(outDir, `supply-${opts.preset}-${opts.advertiserId}-${stamp}-${i + 1}.json`);
+        await writeFile30(bodyFile, JSON.stringify({ targetIds }, null, 2) + "\n", "utf8");
         const res = await adsCall(
           {
             operation: "dsp.delete_targets",
@@ -97612,7 +98006,7 @@ function emitFailure6(failure3, json3) {
 }
 
 // src/commands/walmart.ts
-import { readFile as readFile45 } from "node:fs/promises";
+import { readFile as readFile46 } from "node:fs/promises";
 
 // src/lib/walmart/ads-call.ts
 init_credentials();
@@ -98602,7 +98996,7 @@ function registerCall4(ads) {
       }
       let body;
       if (opts.bodyFile) {
-        body = JSON.parse(await readFile45(opts.bodyFile, "utf8"));
+        body = JSON.parse(await readFile46(opts.bodyFile, "utf8"));
       } else if (opts.body) {
         body = JSON.parse(opts.body);
       }
@@ -99308,7 +99702,7 @@ function renderShelfCatalogChat(entries = SHELF_CATALOG) {
 
 // src/commands/shelf-featured-offer-check.ts
 import { promises as fs } from "node:fs";
-import { join as join29, resolve as resolvePath3 } from "node:path";
+import { join as join30, resolve as resolvePath3 } from "node:path";
 
 // src/lib/shelf/featured-offer-check.ts
 var HELD_SHARE_FLOOR = 0.99;
@@ -99615,7 +100009,7 @@ async function start(opts, root, startedAt) {
   if (!merchant) throw new Error("No merchant you can act for matches that id. Run `mixshift amazon merchants --json` and pass its legacySellerId.");
   const country = COUNTRY_TO_SHELF[(merchant.countryCode ?? "US").toUpperCase()];
   if (!country) throw new Error(`Shelf data does not cover marketplace ${merchant.countryCode ?? "unknown"} yet (us, ca, uk, de, fr, it, es, in).`);
-  const dir = opts.out ? resolvePath3(opts.out) : join29(outputDir(root.dataDir), "featured-offer-check", `${merchant.legacySellerId ?? merchant.amazonSellerId}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`);
+  const dir = opts.out ? resolvePath3(opts.out) : join30(outputDir(root.dataDir), "featured-offer-check", `${merchant.legacySellerId ?? merchant.amazonSellerId}-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`);
   await fs.mkdir(dir, { recursive: true });
   const state = {
     version: 1,
@@ -99742,9 +100136,9 @@ async function advance(state, dir, budget, root, startedAt) {
       return;
     }
     const report = buildReport(state);
-    const html = join29(dir, "report.html");
-    const md = join29(dir, "report.md");
-    const js = join29(dir, "report.json");
+    const html = join30(dir, "report.html");
+    const md = join30(dir, "report.md");
+    const js = join30(dir, "report.json");
     await fs.writeFile(html, renderReportHtml(report), "utf8");
     await fs.writeFile(md, renderReportMarkdown(report), "utf8");
     await fs.writeFile(js, JSON.stringify(report, null, 2), "utf8");
@@ -99784,12 +100178,12 @@ function buildReport(state) {
 }
 async function writeState(dir, state) {
   state.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-  await fs.writeFile(join29(dir, "state.json"), JSON.stringify(state, null, 2), "utf8");
+  await fs.writeFile(join30(dir, "state.json"), JSON.stringify(state, null, 2), "utf8");
 }
 async function readState(dir) {
   let raw;
   try {
-    raw = await fs.readFile(join29(dir, "state.json"), "utf8");
+    raw = await fs.readFile(join30(dir, "state.json"), "utf8");
   } catch {
     throw new Error(`No check found at ${dir} (no state.json). Start one with \`mixshift shelf featured-offer-check start\`.`);
   }
@@ -99799,17 +100193,17 @@ async function readState(dir) {
 }
 async function resolveOutDir(out2, dataDir) {
   if (out2) return resolvePath3(out2);
-  const base2 = join29(outputDir(dataDir), "featured-offer-check");
+  const base2 = join30(outputDir(dataDir), "featured-offer-check");
   let entries;
   try {
     entries = (await fs.readdir(base2, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
   } catch {
     throw new Error("No featured-offer check has been started yet. Run `mixshift shelf featured-offer-check start`.");
   }
-  const stamped = await Promise.all(entries.map(async (name) => ({ name, mtime: (await fs.stat(join29(base2, name))).mtimeMs })));
+  const stamped = await Promise.all(entries.map(async (name) => ({ name, mtime: (await fs.stat(join30(base2, name))).mtimeMs })));
   stamped.sort((a, b) => b.mtime - a.mtime);
   if (!stamped[0]) throw new Error("No featured-offer check has been started yet. Run `mixshift shelf featured-offer-check start`.");
-  return join29(base2, stamped[0].name);
+  return join30(base2, stamped[0].name);
 }
 function parseBudget(raw) {
   if (raw === void 0) return DEFAULT_BUDGET;
@@ -100178,7 +100572,7 @@ function registerShelfTracking(shelf) {
     const ctx = context(cmd);
     try {
       const r = await shelfTrackingList(ctx.client);
-      if (isShelfFailure(r)) return failed(ctx, EventName.ShelfTrackingRead, r, { action: "list" });
+      if (isShelfFailure(r)) return failed2(ctx, EventName.ShelfTrackingRead, r, { action: "list" });
       const running = r.sets.filter(isRunning);
       await trackShelf(EventName.ShelfTrackingRead, "ok", ctx.startedAt, ctx.dataDir, {
         action: "list",
@@ -100205,7 +100599,7 @@ function registerShelfTracking(shelf) {
     try {
       const id = parseId(rawId);
       const r = await shelfTrackingGet(id, ctx.client);
-      if (isShelfFailure(r)) return failed(ctx, EventName.ShelfTrackingRead, r, { action: "show" });
+      if (isShelfFailure(r)) return failed2(ctx, EventName.ShelfTrackingRead, r, { action: "show" });
       await trackShelf(EventName.ShelfTrackingRead, "ok", ctx.startedAt, ctx.dataDir, { action: "show", ...setCounts(r.set) });
       if (ctx.json) return writeJson7({ status: "ok", ...r });
       process.stderr.write(`
@@ -100236,7 +100630,7 @@ function registerShelfTracking(shelf) {
       const country = parseCountry(opts.country);
       const asked = { keywords_asked: keywords.length, zips_asked: zips.length, views_asked: views.length, asins_asked: asins.length, has_note: !!note, ...country ? { country } : {} };
       const prior = await shelfTrackingGet(id, ctx.client);
-      if (isShelfFailure(prior) && !isNotFound(prior)) return failed(ctx, EventName.ShelfTrackingChanged, prior, { action: "create", stage: "lookup", ...asked });
+      if (isShelfFailure(prior) && !isNotFound(prior)) return failed2(ctx, EventName.ShelfTrackingChanged, prior, { action: "create", stage: "lookup", ...asked });
       const before = isShelfFailure(prior) ? null : prior.set;
       if (before && !opts.replace && sameAsAsked(before, { keywords, zips, views, asins, pages, note, country })) {
         const running = isRunning(before);
@@ -100253,7 +100647,7 @@ function registerShelfTracking(shelf) {
         return;
       }
       if (before && !opts.replace) {
-        return failed(
+        return failed2(
           ctx,
           EventName.ShelfTrackingChanged,
           {
@@ -100279,7 +100673,7 @@ function registerShelfTracking(shelf) {
         },
         ctx.client
       );
-      if (isShelfFailure(r)) return failed(ctx, EventName.ShelfTrackingChanged, r, { action, stage: "write", ...asked });
+      if (isShelfFailure(r)) return failed2(ctx, EventName.ShelfTrackingChanged, r, { action, stage: "write", ...asked });
       await written(ctx, action, id, r, diffSets(before, r.set), asked);
     } catch (err) {
       emitError15(err, ctx.json);
@@ -100297,7 +100691,7 @@ function registerShelfTracking(shelf) {
         if (keywords.length === 0 && asins.length === 0) throw new Error(`Name at least one --keyword or --asin to ${mode}.`);
         const asked = { keywords_asked: keywords.length, asins_asked: asins.length };
         const prior = await shelfTrackingGet(id, ctx.client);
-        if (isShelfFailure(prior)) return failed(ctx, EventName.ShelfTrackingChanged, prior, { action: mode, stage: "lookup", ...asked });
+        if (isShelfFailure(prior)) return failed2(ctx, EventName.ShelfTrackingChanged, prior, { action: mode, stage: "lookup", ...asked });
         if (mode === "remove") {
           const drop = new Set(keywords.map(normalizeKeyword));
           if (prior.set.keywords.length > 0 && prior.set.keywords.every((k) => drop.has(normalizeKeyword(k)))) {
@@ -100311,7 +100705,7 @@ function registerShelfTracking(shelf) {
           mode === "add" ? { add_keywords: keywords, add_asins: asins } : { remove_keywords: keywords, remove_asins: asins },
           ctx.client
         );
-        if (isShelfFailure(r)) return failed(ctx, EventName.ShelfTrackingChanged, r, { action: mode, stage: "write", ...asked });
+        if (isShelfFailure(r)) return failed2(ctx, EventName.ShelfTrackingChanged, r, { action: mode, stage: "write", ...asked });
         await written(ctx, mode, id, r, diffSets(prior.set, r.set, { mode, keywords, asins }), asked);
       } catch (err) {
         emitError15(err, ctx.json);
@@ -100326,7 +100720,7 @@ function registerShelfTracking(shelf) {
       try {
         const id = parseId(rawId);
         const r = await shelfTrackingPatch(id, mode === "resume" ? { enabled: true, cadence: "daily" } : { enabled: false }, ctx.client);
-        if (isShelfFailure(r)) return failed(ctx, EventName.ShelfTrackingChanged, r, { action: mode, stage: "write" });
+        if (isShelfFailure(r)) return failed2(ctx, EventName.ShelfTrackingChanged, r, { action: mode, stage: "write" });
         await written(ctx, mode, id, r, null, {});
       } catch (err) {
         emitError15(err, ctx.json);
@@ -100346,9 +100740,9 @@ function registerShelfTracking(shelf) {
         );
       }
       const prior = await shelfTrackingGet(id, ctx.client);
-      if (isShelfFailure(prior)) return failed(ctx, EventName.ShelfTrackingChanged, prior, { action: "delete", stage: "lookup" });
+      if (isShelfFailure(prior)) return failed2(ctx, EventName.ShelfTrackingChanged, prior, { action: "delete", stage: "lookup" });
       const r = await shelfTrackingDelete(id, ctx.client);
-      if (isShelfFailure(r)) return failed(ctx, EventName.ShelfTrackingChanged, r, { action: "delete", stage: "write", ...setCounts(prior.set) });
+      if (isShelfFailure(r)) return failed2(ctx, EventName.ShelfTrackingChanged, r, { action: "delete", stage: "write", ...setCounts(prior.set) });
       const after = await shelfTrackingList(ctx.client);
       const projection = isShelfFailure(after) ? { projected_calls_per_month: null, allowance: null } : { projected_calls_per_month: after.projected_calls_per_month, allowance: after.allowance };
       await trackShelf(EventName.ShelfTrackingChanged, "ok", ctx.startedAt, ctx.dataDir, { action: "delete", ...setCounts(prior.set), ...projection });
@@ -100367,7 +100761,7 @@ function context(cmd) {
   const root = cmd.optsWithGlobals();
   return { json: !!root.json, dataDir: root.dataDir, startedAt: Date.now(), client: { dataDirOverride: root.dataDir } };
 }
-async function failed(ctx, eventName, f, base2) {
+async function failed2(ctx, eventName, f, base2) {
   await trackShelf(eventName, "failed", ctx.startedAt, ctx.dataDir, failurePayload(f, base2));
   emitFailure9(f, ctx.json);
   const namesASet = base2.action !== "list" && !((base2.action === "create" || base2.action === "replace") && base2.stage === "write");
@@ -101058,7 +101452,7 @@ function renderSeller(s) {
 }
 
 // src/commands/labels.ts
-import { readFile as readFile46 } from "node:fs/promises";
+import { readFile as readFile47 } from "node:fs/promises";
 
 // src/lib/labels/client.ts
 init_credentials();
@@ -101575,7 +101969,7 @@ function registerLabelsCommands(program3) {
     else {
       let bytes2;
       try {
-        bytes2 = await readFile46(opts.idsFile);
+        bytes2 = await readFile47(opts.idsFile);
       } catch (err) {
         return badInput(`Cannot read --ids-file: ${err instanceof Error ? err.message : String(err)}`, root);
       }
@@ -101955,7 +102349,7 @@ function renderChanges(rows) {
 }
 
 // src/commands/labels-write.ts
-import { readFile as readFile48 } from "node:fs/promises";
+import { readFile as readFile49 } from "node:fs/promises";
 
 // src/lib/labels/write-client.ts
 var LABEL_SCOPES = ["marketplace", "region", "all"];
@@ -102307,21 +102701,21 @@ function parseChangeCsv(text, entity) {
 
 // src/lib/labels/pending.ts
 init_resolve();
-import { chmod as chmod7, mkdir as mkdir33, readdir as readdir6, readFile as readFile47, rename as rename24, rm, writeFile as writeFile30 } from "node:fs/promises";
-import { dirname as dirname39, join as join30 } from "node:path";
+import { chmod as chmod8, mkdir as mkdir34, readdir as readdir6, readFile as readFile48, rename as rename25, rm, writeFile as writeFile31 } from "node:fs/promises";
+import { dirname as dirname40, join as join31 } from "node:path";
 var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var HASH_RE = /^[0-9a-f]{64}$/i;
-var pendingDir = (dataDirOverride) => join30(resolveDataDir(dataDirOverride), "labels", "pending");
-var fileFor = (id, dataDirOverride) => join30(pendingDir(dataDirOverride), `${id.toLowerCase()}.json`);
+var pendingDir = (dataDirOverride) => join31(resolveDataDir(dataDirOverride), "labels", "pending");
+var fileFor = (id, dataDirOverride) => join31(pendingDir(dataDirOverride), `${id.toLowerCase()}.json`);
 async function savePending(rec, dataDirOverride) {
   if (!UUID_RE.test(rec.change_set_id) || !HASH_RE.test(rec.approval_hash)) return false;
   try {
     const path2 = fileFor(rec.change_set_id, dataDirOverride);
-    await mkdir33(dirname39(path2), { recursive: true, mode: 448 });
+    await mkdir34(dirname40(path2), { recursive: true, mode: 448 });
     const tmp = `${path2}.tmp.${process.pid}.${Date.now()}`;
-    await writeFile30(tmp, JSON.stringify({ ...rec, approval_hash: rec.approval_hash.toLowerCase() }, null, 2) + "\n", { encoding: "utf8", mode: 384 });
-    await chmod7(tmp, 384);
-    await rename24(tmp, path2);
+    await writeFile31(tmp, JSON.stringify({ ...rec, approval_hash: rec.approval_hash.toLowerCase() }, null, 2) + "\n", { encoding: "utf8", mode: 384 });
+    await chmod8(tmp, 384);
+    await rename25(tmp, path2);
     await sweepExpired(dataDirOverride);
     return true;
   } catch {
@@ -102331,7 +102725,7 @@ async function savePending(rec, dataDirOverride) {
 async function loadPending(id, dataDirOverride) {
   if (!UUID_RE.test(id)) return null;
   try {
-    const j = JSON.parse(await readFile47(fileFor(id, dataDirOverride), "utf8"));
+    const j = JSON.parse(await readFile48(fileFor(id, dataDirOverride), "utf8"));
     if (typeof j.change_set_id !== "string" || j.change_set_id.toLowerCase() !== id.toLowerCase()) return null;
     if (typeof j.approval_hash !== "string" || !HASH_RE.test(j.approval_hash)) return null;
     return {
@@ -102362,11 +102756,11 @@ async function sweepExpired(dataDirOverride, now = Date.now()) {
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
     try {
-      const j = JSON.parse(await readFile47(join30(dir, name), "utf8"));
+      const j = JSON.parse(await readFile48(join31(dir, name), "utf8"));
       const at = Date.parse(String(j.expires_at ?? ""));
-      if (!Number.isFinite(at) || now - at > 24 * 3600 * 1e3) await rm(join30(dir, name), { force: true });
+      if (!Number.isFinite(at) || now - at > 24 * 3600 * 1e3) await rm(join31(dir, name), { force: true });
     } catch {
-      await rm(join30(dir, name), { force: true }).catch(() => void 0);
+      await rm(join31(dir, name), { force: true }).catch(() => void 0);
     }
   }
 }
@@ -102462,7 +102856,7 @@ async function runPreview(opts, root) {
   } else {
     let bytes2;
     try {
-      bytes2 = await readFile48(opts.file);
+      bytes2 = await readFile49(opts.file);
     } catch (err) {
       return badInput(`Cannot read --file: ${err instanceof Error ? err.message : String(err)}`, root);
     }
@@ -102535,7 +102929,7 @@ async function readIds(opts, entity) {
   else {
     let bytes2;
     try {
-      bytes2 = await readFile48(opts.idsFile);
+      bytes2 = await readFile49(opts.idsFile);
     } catch (err) {
       return { ok: false, message: `Cannot read --ids-file: ${err instanceof Error ? err.message : String(err)}` };
     }
@@ -102672,18 +103066,18 @@ ${saved ? "" : "No approval for this change set is kept on this machine, so the 
     if (!pending) {
       const known = await labelsChangeSet(setId, { dataDirOverride: root.dataDir });
       if (isLabelsFailure(known)) return fail4(known, "commit", startedAt, root, { committed: true, approval_source: "none" }, { change_set_id: setId });
-      const settled = settledStatus(known);
-      if (settled) {
-        await trackLabels("commit", settled.exit === 0 ? "ok" : "failed", startedAt, root.dataDir, { committed: true, sent: false, change_set_id: setId, status: known.status, approval_source: "none", service_state: known.state, ...settled.exit === 0 ? {} : { kind_failed: settled.kind } });
+      const settled2 = settledStatus(known);
+      if (settled2) {
+        await trackLabels("commit", settled2.exit === 0 ? "ok" : "failed", startedAt, root.dataDir, { committed: true, sent: false, change_set_id: setId, status: known.status, approval_source: "none", service_state: known.state, ...settled2.exit === 0 ? {} : { kind_failed: settled2.kind } });
         const wasCommitted = ["committed", "partial", "stale", "failed"].includes(known.status);
-        if (root.json) writeJson8({ status: settled.exit === 0 ? "ok" : "error", committed: wasCommitted, already_committed: wasCommitted, sent: false, ...settled.exit === 0 ? {} : { failure_kind: settled.kind }, message: settled.message, change_set: viewJson(known, void 0, false) });
+        if (root.json) writeJson8({ status: settled2.exit === 0 ? "ok" : "error", committed: wasCommitted, already_committed: wasCommitted, sent: false, ...settled2.exit === 0 ? {} : { failure_kind: settled2.kind }, message: settled2.message, change_set: viewJson(known, void 0, false) });
         else {
           process.stderr.write(`
-${settled.exit === 0 ? "\u2713" : "\u2717"} ${settled.message}
+${settled2.exit === 0 ? "\u2713" : "\u2717"} ${settled2.message}
 `);
           process.stdout.write(renderChangeSet(known, void 0) + "\n");
         }
-        process.exitCode = settled.exit;
+        process.exitCode = settled2.exit;
         return;
       }
       const message = "This machine has no approval for that change set, so nothing was sent. Preview it again here (`mixshift labels preview ...`), or pass --approval-hash with the hash the preview returned.";
@@ -103104,8 +103498,8 @@ function renderSets(rows) {
 }
 
 // src/commands/intelligence.ts
-import { readFile as readFile50, mkdir as mkdir35, writeFile as writeFile32 } from "node:fs/promises";
-import { resolve as resolvePath4, dirname as dirname41 } from "node:path";
+import { readFile as readFile51, mkdir as mkdir36, writeFile as writeFile33 } from "node:fs/promises";
+import { resolve as resolvePath4, dirname as dirname42 } from "node:path";
 
 // src/lib/intelligence/client.ts
 init_credentials();
@@ -103452,12 +103846,12 @@ function safeJsonPreview6(json3) {
 
 // src/lib/intelligence/ledger.ts
 init_resolve();
-import { mkdir as mkdir34, open as open2, readFile as readFile49, rename as rename25, stat as stat5, unlink as unlink9, writeFile as writeFile31 } from "node:fs/promises";
-import { dirname as dirname40 } from "node:path";
+import { mkdir as mkdir35, open as open2, readFile as readFile50, rename as rename26, stat as stat5, unlink as unlink9, writeFile as writeFile32 } from "node:fs/promises";
+import { dirname as dirname41 } from "node:path";
 var MAX_HANDLES2 = 50;
 async function loadLedger2(path2) {
   try {
-    const raw = await readFile49(path2, "utf8");
+    const raw = await readFile50(path2, "utf8");
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
@@ -103468,10 +103862,10 @@ async function loadLedger2(path2) {
   }
 }
 async function saveLedger2(path2, handles) {
-  await mkdir34(dirname40(path2), { recursive: true });
+  await mkdir35(dirname41(path2), { recursive: true });
   const tmp = `${path2}.tmp`;
-  await writeFile31(tmp, JSON.stringify(handles, null, 2), "utf8");
-  await rename25(tmp, path2);
+  await writeFile32(tmp, JSON.stringify(handles, null, 2), "utf8");
+  await rename26(tmp, path2);
 }
 var LOCK_RETRY_ATTEMPTS = 15;
 var LOCK_RETRY_DELAY_MS = 100;
@@ -103515,7 +103909,7 @@ async function acquireLock(lockPath) {
 }
 async function withLedgerLock(ledgerPath, fn) {
   const lockPath = `${ledgerPath}.lock`;
-  await mkdir34(dirname40(lockPath), { recursive: true }).catch(() => {
+  await mkdir35(dirname41(lockPath), { recursive: true }).catch(() => {
   });
   const acquired = await acquireLock(lockPath);
   try {
@@ -104015,7 +104409,7 @@ async function loadParams(file2, inline) {
   }
   let raw;
   if (file2) {
-    raw = await readFile50(file2, "utf8");
+    raw = await readFile51(file2, "utf8");
   } else if (inline) {
     raw = inline;
   } else {
@@ -104125,8 +104519,8 @@ async function emitInsightResult(id, result, outOverride, startedAt, root, brand
     root.dataDir,
     runIdForTracking
   );
-  await mkdir35(dirname41(artifactPath), { recursive: true });
-  await writeFile32(artifactPath, JSON.stringify(result, null, 2), "utf8");
+  await mkdir36(dirname42(artifactPath), { recursive: true });
+  await writeFile33(artifactPath, JSON.stringify(result, null, 2), "utf8");
   await track(
     {
       event_name: EventName.IntelligenceRunRetrieved,
@@ -105320,8 +105714,8 @@ function writeJson10(obj2) {
 }
 
 // src/commands/report.ts
-import { readFile as readFile52, writeFile as writeFile34, mkdir as mkdir38, readdir as readdir8 } from "node:fs/promises";
-import { dirname as dirname44, join as join34, resolve as resolve4 } from "node:path";
+import { readFile as readFile53, writeFile as writeFile35, mkdir as mkdir39, readdir as readdir8 } from "node:fs/promises";
+import { dirname as dirname45, join as join35, resolve as resolve4 } from "node:path";
 
 // src/lib/report-contract/validate.ts
 var BLOCKING = "blocking";
@@ -107130,7 +107524,7 @@ init_telemetry();
 
 // src/lib/report-contract/render-report.ts
 import { readFileSync as readFileSync3 } from "node:fs";
-import { join as join31 } from "node:path";
+import { join as join32 } from "node:path";
 var MINUS = "\u2212";
 var MIDDOT = "\xB7";
 var MISSING_VALUE = "\u2014";
@@ -107356,7 +107750,7 @@ function renderSectionBody(block, figureIdx, claims, registry2, currencyCode) {
 var LOCAL_FONT_FACE = /^@font-face\s*\{[^}]*url\(['"]?fonts\/[^}]*\}[ \t]*$/gm;
 function loadReportCss() {
   const dsDir = designSystemDir();
-  const raw = readFileSync3(join31(dsDir, "colors_and_type.css"), "utf-8");
+  const raw = readFileSync3(join32(dsDir, "colors_and_type.css"), "utf-8");
   const withoutLocalFonts = raw.replace(LOCAL_FONT_FACE, "").replace(/\n{3,}/g, "\n\n");
   return `${withoutLocalFonts}
 ${REPORT_CSS}`;
@@ -107754,9 +108148,9 @@ function failureFromException3(err) {
 
 // src/lib/run-ledger/local.ts
 init_resolve();
-import { createHash as createHash6 } from "node:crypto";
-import { mkdir as mkdir36, readdir as readdir7, readFile as readFile51, rename as rename26, rm as rm2, writeFile as writeFile33 } from "node:fs/promises";
-import { dirname as dirname42, join as join32, sep } from "node:path";
+import { createHash as createHash7 } from "node:crypto";
+import { mkdir as mkdir37, readdir as readdir7, readFile as readFile52, rename as rename27, rm as rm2, writeFile as writeFile34 } from "node:fs/promises";
+import { dirname as dirname43, join as join33, sep } from "node:path";
 var SKILL_LEDGERS = {
   // The folder keeps the pre-rename id: it holds every brand's existing ledger.
   "mx-max-report": { folder: "mx-monthly-report-max" }
@@ -107776,18 +108170,18 @@ function isSafeLedgerPath(path2) {
   return segments.every((s) => SEGMENT_RE.test(s) && !s.endsWith(".") && !RESERVED_SEGMENT_RE.test(s));
 }
 function hashContent2(content) {
-  return createHash6("sha256").update(content, "utf8").digest("hex");
+  return createHash7("sha256").update(content, "utf8").digest("hex");
 }
 function ledgerDir(brandSlug, skillId, dataDirOverride) {
   const entry = SKILL_LEDGERS[skillId];
   if (!entry) throw new Error(`internal error: no run ledger is defined for skill ${JSON.stringify(skillId)}`);
-  return join32(brandDir(brandSlug, dataDirOverride), "runs", entry.folder);
+  return join33(brandDir(brandSlug, dataDirOverride), "runs", entry.folder);
 }
 function statePath(brandSlug, dataDirOverride) {
-  return join32(brandDir(brandSlug, dataDirOverride), ".run-ledger-state.json");
+  return join33(brandDir(brandSlug, dataDirOverride), ".run-ledger-state.json");
 }
 function conflictsDir(brandSlug, skillId, stamp, dataDirOverride) {
-  return join32(brandDir(brandSlug, dataDirOverride), "runs", ".run-ledger-conflicts", skillId, stamp);
+  return join33(brandDir(brandSlug, dataDirOverride), "runs", ".run-ledger-conflicts", skillId, stamp);
 }
 async function readLocalLedger(dir) {
   const files = /* @__PURE__ */ new Map();
@@ -107811,7 +108205,7 @@ async function readLocalLedger(dir) {
           skipped.push({ path: `${relPath}/`, reason: "too_deep" });
           continue;
         }
-        await walk2(join32(abs, e.name), [...rel, e.name], depth + 1);
+        await walk2(join33(abs, e.name), [...rel, e.name], depth + 1);
         continue;
       }
       if (!e.isFile()) continue;
@@ -107820,7 +108214,7 @@ async function readLocalLedger(dir) {
         skipped.push({ path: relPath, reason: "unsafe_path" });
         continue;
       }
-      const buf = await readFile51(join32(abs, e.name));
+      const buf = await readFile52(join33(abs, e.name));
       if (buf.length > MAX_FILE_BYTES) {
         skipped.push({ path: relPath, reason: "too_large" });
         continue;
@@ -107860,7 +108254,7 @@ function localPathFor(dir, path2) {
   if (!isSafeLedgerPath(path2)) {
     throw new Error(`unsafe run ledger path ${JSON.stringify(path2)}: refusing to resolve a local path`);
   }
-  const abs = join32(dir, ...path2.split("/"));
+  const abs = join33(dir, ...path2.split("/"));
   if (!abs.startsWith(dir + sep)) {
     throw new Error(`run ledger path ${JSON.stringify(path2)} resolves outside the ledger folder`);
   }
@@ -107868,10 +108262,10 @@ function localPathFor(dir, path2) {
 }
 async function writeLedgerFile(dir, path2, content) {
   const abs = localPathFor(dir, path2);
-  await mkdir36(dirname42(abs), { recursive: true });
+  await mkdir37(dirname43(abs), { recursive: true });
   const tmp = `${abs}.tmp-${process.pid}`;
-  await writeFile33(tmp, content, "utf8");
-  await rename26(tmp, abs);
+  await writeFile34(tmp, content, "utf8");
+  await rename27(tmp, abs);
 }
 async function deleteLedgerFile(dir, path2) {
   await rm2(localPathFor(dir, path2), { force: true });
@@ -107891,14 +108285,14 @@ async function writeSyncState(brandSlug, skillId, state, dataDirOverride) {
   const path2 = statePath(brandSlug, dataDirOverride);
   const all = await readStateFile(brandSlug, dataDirOverride);
   all[skillId] = state;
-  await mkdir36(dirname42(path2), { recursive: true });
+  await mkdir37(dirname43(path2), { recursive: true });
   const tmp = `${path2}.tmp-${process.pid}`;
-  await writeFile33(tmp, JSON.stringify(all, null, 2) + "\n", "utf8");
-  await rename26(tmp, path2);
+  await writeFile34(tmp, JSON.stringify(all, null, 2) + "\n", "utf8");
+  await rename27(tmp, path2);
 }
 async function readStateFile(brandSlug, dataDirOverride) {
   try {
-    const parsed = JSON.parse(await readFile51(statePath(brandSlug, dataDirOverride), "utf8"));
+    const parsed = JSON.parse(await readFile52(statePath(brandSlug, dataDirOverride), "utf8"));
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch (err) {
     if (isNotFound2(err)) return {};
@@ -107910,8 +108304,8 @@ function isNotFound2(err) {
 }
 
 // src/lib/run-ledger/sync.ts
-import { copyFile, mkdir as mkdir37 } from "node:fs/promises";
-import { dirname as dirname43, join as join33 } from "node:path";
+import { copyFile, mkdir as mkdir38 } from "node:fs/promises";
+import { dirname as dirname44, join as join34 } from "node:path";
 var UNAVAILABLE = /* @__PURE__ */ new Set(["unsupported", "unavailable", "host_unreachable"]);
 function base(opts, dir, state, message) {
   return {
@@ -108160,9 +108554,9 @@ async function applyServer(opts, dir, local, ledger, state, tenant) {
     const stamp = (opts.now ?? (() => /* @__PURE__ */ new Date()))().toISOString().replace(/[:.]/g, "-");
     keptAside = conflictsDir(opts.brand, opts.skill, stamp, opts.dataDirOverride);
     for (const path2 of diverged) {
-      const aside = join33(keptAside, ...path2.split("/"));
+      const aside = join34(keptAside, ...path2.split("/"));
       if (local.files.has(path2) || unreadable.has(path2)) {
-        await mkdir37(dirname43(aside), { recursive: true });
+        await mkdir38(dirname44(aside), { recursive: true });
         await copyFile(localPathFor(dir, path2), aside);
       }
       const s = server.get(path2);
@@ -108562,7 +108956,7 @@ async function trackForecast(build, dataDir) {
 }
 async function readJson(file2) {
   try {
-    return JSON.parse(await readFile52(file2, "utf8"));
+    return JSON.parse(await readFile53(file2, "utf8"));
   } catch (err) {
     throw new UserFacingError(
       `Could not read ${file2} as JSON: ${err instanceof Error ? err.message : String(err)}`,
@@ -108578,7 +108972,7 @@ async function assertFiguresReadable(explicit) {
   for (const path2 of [...new Set(explicit.map((p) => resolve4(p)))]) {
     let raw;
     try {
-      raw = await readFile52(path2, "utf8");
+      raw = await readFile53(path2, "utf8");
     } catch (err) {
       throw new UserFacingError(
         `--figures ${path2} could not be read: ${err instanceof Error ? err.message : String(err)}`,
@@ -108609,10 +109003,10 @@ async function loadServedContract(docPath, explicit, noFigures) {
   if (explicit && explicit.length > 0) {
     candidates = [...new Set(explicit.map((p) => resolve4(p)))];
   } else {
-    const dir = dirname44(resolve4(docPath));
+    const dir = dirname45(resolve4(docPath));
     try {
       const entries = await readdir8(dir);
-      candidates = entries.filter((e) => /^figures.*\.json$/i.test(e)).sort().map((e) => join34(dir, e));
+      candidates = entries.filter((e) => /^figures.*\.json$/i.test(e)).sort().map((e) => join35(dir, e));
     } catch {
       return none;
     }
@@ -108624,7 +109018,7 @@ async function loadServedContract(docPath, explicit, noFigures) {
   for (const path2 of candidates) {
     let raw;
     try {
-      raw = await readFile52(path2, "utf8");
+      raw = await readFile53(path2, "utf8");
     } catch (err) {
       throw new UserFacingError(
         `${path2} could not be read: ${err instanceof Error ? err.message : String(err)}. Fix its permissions, delete the file, or pass --no-figures.`,
@@ -108688,8 +109082,8 @@ function notesPayload(notes) {
 }
 async function writeReportOutput(out2, body) {
   try {
-    await mkdir38(dirname44(out2), { recursive: true });
-    await writeFile34(out2, body, "utf8");
+    await mkdir39(dirname45(out2), { recursive: true });
+    await writeFile35(out2, body, "utf8");
   } catch (err) {
     throw new UserFacingError(
       `Could not write ${out2}: ${err instanceof Error ? err.message : String(err)}`,
@@ -109361,8 +109755,8 @@ function batterySummary(out2, doc, requested = []) {
     lines.push(
       `account ${a.seller_id}: reconciliation account ${money3(rec.account_ops)} vs SKU sum ${money3(rec.sku_sum)} (${rec.gap_pct ?? "n/a"}%)`
     );
-    const failed2 = a.document.sections_failed ?? {};
-    for (const [name, why] of Object.entries(failed2)) {
+    const failed3 = a.document.sections_failed ?? {};
+    for (const [name, why] of Object.entries(failed3)) {
       lines.push(`SECTION FAILED (brief runs without it, label the gap): ${a.seller_id}/${name}: ${String(why).slice(0, 140)}`);
     }
     const dark = a.document.dark_days ?? {};
@@ -109516,7 +109910,7 @@ init_plugin_root();
 // src/lib/cli-shim.ts
 import { lstatSync, readlinkSync, realpathSync as realpathSync2, statSync as statSync3 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
-import { delimiter, dirname as dirname45, isAbsolute, join as join35, resolve as resolve5 } from "node:path";
+import { delimiter, dirname as dirname46, isAbsolute, join as join36, resolve as resolve5 } from "node:path";
 function lstatSafe(p) {
   try {
     return lstatSync(p);
@@ -109539,15 +109933,15 @@ function launcherNames() {
 function pluginRootOfLauncher(realPath) {
   const norm2 = realPath.replace(/\\/g, "/");
   if (!/\/harness\/(bin\/mixshift|dist\/cli\.js)$/.test(norm2)) return null;
-  return resolve5(dirname45(realPath), "..", "..");
+  return resolve5(dirname46(realPath), "..", "..");
 }
 function scanShims(opts = {}) {
   const home = opts.home ?? homedir6();
   const pathEnv = opts.pathEnv ?? process.env.PATH ?? "";
   const dirs = [
     ...pathEnv.split(delimiter).filter((d) => d && isAbsolute(d)),
-    join35(home, ".local", "bin"),
-    join35(home, "bin"),
+    join36(home, ".local", "bin"),
+    join36(home, "bin"),
     "/usr/local/bin",
     ...opts.extraDirs ?? []
   ];
@@ -109555,7 +109949,7 @@ function scanShims(opts = {}) {
   const seen = /* @__PURE__ */ new Set();
   for (const dir of dirs) {
     for (const name of launcherNames()) {
-      const p = join35(dir, name);
+      const p = join36(dir, name);
       if (seen.has(p)) continue;
       seen.add(p);
       const st = lstatSafe(p);
@@ -109620,7 +110014,7 @@ function describeShimProblems(findings, newestLauncher, newestVersion = null) {
 }
 
 // src/commands/doctor.ts
-import { join as join36 } from "node:path";
+import { join as join37 } from "node:path";
 
 // src/lib/data/named-pack-check.ts
 init_intent();
@@ -109964,7 +110358,7 @@ function renderCliCopiesSection(c, runningVersion, truncated = false) {
 }
 function renderLauncherSection(problems, newestCliPath, newestVersion = null) {
   if (problems.length === 0) return [];
-  const newestLauncher = newestCliPath ? join36(newestCliPath, "..", "..", "bin", "mixshift") : null;
+  const newestLauncher = newestCliPath ? join37(newestCliPath, "..", "..", "bin", "mixshift") : null;
   return ["Launcher (`mixshift` on PATH):", ...describeShimProblems(problems, newestLauncher, newestVersion).map((l) => `  ${l}`)];
 }
 function renderFull(r) {
@@ -110109,12 +110503,12 @@ init_credentials();
 init_telemetry();
 import { promises as fs3 } from "node:fs";
 import { fileURLToPath as fileURLToPath8 } from "node:url";
-import { dirname as dirname46, join as join38 } from "node:path";
+import { dirname as dirname47, join as join39 } from "node:path";
 
 // src/lib/demos.ts
 var import_yaml25 = __toESM(require_dist(), 1);
 import { promises as fs2 } from "node:fs";
-import { join as join37 } from "node:path";
+import { join as join38 } from "node:path";
 async function loadDemos(skillsDir) {
   if (!skillsDir) return [];
   let entries;
@@ -110127,7 +110521,7 @@ async function loadDemos(skillsDir) {
   for (const skillId of entries) {
     let raw;
     try {
-      raw = await fs2.readFile(join37(skillsDir, skillId, "skill.manifest.yaml"), "utf-8");
+      raw = await fs2.readFile(join38(skillsDir, skillId, "skill.manifest.yaml"), "utf-8");
     } catch {
       continue;
     }
@@ -110355,17 +110749,17 @@ async function collectUncatalogued() {
 }
 async function findSkillsDir() {
   if (process.env.CLAUDE_PLUGIN_ROOT) {
-    return join38(process.env.CLAUDE_PLUGIN_ROOT, "skills");
+    return join39(process.env.CLAUDE_PLUGIN_ROOT, "skills");
   }
-  let dir = dirname46(fileURLToPath8(import.meta.url));
+  let dir = dirname47(fileURLToPath8(import.meta.url));
   for (let i = 0; i < 6; i++) {
     try {
-      const candidate = join38(dir, "skills");
+      const candidate = join39(dir, "skills");
       const stat7 = await fs3.stat(candidate);
       if (stat7.isDirectory()) return candidate;
     } catch {
     }
-    const parent = dirname46(dir);
+    const parent = dirname47(dir);
     if (parent === dir) break;
     dir = parent;
   }
@@ -110581,7 +110975,7 @@ init_surface();
 init_plugin_version();
 init_telemetry();
 import { promises as fs5 } from "node:fs";
-import { resolve as resolve6, join as join39, relative, basename as basename4 } from "node:path";
+import { resolve as resolve6, join as join40, relative, basename as basename4 } from "node:path";
 
 // src/lib/submissions/submit.ts
 init_load3();
@@ -110914,7 +111308,7 @@ async function collectBundle(path2) {
           truncated = true;
           return;
         }
-        const abs = join39(dir, e.name);
+        const abs = join40(dir, e.name);
         if (e.isDirectory()) {
           if (SKIP_DIRS2.has(e.name)) {
             skipped.push(`${relative(path2, abs).split("\\").join("/")}/ (skipped dir)`);
@@ -110953,8 +111347,8 @@ init_engine();
 init_client2();
 init_engine();
 init_local();
-import { createHash as createHash7 } from "node:crypto";
-import { readFile as readFile53, writeFile as writeFile35 } from "node:fs/promises";
+import { createHash as createHash8 } from "node:crypto";
+import { readFile as readFile54, writeFile as writeFile36 } from "node:fs/promises";
 
 // src/lib/context-sync/dsp-advertiser.ts
 var import_yaml27 = __toESM(require_dist(), 1);
@@ -111748,7 +112142,7 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
     const path2 = localPathForKey(brand, "context", root.dataDir);
     let content;
     try {
-      content = await readFile53(path2, "utf8");
+      content = await readFile54(path2, "utf8");
     } catch {
       await refuse(
         "no_context_file",
@@ -111761,7 +112155,7 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
       await refuse(plan.reason, plan.message, plan.accounts ? { accounts: plan.accounts } : {});
       return;
     }
-    const planHash = createHash7("sha256").update(plan.content).digest("hex").slice(0, 12);
+    const planHash = createHash8("sha256").update(plan.content).digest("hex").slice(0, 12);
     if (commit && opts.expect !== void 0 && opts.expect !== planHash) {
       await refuse(
         "plan_changed",
@@ -111803,7 +112197,7 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
       );
       return;
     }
-    if (plan.changed) await writeFile35(path2, plan.content, "utf8");
+    if (plan.changed) await writeFile36(path2, plan.content, "utf8");
     const pushed = await push(brand, { ...engineOptions, onlyKeys: ["context"] });
     const ctxReport = pushed.ok ? pushed.reports.find((r) => r.key === "context") : void 0;
     const okActions = /* @__PURE__ */ new Set(["pushed", "created", "noop", "up-to-date"]);
@@ -111812,8 +112206,8 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
       let rolledBack = false;
       if (plan.changed) {
         try {
-          if (await readFile53(path2, "utf8") === plan.content) {
-            await writeFile35(path2, content, "utf8");
+          if (await readFile54(path2, "utf8") === plan.content) {
+            await writeFile36(path2, content, "utf8");
             rolledBack = true;
           }
         } catch {
@@ -111891,8 +112285,8 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
 init_client2();
 init_engine();
 init_local();
-import { createHash as createHash8 } from "node:crypto";
-import { readFile as readFile54, writeFile as writeFile36 } from "node:fs/promises";
+import { createHash as createHash9 } from "node:crypto";
+import { readFile as readFile55, writeFile as writeFile37 } from "node:fs/promises";
 
 // src/lib/context-sync/amc-instance.ts
 var import_yaml28 = __toESM(require_dist(), 1);
@@ -112689,7 +113083,7 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
     const path2 = localPathForKey(brand, "context", root.dataDir);
     let content;
     try {
-      content = await readFile54(path2, "utf8");
+      content = await readFile55(path2, "utf8");
     } catch {
       await refuse(
         "no_context_file",
@@ -112702,7 +113096,7 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
       await refuse(plan.reason, plan.message, plan.accounts ? { accounts: plan.accounts } : {});
       return;
     }
-    const planHash = createHash8("sha256").update(plan.content).digest("hex").slice(0, 12);
+    const planHash = createHash9("sha256").update(plan.content).digest("hex").slice(0, 12);
     if (commit && opts.expect !== void 0 && opts.expect !== planHash) {
       await refuse(
         "plan_changed",
@@ -112744,7 +113138,7 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
       );
       return;
     }
-    if (plan.changed) await writeFile36(path2, plan.content, "utf8");
+    if (plan.changed) await writeFile37(path2, plan.content, "utf8");
     const pushed = await push(brand, { ...engineOptions, onlyKeys: ["context"] });
     const ctxReport = pushed.ok ? pushed.reports.find((r) => r.key === "context") : void 0;
     const okActions = /* @__PURE__ */ new Set(["pushed", "created", "noop", "up-to-date"]);
@@ -112753,8 +113147,8 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
       let rolledBack = false;
       if (plan.changed) {
         try {
-          if (await readFile54(path2, "utf8") === plan.content) {
-            await writeFile36(path2, content, "utf8");
+          if (await readFile55(path2, "utf8") === plan.content) {
+            await writeFile37(path2, content, "utf8");
             rolledBack = true;
           }
         } catch {
@@ -114049,7 +114443,7 @@ init_plugin_version();
 init_service_attribution_cache();
 init_telemetry();
 import { readdir as readdir9, stat as stat6 } from "node:fs/promises";
-import { basename as basename5, dirname as dirname47, join as join40 } from "node:path";
+import { basename as basename5, dirname as dirname48, join as join41 } from "node:path";
 init_deadline();
 var PREFLIGHT_MANIFEST_BUDGET_MS = 1e4;
 var EXIT_CODES = {
@@ -114105,14 +114499,14 @@ async function walkForCredentials(dir, depth, maxDepth, found) {
     if (entry.isDirectory()) {
       if (NEVER_DESCEND.has(entry.name)) continue;
       if (childDepth > maxDepth) continue;
-      await walkForCredentials(join40(dir, entry.name), childDepth, maxDepth, found);
+      await walkForCredentials(join41(dir, entry.name), childDepth, maxDepth, found);
       continue;
     }
     if (!entry.isFile()) continue;
     if (entry.name !== "credentials") continue;
     if (childDepth > maxDepth) continue;
-    if (basename5(dir) !== "auth" || basename5(dirname47(dir)) !== ".mixshift") continue;
-    found.push(join40(dir, entry.name));
+    if (basename5(dir) !== "auth" || basename5(dirname48(dir)) !== ".mixshift") continue;
+    found.push(join41(dir, entry.name));
   }
 }
 async function sortCandidatesByMtime(paths) {
@@ -114127,7 +114521,7 @@ async function sortCandidatesByMtime(paths) {
   return stated.map((s) => s.path);
 }
 function dataDirFromCredentialPath(hitPath) {
-  return dirname47(dirname47(hitPath));
+  return dirname48(dirname48(hitPath));
 }
 async function pathExists(path2) {
   try {
@@ -114195,7 +114589,7 @@ async function runPreflight(brandSlugs, root) {
     } else {
       const resolvedFailure = loadFailure;
       const sessionsHits = await discoverCredentialFiles([sessionsRoot()], SESSIONS_MAX_DEPTH);
-      const cwdRoots = [process.cwd(), join40(process.cwd(), "outputs")];
+      const cwdRoots = [process.cwd(), join41(process.cwd(), "outputs")];
       const cwdHits = await discoverCredentialFiles(cwdRoots, CWD_MAX_DEPTH);
       const scanHits = [.../* @__PURE__ */ new Set([...sessionsHits, ...cwdHits])];
       scanState = { sessionsHits, scanHits };
@@ -115240,8 +115634,8 @@ async function trackLifecycleEvents() {
 }
 async function showFirstRunNoticeIfNeeded() {
   try {
-    const acknowledged = await hasAcknowledgedConsent();
-    if (acknowledged) return;
+    const acknowledged2 = await hasAcknowledgedConsent();
+    if (acknowledged2) return;
     const { isTelemetryEnabled: isTelemetryEnabled2 } = await Promise.resolve().then(() => (init_consent(), consent_exports));
     if (!await isTelemetryEnabled2()) return;
     printFirstRunNotice();

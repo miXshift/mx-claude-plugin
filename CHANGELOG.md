@@ -3,6 +3,66 @@
 All notable changes to the `mixshift-ai` plugin are recorded here. This log
 starts at 0.5.39; earlier versions predate the changelog.
 
+## 0.8.24
+
+### Added
+
+- **Sub-brand reports in Report Center 2.0.** In an account that holds several brands, open one brand's retail, traffic and Sponsored Ads figures on their own at https://reports.mixshift.ai, save that as a view, and make a read-only share link for each brand in one step. Moving around a report is easier too: one Views & share menu on every report, a breadcrumb back to Reports, links to each section, a report menu that says what each report shows, and Vendor reports that open with one row per item. Report Center 2.0 still only reads data.
+
+- **Claude can add a new logo or custom image to your Creative Asset Library from a link.** Give Claude an https link to a PNG or JPEG and the name it should have, for example "Using MixShift, add this logo to the Creative Asset Library for <brand>: <link>, named <name>." Claude downloads and checks the image first and shows you its type, size and dimensions and any asset that already has a similar name; nothing reaches Amazon until you say yes. An image added this way is shared with everyone on that ad account and cannot be removed from MixShift, so add only images you want to keep there. Video still goes in through the Amazon Ads console.
+
+### Fixed
+
+- **Signing in from a remote or cloud session no longer hangs.** In Claude Code on the
+  web, the claude.ai app, Cowork or an SSH shell, your browser cannot reach the machine
+  the session runs on, so `mixshift auth login` used to wait on a browser sign-in that
+  could never finish. It now gives you a link and a code instead, and says why. On your
+  own computer the browser sign-in stops after 5 minutes and tells you what to do next
+  (sign in with a code, or run it again), rather than waiting with no end. In chat, say "sign in to MixShift", open the
+  link, and enter the code.
+
+- **The monthly report for a past month now compares the right months.** A report for last month that you ran this month used to compare this month so far, last month, and this month a year ago. It now compares the month you asked for with the month before it and the same month a year earlier. If you do not name a month, the report covers the most recent complete month and says which one it picked.
+
+- **The monthly report now loads revenue and units alongside the ad figures before it starts.** TACOS and month-over-month revenue comparisons come from the same prepared data on Vendor Central and Seller Central accounts.
+
+- **Seller Central monthly reports now include the same month a year earlier.** Year-over-year ad and revenue comparisons used to come up empty on Seller Central accounts. A month with no data is reported as no data, not zero.
+
+- **A monthly report run on the 29th to 31st no longer picks the wrong months.** On those days the prior month, the month end, or the month a year earlier could come out a month off (for example, a run on December 31 compared December with December).
+
+- **The Vendor Central monthly report now builds ad totals from daily campaign data, like every other report.** Totals now include every campaign type MixShift holds, not only Sponsored Products, Sponsored Brands and Sponsored Display, so they can differ slightly from earlier monthly reports. Setup no longer checks for a monthly rollup table.
+
+- **Claude in Cowork no longer tells you MixShift is not installed when it is.** In Cowork the `mixshift` command is never on PATH and each new conversation starts signed out, and Claude could read either one as a missing plugin, CLI or connector. It now looks for the plugin's CLI to the end before saying it cannot find it, treats "No credentials found" as a sign-in and sends you the sign-in link, and no longer points Cowork users at the remote connector. The FAQ has a new entry for this; the quick fix is to say "sign in to MixShift".
+
+- **Budget Balance no longer recommends a raise for campaigns that had budget left over.** It read the time-in-budget figure Amazon reports backwards: a campaign that stayed within its budget most of the week could count as budget-capped and land in the raise list, and one that ran out of budget most of the week missed that signal. A campaign now counts as capped on that figure only when it stayed in budget less than half of the last 7 days, and its reason says so ("in budget only 30 percent of the last 7 days"). Earlier raise lists may have included campaigns that were not budget-capped: before acting on one, check the raises whose reason cited time in budget rather than days at 90 percent of budget.
+
+- **Keyword bid health no longer flags keywords under your ACoS target for a bid cut because of how the thresholds were described.** The scale and pullback thresholds are ACoS levels: a pullback of 45 means keywords above 45% ACoS. The brand template used to describe them as a percent above or below your target and filled both in at 50, so brands that followed it could see many keywords under target listed for a cut. The template now describes them as ACoS levels and leaves them unset, so the skill uses your target x 0.7 to scale and x 1.5 to pull back. When saved thresholds look like offsets (scale at or above pullback, or pullback below your target), the calibration card shows a warning and asks you once to fix them or keep them. Your values are never changed for you.
+
+- **The daily health check now lines up ad spend and sales on the same days for Vendor Central accounts.** Vendor Central sales arrive a few days late, and how late varies. The check used to assume a fixed delay, so on many days it compared ad spend with sales from different days, and month-to-date counted spend for days whose sales had not arrived yet. Now ad spend and sales for the 1-day, 7-day, 30-day and month-to-date windows cover the same days, each ending on the latest day Vendor Central sales data has arrived for. Seller Central reports are unchanged.
+
+- **A report that Amazon is limiting is no longer requested again and again.** When Amazon limits how many reports an account can request, `mixshift amazon report run` now stops at the first refusal and says so, instead of asking again until it timed out. Asking again that soon was refused too and kept the account at its limit. Wait before you run the report again. A report that has already started is still waited on as before.
+
+- **When the small limit Amazon sets on one kind of report is full, Claude now tells you why and waits.** Amazon lets only a couple of its older-style (v1) reports run at once for the whole MixShift application, so that limit is shared by all MixShift customers and the report in the way may not be yours. Claude now says this in plain words, then waits and tries again for up to about 15 minutes instead of failing, creates these reports one at a time, and no longer suggests deleting reports to make room (deleting does not free a place right away).
+
+- **Claude builds Sponsored Brands product collection ads the way Amazon now accepts them.** Claude creates the ad group, then the ad, and only then its keywords or targets, since Amazon can refuse targets in an ad group that has no ad yet. Each ad needs at least 3 products and a headline of 32 characters or fewer, and it can land on your Store or on a product list that needs no Store, but not on a product detail page. Custom images are left out: Amazon accepts them on this ad type and then drops them without saying so, so Claude tells you an image cannot be added this way. The preview now flags too few products, a long headline, a product detail landing page and a custom image before anything reaches Amazon.
+
+- **Asking for a new sign-in link now says it replaced the earlier one.** Each new sign-in
+  request replaces the code from the one before. You are now told plainly to use the new
+  link, or to say so if you already finished signing in on the earlier one (that sign-in
+  is still collected), and checking an old code says it was replaced instead of only that
+  it expired.
+
+- **Seller Central FBA stock totals now count each pooled unit once.** When several of your SKUs share one stock pool, Amazon delivers that pool's full quantity on every SKU row. Claude now takes the pool's quantity once per day when it adds up FBA stock for an ASIN or an account, so stock totals count each unit Amazon holds for you once.
+
+### Changed
+
+- **Builders can change rank tracking too.** A person with the Builder role, signed in to MixShift as themselves, can now create, edit, pause and delete your organization's rank tracking sets, as owners, admins and managers already could. The shelf skill, `mixshift shelf tracking` help and its messages now say so.
+
+- **Claude describes a new AMC lookalike audience the way Amazon actually stores it.** A lookalike reads back with a weekly refresh even though none was asked for, because Amazon sets that itself, and its name comes back with "AMC " in front. Claude now says so instead of reporting the refresh as your setting, does not add a second "AMC" to the name, and finds the audience by its stored name or id. The "keep it current" window setting is accepted on lookalikes.
+
+- **Full-Funnel and Review Requests ad spend is coming to MixShift data, and Claude uses it where it is loaded.** We are adding these two campaign types to MixShift data account by account, and expect every account to have them next week. Where an account has them, Claude counts that spend in totals, ACOS and TACOS without requesting a separate report. Until your account is loaded, totals for an account that runs these campaigns can still read low, and you can still ask Claude for Full-Funnel spend on demand.
+
+- **Usage events now carry your sign-in.** When you are signed in to the same MixShift service the plugin reports to, your usage events carry your sign-in token, so MixShift can attribute them to you once its check is switched on. Nothing changes in what you do or see, events still send when you are signed out, and the privacy page describes it.
+
 ## 0.8.23
 
 
