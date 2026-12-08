@@ -368,7 +368,7 @@ queries:
 
   - id: MPR-05
     file: MPR-05.sql
-    purpose: Full-Funnel and Review Requests coverage. For each of the current, prior, and prior-year months, the first and last day with rows for these campaign types and their spend, so the report can say when they may be missing from part of a period.
+    purpose: Full-Funnel and Review Requests coverage. For each of the current, prior, and prior-year months, the first and last day with rows for these campaign types and their spend, so the report can say when a period has no rows for them, or may be missing its last days.
     consumers: [mx-monthly-report]
     tier: 1
 
