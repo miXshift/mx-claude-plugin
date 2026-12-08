@@ -55,15 +55,13 @@ In any Cowork or Claude Code chat, say one of:
 - "log me in"
 - "set up my credentials"
 
-The chat-driven path handles sign-in inline: it asks for your work email, opens a browser tab, and confirms when you've finished. Typical flow:
+The chat-driven path handles sign-in inline: it gives you a sign-in link, and confirms when you've finished. It never asks for your email: the sign-in page decides who you are. Typical flow:
 
 ```
 You:    welcome
 Claude: Welcome to the MixShift plugin. You'll need your MixShift
         account (team login, or Sign in with Google or Microsoft if your
         organization uses member sign-in). I'll set up a sign-in link for you in a moment.
-        What's your work email?
-You:    you@yourcompany.com
 Claude: Click this to sign in: https://mcp.mixshift.io/login?device_code=...
         Use your MixShift login. Tell me when you're done.
 You:    [browser opens, you sign in with MixShift credentials, click confirm]

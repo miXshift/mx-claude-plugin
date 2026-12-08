@@ -54,7 +54,7 @@ The most common path:
 
 1. In Cowork desktop: **Customize** → **+** → **"Add marketplace from GitHub"** → paste `miXshift/mx-claude-plugin`.
 2. Open the Directory → install `mixshift-ai`.
-3. In a Cowork chat, say: **"welcome"** or **"how do I get started"**. Claude walks you through sign-in inline: asks for your work email, opens a browser tab for you to sign in with your MixShift account, then verifies the connection. Takes about 30 seconds.
+3. In a Cowork chat, say: **"welcome"** or **"how do I get started"**. Claude walks you through sign-in inline: it gives you a sign-in link for your MixShift account, then verifies the connection. Takes about 30 seconds.
 4. From there you can:
    - **"explore my data"** — sample tables, export CSVs, run ad-hoc queries
    - **"what brands do I have access to"** — discovery
