@@ -8,8 +8,11 @@
 -- Tier: 1
 --
 -- Source: campaignmetric, CampaignType fullFunnel and reviewRequests. These
--- campaigns are loaded one seller account at a time, so an account can have
--- no rows at all, or rows starting partway through a month. The totals in
+-- campaigns are loaded one seller account at a time, at campaign level only,
+-- with history back to when these ad types first became available for the
+-- account (backfilled once). An account can have no rows at all, or rows
+-- starting partway through a month; a month before its first row has no
+-- rows for these types, which is not zero spend. The totals in
 -- MPR-01 and MPR-02 already include these rows where they are loaded.
 -- The three params are month-start dates (YYYY-MM-01), the same ones MPR-01
 -- takes. Each month is a half-open range on DateTime so the column stays
