@@ -98,7 +98,7 @@ If the symptom is specifically "This plugin doesn't have any skills or agents" i
 The PKCE flow tries to open the user's default browser via the OS-native handler. If that fails (rare — headless WSL, container, etc.), the harness auto-falls-back to a device-code flow and prints a URL. Claude surfaces it in chat — the user can open it on any device with a browser.
 
 **My team is asking whether they all see the same data.**
-Yes. MixShift's legacy backing model is a single MySQL login per customer org, so once authenticated every team member sees the full merchant set. Per-user roles + scoped data access are coming in MixShift 2.0. The chat-driven sign-in still has each user enter their own work email (`person_label`) so MixShift admin tooling can see WHO ran what session — that's attribution, not authorization.
+Yes. MixShift's legacy backing model is a single MySQL login per customer org, so once authenticated every team member sees the full merchant set. Per-user roles + scoped data access are coming in MixShift 2.0. Each person's session is still recorded as that person (their Google or Microsoft account, or the work email they type on the sign-in page when your organization still uses the team login), so MixShift admin tooling can see WHO ran what session; that's attribution, not authorization.
 
 **Sign-in or any command fails with "fetch failed", and your org enforces network restrictions.**
 This is the single most common org-rollout blocker. Symptoms: the welcome / sign-in step returns a bare `fetch failed`, or a command errors with something like `403 from proxy after CONNECT`, or `mixshift doctor` reports the service is "NOT reachable" with an egress-proxy note.

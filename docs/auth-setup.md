@@ -21,11 +21,10 @@ In one sentence: opens your browser, has you sign in with your MixShift account,
 
 Concretely:
 
-1. **Collects your work email** (`person_label`) — used to attribute your session in MixShift's admin tooling. Same email you use to log into MixShift is fine. Not stored as auth.
-2. **Opens a browser tab** at `https://mcp.mixshift.io/login`.
-3. **You sign in** with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login as before. Your credentials stay between you and the sign-in page: the plugin never sees them.
-4. **The sign-in page returns** a token pair (24h access + 30d refresh) to the plugin's local callback.
-5. **Tokens are written** to `~/.mixshift/auth/credentials` at mode `0600`.
+1. **Opens a browser tab** at `https://mcp.mixshift.io/login`. Nothing is asked first: the sign-in page decides who you are.
+2. **You sign in** with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login and type your own work email on the page, so your session is recorded as you. Your credentials stay between you and the sign-in page: the plugin never sees them.
+3. **The sign-in page returns** a token pair (24h access + 30d refresh) to the plugin's local callback.
+4. **Tokens are written** to `~/.mixshift/auth/credentials` at mode `0600`.
 6. **Profile is updated** — `~/.mixshift/profile.yaml` gets your email so downstream commands (telemetry, feedback) know who you are.
 7. **Brand registry is auto-populated** — `~/.mixshift/clients/index.yaml` is built from the warehouse so every brand you have access to is immediately listable.
 
@@ -174,13 +173,13 @@ If you ever see "Your session expired. Run `mixshift auth login`." in chat or te
 
 ## Switching accounts
 
-To switch which MixShift account the plugin uses, just re-run sign-in with a different `person_label`:
+To switch which MixShift account the plugin uses, sign in again and pick the other account when Google or Microsoft asks which one to use:
 
 ```bash
-mixshift auth login --person-label different@company.com
+mixshift auth login
 ```
 
-In chat: "sign in as different@company.com" or just re-run the welcome.
+In chat: "sign in to mixshift" or just re-run the welcome.
 
 The new sign-in overwrites the `datahub` block in `~/.mixshift/auth/credentials`. The old session is left dangling on the auth service until its 30d refresh expires (or you explicitly run `mixshift auth logout` if/when we ship that).
 

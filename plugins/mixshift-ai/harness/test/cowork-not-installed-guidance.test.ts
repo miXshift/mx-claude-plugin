@@ -10,7 +10,7 @@
  *      "not installed";
  *   3. Cowork with a Bash tool is never Path D (the connector / paste-token
  *      route), in mx-auth-login Step 0 and Path D;
- *   4. mx-welcome sign-in step 2 points at the resolver scan, not only at
+ *   4. mx-welcome sign-in step 1 points at the resolver scan, not only at
  *      `$MIXSHIFT_CLI`;
  * and the FAQ answers the symptom.
  */

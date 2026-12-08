@@ -38,10 +38,11 @@
  * auth-setup chat flow), and emits AuthLoginCompleted telemetry.
  *
  * Notes for callers:
- *   - person_label is REQUIRED. There is no chat-driven prompt here;
- *     callers (CLI / chat skill) must supply it via flag or persisted
- *     value. Rationale: one tenant credential is shared across many
- *     employees; person_label lets admins see who did what.
+ *   - person_label is OPTIONAL. Given, it must be an email and pre-fills
+ *     the work-email field of the team-login page (actor_hint). Absent,
+ *     the sign-in page decides who the person is (Google / Microsoft, or
+ *     the work email typed on the team-login page), and the saved person
+ *     comes from the token's actor claim.
  *   - device_label defaults to os.hostname().
  *   - client_id resolves via resolveClientId() (CLI flag > env > default).
  *   - api_base defaults to https://mcp.mixshift.io.
