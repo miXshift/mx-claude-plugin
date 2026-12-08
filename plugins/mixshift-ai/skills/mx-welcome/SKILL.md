@@ -98,8 +98,10 @@ Don't ask for their work email first: the sign-in page decides who they are (Sig
    - **If it returns `{ "ok": false, "error": "<message>" }`** (a network failure, typically the Cowork / Claude Code sandbox egress allowlist not including `mcp.mixshift.io`): **stop here. Do NOT send a sign-in link you can't complete.** Surface the `error` text, have the user run `mixshift doctor` for the full diagnosis, and point them to mx-auth-login's **"If the sandbox is blocking sign-in"** section for remediation plus no-sandbox alternatives. Emit `skill.completed --outcome failed` and end. Don't loop device-init.
 2. **Prep the user + send them the link** in one chat reply:
    > *"Click this to sign in: \<login_url\>*
-   > *If the page asks for a code, type: \<device_code\>*
-   > *Use your MixShift login, or Sign in with Google or Sign in with Microsoft if your organization uses member sign-in. Tell me when you're done."*
+   > *Your code: **\<device_code\>** (the page asks for it after you sign in with Google or Microsoft)*
+   > *Choose Sign in with Google or Sign in with Microsoft. If your organization still uses a shared team login, use that and type your own work email on the page. Tell me when you're done."*
+
+   Always send the code in the same message as the link; never wait to be asked. Google and Microsoft sign-in always end on a step that asks for it.
 
    Include one heads-up with the link: after they approve, the page may say "return to your CLI". That just means come back to this chat and say "done"; there is no separate CLI step.
 3. **Poll for approval when they confirm.** When the user says they're done, run `mixshift auth device-poll <device_code>`. On `pending` re-poll politely; on `expired` restart from step 1; on `superseded` poll the newest code from step 1 (or restart step 1 if you no longer have it); on `approved` move to verification.

@@ -892,8 +892,8 @@ export function deviceLoginInstructions(loginUrl: string, code: string): string 
   return (
     `\nMixShift device-code login\n` +
     `  1. Open this URL in any browser:\n     ${loginUrl}\n` +
-    `  2. If the page asks for a code, type: ${code}\n` +
-    `  3. Sign in and confirm the device on the page.\n` +
+    `  2. Sign in with Google or Microsoft (or your team login).\n` +
+    `  3. When the page asks for your code, type: ${code}\n` +
     `  4. This terminal continues automatically once you're done.\n\n`
   );
 }

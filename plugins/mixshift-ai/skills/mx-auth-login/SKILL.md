@@ -57,7 +57,7 @@ When in doubt, ask: *"Is this for you to use right now, or for something that ru
 
 One or two sentences, then move. Don't repeat the framing at each step.
 
-- Interactive: *"I'll sign you in to MixShift. You'll click a link, sign in there, and come back — about 30 seconds. Your password stays in your browser; the plugin only stores a short-lived token."*
+- Interactive: *"I'll sign you in to MixShift. You'll click a link, sign in there, and come back — about 30 seconds. Your sign-in stays in your browser; the plugin only stores a short-lived token."*
 - Service: *"Scheduled runs can't click sign-in links, so they use a service credential — a machine key your MixShift admin creates. One-time setup, then the schedule authenticates itself forever."*
 
 ## Step 1: don't ask for an email, the sign-in page decides who you are [Paths A and D]
@@ -104,11 +104,11 @@ If the JSON also carries `"superseded_earlier_code": true` and a `notice`, this 
 **Step A2 — Send the user to the URL:**
 
 > *"Open this link to sign in: \<login_url\>*
-> *If the page asks for a code, type: \<device_code\>*
-> *Use your MixShift login, or "Sign in with Google" or "Sign in with Microsoft" if your organization uses member sign-in. Your credentials stay on the sign-in page; the plugin only holds a token after.*
+> *Your code: **\<device_code\>** (the page asks for it after you sign in with Google or Microsoft)*
+> *Choose "Sign in with Google" or "Sign in with Microsoft". If your organization still uses a shared team login, use that and type your own work email on the page. Your sign-in stays on that page; the plugin only keeps a token after.*
 > *Tell me when you're done."*
 
-Always relay BOTH the link and the `device_code`, the code on its own line, in Cowork and in Claude Code chat. The URL already carries the code, so the password sign-in works exactly as before and never asks for it. But members who choose "Continue as \<you\>" must TYPE the code shown on their device, so they need to see it. The code is the `device_code` value from `device-init` (a short code like `ABCD-EFGH`); there is no separate user code.
+Always relay BOTH the link and the `device_code`, the code on its own line, in the SAME message, in Cowork and in Claude Code chat. Never wait for the person to ask for the code. Signing in with Google or Microsoft always ends on a "Continue as \<you\>" step that asks them to TYPE the code shown on their device (so a forwarded link cannot sign someone in), so they will need it every time. Only the team-login password form reads the code from the URL and never asks. The code is the `device_code` value from `device-init` (a short code like `ABCD-EFGH`); there is no separate user code.
 
 Include one heads-up with the link: after they approve, the page may say "return to your CLI". That just means come back to this chat and say "done"; there is no separate CLI step.
 

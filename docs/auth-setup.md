@@ -89,7 +89,9 @@ In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork,
 MixShift device-code login
   1. Open this URL in any browser:
      https://mcp.mixshift.io/login?device_code=...
-  2. If the page asks for a code, type: ABCD-EFGH
+  2. Sign in with Google or Microsoft (or your team login).
+  3. When the page asks for your code, type: ABCD-EFGH
+  4. This terminal continues automatically once you're done.
 ```
 
 If the detection guesses wrong, set `MIXSHIFT_REMOTE_SESSION=1` (always use a code) or `MIXSHIFT_REMOTE_SESSION=0` (always try the browser first).
