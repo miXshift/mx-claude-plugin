@@ -26,6 +26,12 @@
  *     stderr notice. Pass --no-fallback to turn auto into hard PKCE for
  *     dev/debug.
  *
+ *   Device handoff (mx-ops#96, `deviceHandoff`; `auth login` sets it when
+ *     stdin is not a TTY): any of the device-code paths above stops after
+ *     device-init and returns the device-init JSON plus the device-poll
+ *     command, instead of polling in a process whose output an agent only
+ *     sees once it exits.
+ *
  *   The PKCE wait for the browser callback is bounded (5 minutes by
  *   default, PKCE_CALLBACK_TIMEOUT_MS). It is a backstop for a local
  *   terminal whose browser never calls back: when it runs out the login
@@ -112,6 +118,48 @@ export interface RunAuthLoginOptions {
   detectRemote?: () => RemoteSessionCheck;
   /** Override the browser-callback wait (default PKCE_CALLBACK_TIMEOUT_MS). Tests only. */
   pkceCallbackTimeoutMs?: number;
+  /** mx-ops#96: when the flow would use device-code (`--mode device`, auto
+   *  in a remote session, or auto's fallback after the browser failed to
+   *  open), stop after device-init and return a DeviceHandoffResult instead
+   *  of polling in this process. Set by `auth login` when stdin is not a
+   *  TTY: an agent's Bash call does not show the link until the process
+   *  ends, so waiting here hides it. PKCE is unaffected. */
+  deviceHandoff?: boolean;
+}
+
+/** What `auth login` returns when it hands the device-code wait to
+ *  `auth device-poll` (deviceHandoff). `init` is exactly what
+ *  `auth device-init` prints. Nothing is signed in yet. */
+export interface DeviceHandoffResult {
+  ok: true;
+  mode: 'device_handoff';
+  init: InitDeviceFlowResult;
+  /** The command to run after the person has opened login_url. */
+  next_step: string;
+}
+
+/** The two-phase sign-in, for copy that points an agent at the path that
+ *  works when the process cannot wait (mx-ops#96). */
+export const TWO_PHASE_SIGN_IN_HINT =
+  "say 'sign in to MixShift' in chat, or run `mixshift auth device-init --person-label <work email>`, " +
+  'open the login_url it returns, then run `mixshift auth device-poll <device_code> --person-label <work email>`';
+
+/** next_step for a device-init result: the poll command with the real
+ *  values. `overrides` are the flags the login was given that device-poll
+ *  must repeat (it has to reach the same service). */
+export function devicePollNextStep(
+  init: InitDeviceFlowResult,
+  overrides: { apiBase?: string; clientId?: string; deviceLabel?: string } = {},
+): string {
+  const extra =
+    (overrides.apiBase ? ` --api-base ${init.api_base}` : '') +
+    (overrides.clientId ? ` --client-id ${init.client_id}` : '') +
+    (overrides.deviceLabel ? ` --device-label ${JSON.stringify(init.device_label)}` : '');
+  return (
+    `Open login_url in a browser (enter the code ${init.device_code} if the page asks), sign in and confirm, ` +
+    `then run \`mixshift auth device-poll ${init.device_code} --person-label ${init.person_label}${extra}\` ` +
+    `and run it again while it says pending.`
+  );
 }
 
 export interface AuthLoginResult {
@@ -463,8 +511,14 @@ const defaultOpenBrowser = async (url: string): Promise<void> => {
  * on failure.
  */
 export async function runAuthLogin(
+  opts: RunAuthLoginOptions & { deviceHandoff?: false },
+): Promise<AuthLoginResult>;
+export async function runAuthLogin(
   opts: RunAuthLoginOptions,
-): Promise<AuthLoginResult> {
+): Promise<AuthLoginResult | DeviceHandoffResult>;
+export async function runAuthLogin(
+  opts: RunAuthLoginOptions,
+): Promise<AuthLoginResult | DeviceHandoffResult> {
   const startedAt = Date.now();
 
   if (!opts.personLabel) {
@@ -506,10 +560,35 @@ export async function runAuthLogin(
       ? (opts.detectRemote ?? detectRemoteSession)()
       : { remote: false };
 
+  // mx-ops#96: with deviceHandoff, every device-code path stops after
+  // device-init and hands the wait to `auth device-poll`, so the link is
+  // printed and the process exits instead of polling for 10 minutes.
+  const handoff = async (): Promise<DeviceHandoffResult> => {
+    const init = await initDeviceFlow({
+      apiBase: resolved.apiBase,
+      personLabel: resolved.personLabel,
+      deviceLabel: resolved.deviceLabel,
+      clientId: resolved.clientId,
+      dataDirOverride: resolved.dataDirOverride,
+    });
+    return {
+      ok: true,
+      mode: 'device_handoff',
+      init,
+      next_step: devicePollNextStep(init, {
+        apiBase: opts.apiBase,
+        clientId: opts.clientId,
+        deviceLabel: opts.deviceLabel,
+      }),
+    };
+  };
+  const deviceHandoff = opts.deviceHandoff === true;
+
   if (resolved.mode === 'pkce') {
     chosenMode = 'pkce';
     result = await runPkceLogin(resolved);
   } else if (resolved.mode === 'device') {
+    if (deviceHandoff) return handoff();
     chosenMode = 'device';
     result = await runDeviceLogin(resolved);
   } else if (remote.remote) {
@@ -517,6 +596,7 @@ export async function runAuthLogin(
       `\nThis looks like ${remote.reason ?? 'a remote session'}, where your browser cannot reach ` +
         `this machine, so sign-in uses a link and a code instead of opening a browser here.\n`,
     );
+    if (deviceHandoff) return handoff();
     chosenMode = 'device';
     remoteSignal = remote.signal;
     result = await runDeviceLogin(resolved);
@@ -530,6 +610,12 @@ export async function runAuthLogin(
         throw err;
       }
       const msg = err instanceof Error ? err.message : String(err);
+      if (deviceHandoff) {
+        process.stderr.write(
+          `\nBrowser didn't respond (${msg}). Switching to a link and a code.\n`,
+        );
+        return handoff();
+      }
       process.stderr.write(
         `\nBrowser didn't respond (${msg}). ` +
           `Switching to device-code flow. ` +
@@ -952,9 +1038,16 @@ async function runDeviceLogin(
     }
     // state === 'pending'; loop
   }
-  throw new Error(
-    `Device-code login timed out after ${DEVICE_POLL_TIMEOUT_MS / 60000} minutes. ` +
-      `Run \`mixshift auth login\` to try again.`,
+  throw new Error(deviceLoginTimeoutMessage(DEVICE_POLL_TIMEOUT_MS));
+}
+
+/** The device-code timeout (mx-ops#96): it names the two-phase path, which
+ *  does not depend on one process staying alive, instead of sending the
+ *  person back to `mixshift auth login`. */
+export function deviceLoginTimeoutMessage(timeoutMs: number): string {
+  return (
+    `Device-code sign-in timed out after ${timeoutMs / 60000} minutes, so this code no longer works. ` +
+    `To get a new link and code: ${TWO_PHASE_SIGN_IN_HINT}.`
   );
 }
 
