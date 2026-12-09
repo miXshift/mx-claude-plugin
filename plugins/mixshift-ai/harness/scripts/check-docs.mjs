@@ -235,6 +235,9 @@ try {
     '`mixshift context push',
     '`MIXSHIFT_CONTEXT_AUTOPUBLISH=off`',
     'does not enqueue new events',
+    // Onboarding nudges (mx-ops#557 plan section 8 call 4): per-person activity
+    // is used to help people get set up, by service email, and that is disclosed.
+    "use each person's activity to help them get set up",
   ]) {
     if (!privacy.includes(required)) {
       errors.push(
