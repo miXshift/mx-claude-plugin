@@ -160,6 +160,97 @@ describe('query_shape telemetry enrichment', () => {
     });
   });
 
+  it('a timeout QueryFailed carries lookback_days and seller_count (mx-ops#183)', async () => {
+    await saveDatahub(freshDatahubFixture(), testDir);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        jsonResponse(200, {
+          ok: false,
+          kind: 'timeout',
+          raw_code: 'ER_QUERY_TIMEOUT',
+          message: 'Query execution was interrupted, maximum statement execution time exceeded',
+          friendly: 'Query exceeded the 60s timeout.',
+          durationMs: 60_000,
+        }),
+      ),
+    );
+
+    const res = await runQuery(
+      "SELECT SellerID, SUM(Cost) FROM campaignmetric WHERE SellerID IN (574, 575, 576) " +
+        "AND DateTime >= '2026-07-01' AND DateTime < '2026-09-29' GROUP BY SellerID",
+      [],
+      { dataDirOverride: testDir },
+    );
+
+    expect(res.ok).toBe(false);
+    const emit = lastEmit();
+    expect(emit.event_name).toBe('query.failed');
+    expect(emit.error_class).toBe('timeout');
+    expect(emit.payload.query_shape).toEqual({
+      table: 'campaignmetric',
+      select_star: false,
+      projected_cols: 2,
+      lookback_days: 90,
+      seller_count: 3,
+    });
+  });
+
+  it('a timeout QueryFailed with no date literal or seller filter carries nulls', async () => {
+    await saveDatahub(freshDatahubFixture(), testDir);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        jsonResponse(200, { ok: false, kind: 'timeout', message: 'm', friendly: 'f', durationMs: 60_000 }),
+      ),
+    );
+
+    await runQuery('SELECT COUNT(*) FROM productadmetric', [], { dataDirOverride: testDir });
+
+    const shape = lastEmit().payload.query_shape;
+    expect(shape).toHaveProperty('lookback_days', null);
+    expect(shape).toHaveProperty('seller_count', null);
+  });
+
+  it('a library-query timeout carries the counts but not the seller values', async () => {
+    await saveDatahub(freshDatahubFixture(), testDir);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        jsonResponse(200, { ok: false, kind: 'timeout', message: 'm', friendly: 'f', durationMs: 60_000 }),
+      ),
+    );
+
+    await runQuery(
+      "SELECT * FROM campaignmetric WHERE SellerID = 'sensitive-seller-id' " +
+        "AND DateTime BETWEEN '2026-09-01' AND '2026-09-30'",
+      [],
+      { dataDirOverride: testDir, query_id: 'DHC-02' },
+    );
+
+    const emit = lastEmit();
+    expect(emit.payload.query_shape.lookback_days).toBe(29);
+    expect(emit.payload.query_shape.seller_count).toBe(1);
+    expect(JSON.stringify(emit)).not.toContain('sensitive-seller-id');
+  });
+
+  it('a non-timeout QueryFailed keeps the plain shape', async () => {
+    await saveDatahub(freshDatahubFixture(), testDir);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        jsonResponse(200, { ok: false, kind: 'syntax_error', message: 'bad', friendly: 'f', durationMs: 1 }),
+      ),
+    );
+
+    await runQuery("SELECT a FROM campaignmetric WHERE SellerID = 1 AND DateTime > '2026-01-01'", [], {
+      dataDirOverride: testDir,
+    });
+
+    expect(lastEmit().payload.query_shape).not.toHaveProperty('lookback_days');
+    expect(lastEmit().payload.query_shape).not.toHaveProperty('seller_count');
+  });
+
   it('PAGED query: every per-page emit reports the user table, NOT _mx_page', async () => {
     await saveDatahub(freshDatahubFixture(), testDir);
     const makeRows = (off: number, n: number) =>
