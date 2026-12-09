@@ -178,6 +178,13 @@ export interface QueryShape {
   /** Count of top-level projected columns when NOT select_star (best-effort);
    *  null when select_star or when the projection cannot be determined. */
   projected_cols: number | null;
+  /** Timeout failures only (mx-ops#183): days between the smallest and largest
+   *  date literal in the SQL, or null when it has fewer than two. Same
+   *  definition as the gateway's query shape. See {@link deriveTimeoutScope}. */
+  lookback_days?: number | null;
+  /** Timeout failures only (mx-ops#183): distinct SellerID values the SQL
+   *  filters on, or null when it names none or binds them as placeholders. */
+  seller_count?: number | null;
 }
 
 /** How many times a PRE-RESPONSE network failure (DNS, TLS, connection
@@ -1138,6 +1145,117 @@ export function deriveQueryShape(sql: string): QueryShape {
 }
 
 /**
+ * How wide a query reaches, for the QueryFailed emit of a timeout (mx-ops#183):
+ * the lookback window and the seller count are what separate a wide scan from
+ * a slow reader. Counts only, never the values, so it is safe for library
+ * queries whose SQL carries resolved parameters.
+ *
+ *   - `lookback_days`: whole days between the smallest and largest quoted date
+ *     literal (`'YYYY-MM-DD'`, optionally with a time part; and, when the SQL
+ *     names `DateKey`, a bare YYYYMMDD int); null when the SQL has fewer than
+ *     two distinct dates.
+ *   - `seller_count`: distinct values in `SellerID = <literal>` and
+ *     `SellerID IN (<literals>)` predicates (`seller_id` too, with or without a
+ *     table alias or backticks); null when there are none, or when any of them
+ *     is a placeholder or a subquery, since the count is then unknown.
+ */
+export function deriveTimeoutScope(sql: string): {
+  lookback_days: number | null;
+  seller_count: number | null;
+} {
+  const clean = sql ? stripSqlComments(sql) : '';
+  return { lookback_days: lookbackDays(clean), seller_count: sellerCount(clean) };
+}
+
+/**
+ * The `query_shape` for a QueryFailed emit: the user's shape, plus
+ * {@link deriveTimeoutScope} when the failure is a timeout. Other failure kinds
+ * keep the shape unchanged.
+ */
+function failedQueryShape(
+  shape: QueryShape | undefined,
+  sql: string,
+  kind: string,
+): QueryShape | undefined {
+  if (kind !== 'timeout') return shape;
+  return { ...(shape ?? deriveQueryShape(sql)), ...deriveTimeoutScope(sql) };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function lookbackDays(clean: string): number | null {
+  const days = new Set<number>();
+  const add = (y: number, mo: number, d: number) => {
+    const t = Date.UTC(y, mo - 1, d);
+    const back = new Date(t);
+    // Reject impossible dates ('2026-02-31') rather than let Date roll them over.
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
+      return;
+    }
+    days.add(t / DAY_MS);
+  };
+  const quoted = /'(\d{4})-(\d{2})-(\d{2})(?:[ T][\d:.]*)?'/g;
+  for (let m = quoted.exec(clean); m !== null; m = quoted.exec(clean)) {
+    add(Number(m[1]), Number(m[2]), Number(m[3]));
+  }
+  // The metric tables also carry `DateKey`, an int YYYYMMDD. Read bare 8-digit
+  // dates only when the SQL names it, so an 8-digit id is not taken for a date.
+  if (/(?<![\w$])datekey(?![\w$])/i.test(clean)) {
+    const bare = /(?<![\w$.'"])(20\d{2})(\d{2})(\d{2})(?![\w$.])/g;
+    for (let m = bare.exec(clean); m !== null; m = bare.exec(clean)) {
+      add(Number(m[1]), Number(m[2]), Number(m[3]));
+    }
+  }
+  if (days.size < 2) return null;
+  const all = [...days];
+  return Math.max(...all) - Math.min(...all);
+}
+
+function sellerCount(clean: string): number | null {
+  const values = new Set<string>();
+  let unknown = false;
+  let seen = false;
+  const re = /(?<![\w$`])`?seller_?id`?\s*(=|in\s*\()/gi;
+  for (let m = re.exec(clean); m !== null; m = re.exec(clean)) {
+    const after = m.index + m[0].length;
+    if (m[1] === '=') {
+      const rhs = /^\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?\d+)/.exec(clean.slice(after));
+      if (rhs) {
+        seen = true;
+        values.add(normalizeSellerLiteral(rhs[1]!));
+      } else if (/^\s*(?:\?|:\w)/.test(clean.slice(after))) {
+        seen = true;
+        unknown = true;
+      }
+      // Otherwise a column (`a.SellerID = b.SellerID`): a join, not a filter.
+      continue;
+    }
+    seen = true;
+    const close = matchingParen(clean, after - 1);
+    if (close < 0) {
+      unknown = true;
+      continue;
+    }
+    const body = clean.slice(after, close);
+    if (/\bselect\b/i.test(body)) {
+      unknown = true;
+      continue;
+    }
+    for (const item of body.split(',')) {
+      const v = item.trim();
+      if (/^('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?\d+)$/.test(v)) values.add(normalizeSellerLiteral(v));
+      else unknown = true;
+    }
+  }
+  if (!seen || unknown || values.size === 0) return null;
+  return values.size;
+}
+
+function normalizeSellerLiteral(v: string): string {
+  return v.replace(/^['"]|['"]$/g, '').trim().toLowerCase();
+}
+
+/**
  * Collect the CTE names a leading `WITH` (or `WITH RECURSIVE`) clause defines:
  * the `<name> AS ( ... )` bindings at depth 0, comma-separated. Names are
  * lowercased with backticks stripped, matching `parsePrimaryTable`'s output so
@@ -1477,7 +1595,7 @@ async function runMysqlQuery<Row>(
           ...querySqlTelemetry(sql, options.query_id),
           ...queryErrorTelemetry(failure.message, options.query_id),
           table_name: failure.table_name,
-          query_shape: options.query_shape,
+          query_shape: failedQueryShape(options.query_shape, sql, failure.kind),
         },
       },
       options.dataDirOverride,
@@ -1698,7 +1816,7 @@ async function runDatahubQuery<Row>(
           ...querySqlTelemetry(sql, options.query_id),
           ...queryErrorTelemetry(failure.message, options.query_id),
           table_name: failure.table_name,
-          query_shape: options.query_shape,
+          query_shape: failedQueryShape(options.query_shape, sql, failure.kind),
         },
       },
       options.dataDirOverride,
@@ -1757,7 +1875,7 @@ async function runDatahubQuery<Row>(
           // read can tell a slow link from a service that used the budget.
           headers_ms: budgetPhase === 'download' ? headersMs : undefined,
           ...querySqlTelemetry(sql, options.query_id),
-          query_shape: options.query_shape,
+          query_shape: failedQueryShape(options.query_shape, sql, failure.kind),
         },
       },
       options.dataDirOverride,
@@ -2238,7 +2356,9 @@ function classify(err: unknown): DataQueryFailure {
       raw_code: code,
       message,
       friendly:
-        'Query exceeded the 60s timeout. Try narrowing the date range or filtering by seller_id.',
+        'Query exceeded the 60s timeout. Narrow it: a shorter date window, fewer sellers ' +
+        '(filter on SellerID), or a named-query pack (a MixShift skill whose library query ' +
+        'already answers the question).',
     };
   }
   if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'EHOSTUNREACH') {
