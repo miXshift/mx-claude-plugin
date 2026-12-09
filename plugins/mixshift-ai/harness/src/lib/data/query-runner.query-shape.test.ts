@@ -251,6 +251,72 @@ describe('query_shape telemetry enrichment', () => {
     expect(lastEmit().payload.query_shape).not.toHaveProperty('seller_count');
   });
 
+  describe('top-level query_table from query_shape.table (mx-ops#51)', () => {
+    it('fills query_table on QueryFailed for an ad-hoc query', async () => {
+      await saveDatahub(freshDatahubFixture(), testDir);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(
+          jsonResponse(200, {
+            ok: false,
+            kind: 'syntax_error',
+            raw_code: 'ER_BAD_FIELD_ERROR',
+            message: "Unknown column 'ReportDate' in 'where clause'",
+            friendly: 'SQL error',
+            durationMs: 1,
+          }),
+        ),
+      );
+
+      await runQuery("SELECT SUM(Cost) FROM campaignmetric WHERE ReportDate > '2026-11-01'", [], {
+        dataDirOverride: testDir,
+      });
+
+      const emit = lastEmit();
+      expect(emit.event_name).toBe('query.failed');
+      expect(emit.query_table).toBe('campaignmetric');
+      expect(emit.query_table).toBe(emit.payload.query_shape.table);
+    });
+
+    it('fills query_table on QueryExecuted', async () => {
+      await saveDatahub(freshDatahubFixture(), testDir);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(jsonResponse(200, { ok: true, rows: [], rowCount: 0, durationMs: 1 })),
+      );
+
+      await runQuery('SELECT ASIN FROM db.asinmetric', [], { dataDirOverride: testDir });
+
+      expect(lastEmit().query_table).toBe('asinmetric');
+    });
+
+    it("keeps a caller's own query_table", async () => {
+      await saveDatahub(freshDatahubFixture(), testDir);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(jsonResponse(200, { ok: true, rows: [], rowCount: 0, durationMs: 1 })),
+      );
+
+      await runQuery('SELECT Name FROM seller', [], { dataDirOverride: testDir, query_table: 'seller_lookup' });
+
+      expect(lastEmit().query_table).toBe('seller_lookup');
+    });
+
+    it('leaves query_table unset when the shape has no confident table', async () => {
+      await saveDatahub(freshDatahubFixture(), testDir);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(jsonResponse(200, { ok: true, rows: [], rowCount: 0, durationMs: 1 })),
+      );
+
+      await runQuery('SELECT 1', [], { dataDirOverride: testDir });
+
+      const emit = lastEmit();
+      expect(emit.payload.query_shape.table).toBeNull();
+      expect(emit.query_table).toBeUndefined();
+    });
+  });
+
   it('PAGED query: every per-page emit reports the user table, NOT _mx_page', async () => {
     await saveDatahub(freshDatahubFixture(), testDir);
     const makeRows = (off: number, n: number) =>

@@ -591,13 +591,21 @@ function sizeHintFromFailure(
  * `sql`; the same object is threaded to every per-page emit inside
  * paginateOverCap, so a paged query reports the user-level shape (its real
  * table + SELECT-*) rather than the pager's wrapped `_mx_page` page SQL.
+ *
+ * Also fills the top-level `query_table` from `query_shape.table` when the
+ * caller named none (mx-ops#51): `events.query_table` was NULL on every
+ * ad-hoc `query.executed` / `query.failed`, so a sweep could not group a
+ * failure signature by table without reading payloads. A caller's own
+ * `query_table` wins; a shape with no confident table leaves it unset.
  */
 function withQueryShape<T extends RunQueryOptions & RunQueryTelemetry>(
   sql: string,
   options: T,
 ): T {
-  if (options.query_shape !== undefined) return options;
-  return { ...options, query_shape: deriveQueryShape(sql) };
+  const query_shape = options.query_shape ?? deriveQueryShape(sql);
+  const query_table = options.query_table ?? query_shape.table ?? undefined;
+  if (options.query_shape === query_shape && options.query_table === query_table) return options;
+  return { ...options, query_shape, query_table };
 }
 
 export interface StreamedQueryResult {
