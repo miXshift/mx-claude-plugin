@@ -109,6 +109,7 @@ import {
 import { loadProfile } from './lib/profile/load.js';
 import { saveProfile } from './lib/profile/save.js';
 import { redactArgs } from './lib/telemetry/redact.js';
+import { decidePluginUpdated } from './lib/telemetry/plugin-updated.js';
 import { commandToken, subcommandToken } from './lib/telemetry/command-names.js';
 
 const program = new Command();
@@ -216,29 +217,30 @@ async function trackLifecycleEvents(): Promise<void> {
     const isFirstRun = !existingId;
     const currentVersion = getPluginVersion();
 
-    // plugin.updated — fires when the running version differs from the
-    // last version we recorded for this machine. Skipped on first run
-    // (the synthetic plugin.installed covers that). For installs that
-    // pre-date the last_plugin_version field, we capture the version
-    // silently on first observation and start firing plugin.updated
-    // next time.
+    // plugin.updated — fires only when the running version is strictly
+    // newer than the last version we recorded for this machine, and the
+    // marker only ever moves forward (mx-ops#186: co-installed copies
+    // used to flip the marker and emit on every alternation). Skipped on
+    // first run (the synthetic plugin.installed covers that). For installs
+    // that pre-date the last_plugin_version field, we capture the version
+    // silently on first observation. See lib/telemetry/plugin-updated.ts.
     if (!isFirstRun) {
       const { profile, source } = await loadProfile();
       const lastVersion = profile.telemetry?.last_plugin_version;
+      const decision = decidePluginUpdated(lastVersion, currentVersion);
 
-      if (lastVersion && lastVersion !== currentVersion) {
+      if (decision.emit && lastVersion) {
         await track({
           event_name: EventName.PluginUpdated,
           payload: { from: lastVersion, to: currentVersion },
         });
       }
 
-      // Always bump the last-seen version so the next upgrade is observable.
-      if (lastVersion !== currentVersion) {
+      if (decision.nextMarker !== null) {
         const next = source === 'file' ? { ...profile } : profile;
         next.telemetry = {
           ...(next.telemetry ?? { opted_out: false }),
-          last_plugin_version: currentVersion,
+          last_plugin_version: decision.nextMarker,
         };
         await saveProfile(next);
       }
