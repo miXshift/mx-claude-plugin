@@ -66,11 +66,15 @@ tables:
     requires_seller_id: true
     date_column: DateTime
     key_columns:
+      date: DateTime
+      name: CampaignName
       spend: Cost
       sales: Sales
+      budget: CampaignBudget
     gotchas:
-      - "There is no `Date` column. Filter on `DateTime` (datetime), or `DateKey` (int, YYYYMMDD)."
+      - "There is no `Date`, `ReportDate` or `LastUpdatedDate` column. The day is `DateTime` (datetime), or `DateKey` (int, YYYYMMDD). There is no load or update timestamp: for how fresh the data is, read MAX(DateTime)."
       - "There is no `SalesAmount` here; that is a business_reports_dpst_date column. Ad sales is `Sales`, spend is `Cost`."
+      - "There is no `DailyBudget`; the campaign's budget on that day is `CampaignBudget` (its type is `campaignBudgetType`). Daily budget settings over time are campaign_tracking_3mo.DailyBudget."
       - "There is no `OrderQuantity`. Order counts live in the attribution columns (`AttributedConversions*`, `attributedOrders*`), which are windowed."
       - "There is no `Spend` (spend is `Cost`) and no `AttributedConversions7d`. The classic windowed columns are spelled `AttributedConversions7day` and `AttributedSales7day` (also 1day, 14day, 30day), with `day`, not `d`. The newer view, new-to-brand, branded-search and detail-page-view columns end in `14d`."
       - "Full-Funnel and Review Requests campaigns are being loaded into `campaign` and `campaignmetric` one seller account at a time (`CampaignType` `fullFunnel` and `reviewRequests`), at campaign level only: daily campaign metrics, with no ad group, keyword, target or search-term rows. Their history goes back to when these ad types first became available for the account (backfilled once; an account added after that backfill may start later), so earlier months have no rows for these types: say a month has no rows for them, not that their spend was zero, and do not guess why. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, these campaign types have no rows before that day: say so, and say when a change between periods may partly come from them having rows in one period and not the other. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total get their spend from Amazon's unified reporting (`reporting_v1.create_report`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled."
@@ -95,7 +99,16 @@ tables:
     time_series: true
     requires_seller_id: true
     date_column: DateTime
+    key_columns:
+      date: DateTime
+      targeting: KeywordText
+      search_term: SearchTerm
+      spend: Cost
+      sales: Sales
     gotchas:
+      - "There is no `Date` or `ReportDate` column. Filter on `DateTime` (datetime), or `DateKey` (int, YYYYMMDD)."
+      - "There is no `TargetingText`; the keyword or target expression is `KeywordText` (`MatchType` and `recordType` say which kind it is, and `SearchTerm` is the shopper's query that matched it). Campaign and ad group names are `CampaignName` and `AdGroupName`."
+      - "There is no `IsNegative`: negative keywords and targets get no impressions, clicks or spend, so they have no rows here. The flag is keywordtargeting.IsNegative; join keywordtargeting.ID = `RecordID`."
       - "Never sum this table with targetexpressionsmetric. Sponsored Products target search-term rows (here `recordType = 'Product Attribute Targeting'`) can be duplicated across the two tables with the same spend, sales, orders and clicks, so a UNION ALL of both followed by SUM, or a join that adds their columns, counts them twice. Pick one table per question; ASIN-target lifetime totals and loser lists read this table alone (library query ANEG-04)."
       - "Sponsored Brands theme-target search terms (\"keywords related to your brand\" / \"keywords related to your landing pages\") are rows with `CampaignType = 'headlineSearch'`, `recordType = 'Product Attribute Targeting'`, `MatchType = 'keywordGroupSameAs'`, a real customer `SearchTerm`, and `KeywordText` = `keyword-group=\"...\"` (a theme label, never an ASIN: do not treat it as an ASIN target). They are present only from Oct 5-9 2026, depending on the account (loaded daily since 2026-12-03, with the 60 days Amazon still keeps filled back). Earlier Sponsored Brands search-term rows leave theme traffic out, about 4-27% of Sponsored Brands spend on accounts that use themes, and that history cannot be filled. So a jump in Sponsored Brands search-term spend or sales around early October 2026 mostly reflects these rows appearing, not a performance change: trend Sponsored Brands spend across that boundary at campaign level (campaignmetric, never affected). A `recordType = 'Keyword Targeting'` filter leaves theme search terms out; a `recordType = 'Product Attribute Targeting'` filter includes them, so for ASIN targets only also exclude `KeywordText LIKE 'keyword-group=%'`."
 
@@ -132,6 +145,17 @@ tables:
     time_series: true
     requires_seller_id: true
     date_column: DateTime
+    key_columns:
+      date: DateTime
+      asin: Asin
+      other_asin: OtherAsin
+      sku: SKU
+      units: Units
+      sales: OtherSKUSales
+    gotchas:
+      - "There is no `Date` or `ReportDate` column. Filter on `DateTime` (datetime), or `DateKey` (int, YYYYMMDD)."
+      - "There is no `Cost`, `Spend` or `Sales` here. Amazon's Purchased Product report carries no spend, and its sales are only the other SKUs bought after a click on the advertised one: `OtherSKUSales` (windowed: `AttributedSales7DayOtherSku` and its 1, 14 and 30 day siblings). Ad spend and advertised-ASIN sales are `Cost` and `Sales` on productadmetric."
+      - "There is no `Title`, `ItemName` or `ProductName` here. Match `SKU` and SellerID to mws_items and take its `ItemName`. Campaign and ad group names are `CampaignName` and `AdGroupName`."
 
   sponsoredbrandsmetric:
     description: "Sponsored-Brands-specific fields at keyword/target level: new-to-brand (NTB) orders/sales/units, detail page views. Pair with campaignmetric where CampaignType='headlineSearch'."
@@ -580,7 +604,18 @@ tables:
     time_series: false
     requires_seller_id: true
     date_column: DateTime
+    key_columns:
+      date: DateTime
+      name: ItemName
+      sku: SKU
+      asin: ASIN
+      available: Available
+      price: ItemPrice
+      sales: SalesShippedLast30Days
     gotchas:
+      - "There is no `ReportDate`, `SnapshotDate`, `snapshot_date`, `dtUpdatedOn` or `Date` column. The snapshot's date is `DateTime`."
+      - "There is no `ReservedQuantity`, and this table has no reserved count at all. Its stock columns are `Available` (FBA sellable), `InboundQuantity` and `PendingRemovalQuantity`. Reserved units are TotalReservedQuantity on mws_inventory_history."
+      - "There is no `ProductName` or `Title`; the product name is `ItemName`. Money columns: `ItemPrice` (your price), `SalesShippedLast30Days` (and 7, 60, 90 days)."
       - "Loaded for one marketplace per Amazon account (its main marketplace, US, AU or UK when the account has one). The account's other marketplaces have no rows, or rows with a blank `Available` and zero metrics, which mean 'not loaded', not 'no stock'. For those marketplaces pull the report on demand: `mixshift amazon report start --type GET_FBA_INVENTORY_PLANNING_DATA --marketplace <code>`. For a pan-EU account request DE: the EU marketplaces share one inventory pool, so one report covers it. Amazon does not serve this report in NL, PL, SE or BE."
       - "`SellableQuantity` and `TotalQuantity` are deprecated and always 0. The FBA count is `Available`, a varchar that is '' when the row carries none, so filter `NULLIF(Available, '') IS NOT NULL`."
       - "Check `DateTime` before treating a row as current. A seller row that stopped being loaded keeps its last snapshot, which can be months or years old."
