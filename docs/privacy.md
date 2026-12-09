@@ -104,7 +104,7 @@ One limitation to know: the redactor does not parse inside a larger string. If y
 
 Three concrete uses:
 
-1. **Onboarding diagnostics.** When a user stalls at, say, "auth setup attempted, never completed," we want to know how often that happens and what the failure class was. If 30% of installs stall at the same step, that's a UX bug we need to fix.
+1. **Onboarding diagnostics.** When a user stalls at, say, "auth setup attempted, never completed," we want to know how often that happens and what the failure class was. If 30% of installs stall at the same step, that's a UX bug we need to fix. We also use each person's activity to help them get set up: if someone looks stuck partway through setup, we may send them a service email offering help. Those emails are about your own setup, not marketing.
 2. **Query optimization.** MixShift's warehouse has decades of accumulated SQL. The library queries we ship are tuned, but ad-hoc customer queries can be slow. We can see which queries are slowest (by template) and either ship covering indexes, materialized views, or upgrade those queries into the library.
 3. **Feature prioritization.** Which skills get used, which trigger phrases match, which never do. Tells us where to spend engineering time.
 
