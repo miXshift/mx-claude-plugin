@@ -29,12 +29,16 @@ import type { DocActionReport, DocStatusReport, WireManifestBrand } from '../lib
 import { syncStakes, type StakeSyncResult } from '../lib/timeline/stake-sync.js';
 import { track, EventName, type EventNameValue } from '../lib/telemetry/index.js';
 import {
+  brandCountsLine,
   emitRetiredNotice,
   findManifestBrand,
   partitionRetired,
   retiredLifecycleOf,
   retiredSkipSummaryLine,
+  serverOnlyBrands,
+  serverOnlyLine,
   type RetiredBrandRef,
+  type ServerOnlyBrandRef,
 } from '../lib/context-sync/lifecycle.js';
 
 interface RootOptions {
@@ -63,7 +67,7 @@ export function registerContextCommands(program: Command): void {
       try {
         const setup = await resolveBrandsAndManifest(opts.brand, root);
         if (!setup) return;
-        const { brands, engineOptions, retiredSkipped } = setup;
+        const { brands, engineOptions, retiredSkipped, serverOnly, counts } = setup;
 
         const results: Array<{ ok: true; brand: string; docs: DocStatusReport[] }> = [];
         for (const brand of brands) {
@@ -103,6 +107,15 @@ export function registerContextCommands(program: Command): void {
                 ...(retiredSkipped.length > 0
                   ? { retired_skipped: retiredSkippedJson(retiredSkipped) }
                   : {}),
+                // mx-ops#273: a bulk status always says what the org store
+                // holds beyond the local folders, and how many of each.
+                ...(counts
+                  ? {
+                      server_only: serverOnlyJson(serverOnly),
+                      brand_counts: counts,
+                      ...(counts.local === 0 ? { message: 'no local brands' } : {}),
+                    }
+                  : {}),
               },
               null,
               2,
@@ -112,6 +125,9 @@ export function registerContextCommands(program: Command): void {
         }
 
         const lines: string[] = [];
+        if (counts && counts.local === 0) {
+          lines.push('No local brands found under ~/.mixshift/clients/.');
+        }
         for (const r of results) {
           for (const d of r.docs) {
             lines.push(
@@ -158,6 +174,14 @@ export function registerContextCommands(program: Command): void {
         }
         if (retiredSkipped.length > 0) {
           lines.push(retiredSkipSummaryLine(retiredSkipped));
+          lines.push('');
+        }
+        if (serverOnly.length > 0) {
+          for (const ref of serverOnly) lines.push(serverOnlyLine(ref));
+          lines.push('');
+        }
+        if (counts) {
+          lines.push(brandCountsLine(counts.local, counts.server));
           lines.push('');
         }
         process.stdout.write(lines.join('\n') + '\n');
@@ -390,7 +414,7 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
       }
       const setup = await resolveBrandsAndManifest(opts.brand, root);
       if (!setup) return;
-      const { brands, engineOptions, retiredSkipped } = setup;
+      const { brands, engineOptions, retiredSkipped, serverOnly, counts: brandCounts } = setup;
 
       const results: Array<{ brand: string; reports: DocActionReport[] }> = [];
       for (const brand of brands) {
@@ -457,6 +481,9 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
               ...(retiredSkipped.length > 0
                 ? { retired_skipped: retiredSkippedJson(retiredSkipped) }
                 : {}),
+              ...(serverOnly.length > 0
+                ? { server_only: serverOnlyJson(serverOnly), brand_counts: brandCounts }
+                : {}),
             },
             null,
             2,
@@ -488,6 +515,13 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
         // skipped (who, when, how to undo). A standing condition, so
         // `sync --quiet` stays silent about it when nothing else happened.
         if (retiredSkipped.length > 0) lines.push(retiredSkipSummaryLine(retiredSkipped));
+        // mx-ops#273: a bulk run works on local folders only; name the
+        // org-store brands it did not touch, the same way status does. Also a
+        // standing condition, so `sync --quiet` stays silent about it.
+        if (serverOnly.length > 0) {
+          for (const ref of serverOnly) lines.push(serverOnlyLine(ref));
+          if (brandCounts) lines.push(brandCountsLine(brandCounts.local, brandCounts.server));
+        }
         process.stdout.write(lines.join('\n') + '\n');
       }
       // Per-doc errors are a non-zero exit; conflicts are a report, not an
@@ -641,8 +675,10 @@ function registerAutosyncSubcommand(context: Command): void {
 /**
  * Resolve the brand list (explicit --brand, else all local brands) and
  * pre-fetch the manifest ONCE so a multi-brand loop doesn't refetch it per
- * brand. Returns null after emitting output when there's nothing to do or
- * the manifest fetch failed.
+ * brand. A bulk run also returns the org-store brands with no local folder
+ * and the local/server counts, so callers can name them (mx-ops#273).
+ * Returns null after emitting output when there's nothing to do (no local
+ * folders and an empty or unreadable org store) or the manifest fetch failed.
  */
 async function resolveBrandsAndManifest(
   brandOpt: string | undefined,
@@ -652,12 +688,13 @@ async function resolveBrandsAndManifest(
   engineOptions: EngineOptions;
   /** Brand retire: local brands the bulk (no --brand) run skipped. */
   retiredSkipped: RetiredBrandRef[];
+  /** mx-ops#273: org-store brands with no local folder (bulk run only; [] with --brand). */
+  serverOnly: ServerOnlyBrandRef[];
+  /** Bulk run only: local brand folders and org-store brands, for the counts line. */
+  counts: { local: number; server: number } | null;
 } | null> {
-  const localOrExplicit = brandOpt ? [brandOpt] : await listLocalBrands(root.dataDir);
-  if (localOrExplicit.length === 0) {
-    emitNoBrands(root);
-    return null;
-  }
+  const localBrands = brandOpt ? [] : await listLocalBrands(root.dataDir);
+  const localOrExplicit = brandOpt ? [brandOpt] : localBrands;
 
   const client = createContextSyncClient({ dataDirOverride: root.dataDir });
   // lifecycle=all: retired brands come back WITH their lifecycle field (and
@@ -665,7 +702,19 @@ async function resolveBrandsAndManifest(
   // brands whose docs were all deleted server-side.
   const manifest = await client.fetchManifest({ lifecycle: 'all' });
   if (!manifest.ok) {
+    // No local folders and no way to read the org store (signed out,
+    // offline): the same "no local brands" answer as before mx-ops#273.
+    if (localOrExplicit.length === 0) {
+      emitNoBrands(root);
+      return null;
+    }
     emitError(manifest.friendly, root);
+    return null;
+  }
+  // mx-ops#273: a bulk run with no local folders still names what the org
+  // store holds; only a store that is empty too is "nothing here".
+  if (localOrExplicit.length === 0 && manifest.brands.length === 0) {
+    emitNoBrands(root);
     return null;
   }
 
@@ -705,7 +754,39 @@ async function resolveBrandsAndManifest(
     manifest: manifest.brands satisfies WireManifestBrand[],
     ...(root.dataDir !== undefined ? { dataDirOverride: root.dataDir } : {}),
   };
-  return { brands, engineOptions, retiredSkipped };
+  return {
+    brands,
+    engineOptions,
+    retiredSkipped,
+    serverOnly: brandOpt ? [] : serverOnlyBrands(localBrands, manifest.brands),
+    counts: brandOpt
+      ? null
+      : {
+          local: localBrands.length,
+          server: new Set(manifest.brands.map((b) => b.brand_slug)).size,
+        },
+  };
+}
+
+/** JSON shape of the org-store brands with no local folder (mx-ops#273, additive). */
+function serverOnlyJson(refs: readonly ServerOnlyBrandRef[]): Array<{
+  slug: string;
+  lifecycle: 'active' | 'retired';
+  changed_by?: string | null;
+  changed_at?: string | null;
+  reason_code?: string | null;
+}> {
+  return refs.map((r) => ({
+    slug: r.slug,
+    lifecycle: r.state,
+    ...(r.retired
+      ? {
+          changed_by: r.retired.changed_by ?? null,
+          changed_at: r.retired.changed_at ?? null,
+          reason_code: r.retired.reason_code ?? null,
+        }
+      : {}),
+  }));
 }
 
 /** JSON shape of the retired brands a bulk run skipped (additive field). */

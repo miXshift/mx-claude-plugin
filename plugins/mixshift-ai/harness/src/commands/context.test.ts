@@ -29,7 +29,7 @@ import { createContextSyncClient, type ContextSyncClient } from '../lib/context-
 import { maybeAutoSync } from '../lib/context-sync/autosync.js';
 import { track } from '../lib/telemetry/index.js';
 import type { WireManifestBrand } from '../lib/context-sync/types.js';
-import { __resetRetiredNotices } from '../lib/context-sync/lifecycle.js';
+import { __resetRetiredNotices, formatLifecycleDate } from '../lib/context-sync/lifecycle.js';
 
 vi.mock('../lib/context-sync/client.js', () => ({
   createContextSyncClient: vi.fn(),
@@ -600,5 +600,218 @@ describe('brand retire: bulk skip and explicit notice', () => {
     await runContext('autosync', 'acme-snacks', '--data-dir', tmpDataDir);
     const [, optsArg] = vi.mocked(maybeAutoSync).mock.calls[0]!;
     expect(optsArg).toMatchObject({ seedRetired: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// mx-ops#273: a bulk run names every org-store brand with no local folder
+// (retired or never pulled) and prints local vs server counts, so a brand the
+// server still holds never reads as gone.
+// ---------------------------------------------------------------------------
+
+describe('bulk status names org-store brands with no local folder (mx-ops#273)', () => {
+  const RETIRED_AT = '2026-09-29T12:00:00Z';
+  // One active brand with a local folder (acme, from the top-level
+  // beforeEach), one retired brand with no folder, one active brand with no
+  // folder.
+  const MANIFEST: WireManifestBrand[] = [
+    { brand_slug: 'acme', docs: [] },
+    {
+      brand_slug: 'charlie-cups',
+      docs: [],
+      lifecycle: {
+        state: 'retired',
+        changed_at: RETIRED_AT,
+        changed_by: 'ops@example.com',
+        surface: 'plugin',
+        reason_code: 'client_left',
+      },
+    },
+    { brand_slug: 'bravo', docs: [] },
+  ];
+  const RETIRED_LINE =
+    `retired: charlie-cups (retired by ops@example.com on ${formatLifecycleDate(RETIRED_AT)}, ` +
+    'kept on the server; mixshift brand restore charlie-cups to undo)';
+  const SERVER_ONLY_LINE =
+    'on the server only: bravo (not pulled; `mixshift context pull --brand bravo` fetches it)';
+
+  let stdoutChunks: string[];
+  const stdoutText = (): string => stdoutChunks.join('');
+
+  beforeEach(() => {
+    __resetRetiredNotices();
+    stdoutChunks = [];
+    vi.mocked(process.stdout.write).mockImplementation((chunk: unknown): boolean => {
+      stdoutChunks.push(String(chunk));
+      return true;
+    });
+    vi.mocked(createContextSyncClient).mockReturnValue(fakeClient(MANIFEST));
+  });
+
+  it('status text names all three brands with their lifecycle and reads 1 local, 3 on the server', async () => {
+    await runContext('status', '--data-dir', tmpDataDir);
+
+    const out = stdoutText();
+    expect(out).toMatch(/^acme\s+\(no syncable docs/m);
+    expect(out).toContain(RETIRED_LINE);
+    expect(out).toContain(SERVER_ONLY_LINE);
+    expect(out).toContain('Brands: 1 local, 3 on the server.');
+    expect(out).not.toMatch(/delet/i);
+    expect(stderrText()).toBe('');
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('status --json adds server_only with each lifecycle and the counts; retired_skipped keeps its shape', async () => {
+    await runContext('status', '--json', '--data-dir', tmpDataDir);
+
+    const doc = JSON.parse(stdoutText()) as {
+      brands: Array<{ brand: string }>;
+      server_only: unknown;
+      brand_counts: unknown;
+      retired_skipped?: unknown;
+      message?: unknown;
+    };
+    expect(doc.brands.map((b) => b.brand)).toEqual(['acme']);
+    expect(doc.server_only).toEqual([
+      {
+        slug: 'charlie-cups',
+        lifecycle: 'retired',
+        changed_by: 'ops@example.com',
+        changed_at: RETIRED_AT,
+        reason_code: 'client_left',
+      },
+      { slug: 'bravo', lifecycle: 'active' },
+    ]);
+    expect(doc.brand_counts).toEqual({ local: 1, server: 3 });
+    // retired_skipped is only for retired brands that HAVE a local folder.
+    expect(doc.retired_skipped).toBeUndefined();
+    expect(doc.message).toBeUndefined();
+  });
+
+  it('a retired brand WITH a local folder stays in retired_skipped, not server_only', async () => {
+    await mkdir(join(tmpDataDir, 'clients', 'charlie-cups'), { recursive: true });
+    await runContext('status', '--json', '--data-dir', tmpDataDir);
+
+    const doc = JSON.parse(stdoutText()) as {
+      server_only: Array<{ slug: string }>;
+      retired_skipped: Array<{ brand_slug: string }>;
+      brand_counts: unknown;
+    };
+    expect(doc.server_only.map((s) => s.slug)).toEqual(['bravo']);
+    expect(doc.retired_skipped.map((r) => r.brand_slug)).toEqual(['charlie-cups']);
+    expect(doc.brand_counts).toEqual({ local: 2, server: 3 });
+  });
+
+  it('every brand pulled: server_only is [] and the counts line still prints', async () => {
+    vi.mocked(createContextSyncClient).mockReturnValue(fakeClient([{ brand_slug: 'acme', docs: [] }]));
+    await runContext('status', '--json', '--data-dir', tmpDataDir);
+    const doc = JSON.parse(stdoutText()) as { server_only: unknown; brand_counts: unknown };
+    expect(doc.server_only).toEqual([]);
+    expect(doc.brand_counts).toEqual({ local: 1, server: 1 });
+
+    stdoutChunks.length = 0;
+    await runContext('status', '--data-dir', tmpDataDir);
+    expect(stdoutText()).toContain('Brands: 1 local, 1 on the server.');
+    expect(stdoutText()).not.toContain('on the server only:');
+  });
+
+  it('with no local folders, status lists the server brands instead of only "no local brands"', async () => {
+    await rm(join(tmpDataDir, 'clients', 'acme'), { recursive: true, force: true });
+    await runContext('status', '--data-dir', tmpDataDir);
+
+    const out = stdoutText();
+    expect(out).toContain('No local brands found under ~/.mixshift/clients/.');
+    expect(out).toContain('on the server only: acme (not pulled;');
+    expect(out).toContain(SERVER_ONLY_LINE);
+    expect(out).toContain(RETIRED_LINE);
+    expect(out).toContain('Brands: 0 local, 3 on the server.');
+    expect(process.exitCode ?? 0).toBe(0);
+
+    stdoutChunks.length = 0;
+    await runContext('status', '--json', '--data-dir', tmpDataDir);
+    const doc = JSON.parse(stdoutText()) as {
+      brands: unknown[];
+      server_only: Array<{ slug: string; lifecycle: string }>;
+      brand_counts: unknown;
+      message: unknown;
+    };
+    expect(doc.brands).toEqual([]);
+    expect(doc.server_only.map((s) => [s.slug, s.lifecycle])).toEqual([
+      ['acme', 'active'],
+      ['charlie-cups', 'retired'],
+      ['bravo', 'active'],
+    ]);
+    expect(doc.brand_counts).toEqual({ local: 0, server: 3 });
+    expect(doc.message).toBe('no local brands');
+  });
+
+  it('no local folders and an empty org store: the same "no local brands" answer as before', async () => {
+    await rm(join(tmpDataDir, 'clients', 'acme'), { recursive: true, force: true });
+    vi.mocked(createContextSyncClient).mockReturnValue(fakeClient([]));
+    await runContext('status', '--json', '--data-dir', tmpDataDir);
+    expect(JSON.parse(stdoutText())).toEqual({ status: 'ok', brands: [], message: 'no local brands' });
+  });
+
+  it('no local folders and the org store unreadable: "no local brands", exit 0, as before', async () => {
+    await rm(join(tmpDataDir, 'clients', 'acme'), { recursive: true, force: true });
+    const offline: ContextSyncClient = {
+      ...fakeClient([]),
+      fetchManifest: async () => ({
+        ok: false,
+        kind: 'host_unreachable',
+        message: 'offline',
+        friendly: 'Could not reach the MixShift service.',
+      }),
+    };
+    vi.mocked(createContextSyncClient).mockReturnValue(offline);
+    await runContext('status', '--data-dir', tmpDataDir);
+    expect(stdoutText()).toContain('No local brands found under ~/.mixshift/clients/.');
+    expect(stderrText()).toBe('');
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('status --brand <slug> is unchanged: no server_only, no counts', async () => {
+    await runContext('status', '--brand', 'acme', '--json', '--data-dir', tmpDataDir);
+    const doc = JSON.parse(stdoutText()) as Record<string, unknown>;
+    expect(doc.server_only).toBeUndefined();
+    expect(doc.brand_counts).toBeUndefined();
+
+    stdoutChunks.length = 0;
+    await runContext('status', '--brand', 'acme', '--data-dir', tmpDataDir);
+    expect(stdoutText()).not.toContain('Brands:');
+    expect(stdoutText()).not.toContain('on the server only:');
+  });
+
+  it('bulk sync skips server-only brands but names them the same way (text and --json)', async () => {
+    await runContext('sync', '--data-dir', tmpDataDir);
+    const out = stdoutText();
+    expect(out).toContain(RETIRED_LINE);
+    expect(out).toContain(SERVER_ONLY_LINE);
+    expect(out).toContain('Brands: 1 local, 3 on the server.');
+    expect(out).not.toMatch(/^bravo\s/m);
+
+    stdoutChunks.length = 0;
+    await runContext('sync', '--json', '--data-dir', tmpDataDir);
+    const doc = JSON.parse(stdoutText()) as {
+      brands: Array<{ brand: string }>;
+      server_only: Array<{ slug: string }>;
+    };
+    expect(doc.brands.map((b) => b.brand)).toEqual(['acme']);
+    expect(doc.server_only.map((s) => s.slug)).toEqual(['charlie-cups', 'bravo']);
+  });
+
+  it('sync --quiet stays silent when server-only brands are the only news', async () => {
+    await runContext('sync', '--quiet', '--data-dir', tmpDataDir);
+    expect(stdoutText()).toBe('');
+    expect(stderrText()).toBe('');
+  });
+
+  it('a server slug with control characters is printed without them', async () => {
+    vi.mocked(createContextSyncClient).mockReturnValue(
+      fakeClient([{ brand_slug: 'acme', docs: [] }, { brand_slug: 'evil\u001b[31m', docs: [] }]),
+    );
+    await runContext('status', '--data-dir', tmpDataDir);
+    expect(stdoutText()).not.toContain('\u001b');
+    expect(stdoutText()).toContain('on the server only: evil[31m');
   });
 });
