@@ -1008,13 +1008,14 @@ describe('timeline list', () => {
 });
 
 describe('formatEventLine', () => {
-  it('renders ts, kind, actor, brand and a payload digest', () => {
+  it('renders ts, kind, actor, brand and a payload digest with the item count', () => {
     const line = formatEventLine(
       sampleEvent({
         payload: {
           operation: 'sp.update_keywords',
           entity_type: 'keywords',
-          entity_ids: ['1', '2'],
+          entity_ids: ['1', '2', '3'],
+          items_count: 2,
         },
         kind: 'action.ads_change_committed',
         family: 'action',
@@ -1025,7 +1026,64 @@ describe('formatEventLine', () => {
     expect(line).toContain('sam@example.com');
     expect(line).toContain('acme');
     expect(line).toContain('keywords×2');
+    expect(line).not.toContain('×3');
     expect(line).toContain('sp.update_keywords');
+  });
+
+  it('counts items_count, not entity references, for a create across ad groups (mx-ops#27)', () => {
+    // 70 SB keywords across 9 ad groups: the request body carries only the
+    // parent campaign and ad group ids, so entity_ids holds 18 references.
+    const entityIds = Array.from({ length: 18 }, (_, i) => String(1000 + i));
+    const payload = {
+      operation: 'sb.create_keywords',
+      entity_type: 'keywords',
+      items_count: 70,
+      entity_ids: entityIds,
+    };
+    const line = formatEventLine(
+      sampleEvent({ payload, kind: 'action.ads_change_committed', family: 'action' }),
+    );
+    expect(line).toContain('keywords×70');
+    expect(line).not.toContain('keywords×18');
+    expect(line).not.toContain('×18');
+    expect(line).toContain('sb.create_keywords');
+    // The stored event is read, never rewritten.
+    expect(payload.entity_ids).toHaveLength(18);
+    expect(payload.items_count).toBe(70);
+  });
+
+  it('does not label entity references as an item count when items_count is missing', () => {
+    const line = formatEventLine(
+      sampleEvent({
+        payload: {
+          operation: 'sb.create_keywords',
+          entity_type: 'keywords',
+          entity_ids: Array.from({ length: 18 }, (_, i) => String(1000 + i)),
+        },
+        kind: 'action.ads_change_committed',
+        family: 'action',
+      }),
+    );
+    expect(line).not.toContain('keywords×18');
+    expect(line).toContain('keywords  refs×18');
+    expect(line).toContain('sb.create_keywords');
+  });
+
+  it('ignores an items_count that is not a whole number', () => {
+    const line = formatEventLine(
+      sampleEvent({
+        payload: {
+          operation: 'sp.update_keywords',
+          entity_type: 'keywords',
+          entity_ids: ['1', '2'],
+          items_count: '5',
+        },
+        kind: 'action.ads_change_committed',
+        family: 'action',
+      }),
+    );
+    expect(line).not.toContain('keywords×');
+    expect(line).toContain('keywords  refs×2');
   });
 
   it('renders a legacy structural event identically to the pre-stake format', () => {
