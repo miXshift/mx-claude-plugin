@@ -808,7 +808,7 @@ stderr. Each kind also maps to a distinct exit code for terminal scripts.
 | `merchant_inactive` | 13 | The merchant is **not active for Amazon Ads** in MixShift, so Amazon will not serve data for it. Nothing was sent to Amazon. **Terminal**: the user activates the merchant in the MixShift platform, then retries. Do NOT tell them to re-authorize: the Amazon connection is working, this is an activation setting. |
 | `profile_not_authorized` | 14 | Amazon denies this profile to the advertising login the merchant is mapped to. The MixShift credential is fine, so re-authorizing changes nothing. **Terminal**: check that the advertising login has access to that advertiser in Amazon Ads, or contact MixShift support to re-map it. |
 | `spapi_not_configured` | 6 | SP-API pulls are not enabled for this MixShift account. Contact MixShift ops. |
-| `merchant_not_found` | 7 | The `--seller-id` matched no merchant. Re-run `amazon merchants` and pick a listed `amazonSellerId`. |
+| `merchant_not_found` | 7 | The `--seller-id` matched no merchant. If you hold the numeric warehouse SellerID, rerun with it as `--legacy-seller-id <id>`; otherwise re-run `amazon merchants` and pass that row's `legacySellerId` as `--legacy-seller-id`. |
 | `throttled` | 8 | Amazon is rate-limiting. This is NORMAL, especially on Brand Analytics search-terms pulls, not a failure: wait and keep polling patiently with backoff (a `retry_after_ms` may be present). Never suggest canceling the pull because of a `throttled` response; it is not a reason to stop. |
 | `report_fatal` | 9 | Amazon returned FATAL / CANCELLED. **Read `amazon_error` first** (in `--json`; in text mode it is printed as "Amazon's reason" under the failure line). It is Amazon's own words about your request and usually names the one parameter to change: a date that must be a Sunday, a span over the maximum, a missing option, the valid value for an option, or "This report is now deprecated." Change exactly what it names before any retry; never resend the same parameters. If there is no `amazon_error`, or it is only Amazon's generic "double check that your parameters are valid" text, that names nothing: say so to the user, check `describe-report` for the window and option rules, and fix those. Otherwise the report type may not apply to this merchant. |
 | `host_unreachable` | 1 | The service is unreachable. Check the network and retry. |
@@ -981,9 +981,11 @@ These supersede other instructions:
   is a courtesy step to save them a wait, NOT a gate: never refuse or delay a
   pull the user has clearly asked for.
 - **`--seller-id` is the `amazonSellerId` from `amazon merchants`, never the
-  numeric warehouse SellerID.** This is the single most common error. If you
-  find yourself reaching for a number from `mx-data-explore` or `brand list` for a
-  report command, stop and run `amazon merchants` instead. On the pricing
+  numeric warehouse SellerID.** This is the single most common error. The
+  numeric warehouse SellerID you hold from `mx-data-explore` or `brand list` IS
+  the `legacySellerId`: pass it as `--legacy-seller-id <that number>`, which
+  pins the exact merchant and marketplace. The CLI refuses an all-digit
+  `--seller-id` before sending anything and prints that rerun. On the pricing
   subcommands the same value is spelled `--amazon-seller-id`; there is no
   `--seller-id` flag there.
 - **Gate report runs on `ready`, not the status string.** `IN_PROGRESS`,

@@ -48,6 +48,7 @@ export type OptionValueShape =
   | 'json_object'
   | 'json_array'
   | 'merchant_token'
+  | 'warehouse_id'
   | 'missing_equals'
   | 'empty_key'
   | 'ampersand_joined'

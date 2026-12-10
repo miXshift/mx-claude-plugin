@@ -80,7 +80,7 @@ import {
   resolveMappingIdentity,
 } from '../lib/ads/dsp-creative-map.js';
 import { track, EventName } from '../lib/telemetry/index.js';
-import { keyValueOption } from '../lib/cli/option-parsers.js';
+import { keyValueOption, merchantTokenOption } from '../lib/cli/option-parsers.js';
 
 interface RootOptions {
   json?: boolean;
@@ -243,6 +243,11 @@ interface CallCliOptions {
   forOrder?: string;
 }
 
+/** `--seller-id` help on `ads call` and `ads upload-image` (mx-ops#88). */
+const ADS_SELLER_ID_HELP =
+  'AmazonSellerID (merchant token) from `amazon merchants` (NOT the numeric warehouse id; ' +
+  'that goes in --legacy-seller-id); pair with --marketplace when multi-marketplace';
+
 function registerCall(ads: Command): void {
   ads
     .command('call <operation>')
@@ -256,7 +261,7 @@ function registerCall(ads: Command): void {
       '--legacy-seller-id <id>',
       'exact per-marketplace seller record id (same ids as `amazon merchants`)',
     )
-    .option('--seller-id <id>', 'AmazonSellerID; pair with --marketplace when multi-marketplace')
+    .option('--seller-id <id>', ADS_SELLER_ID_HELP, merchantTokenOption('--seller-id'))
     .option('--marketplace <m>', 'country code (US, UK, ...) or raw marketplaceId')
     .option(
       '--query <k=v>',
@@ -768,7 +773,7 @@ function registerUploadImage(ads: Command): void {
       '--legacy-seller-id <id>',
       'exact per-marketplace seller record id (same ids as `amazon merchants`)',
     )
-    .option('--seller-id <id>', 'AmazonSellerID; pair with --marketplace when multi-marketplace')
+    .option('--seller-id <id>', ADS_SELLER_ID_HELP, merchantTokenOption('--seller-id'))
     .option('--marketplace <m>', 'country code (US, UK, ...) or raw marketplaceId')
     .option(
       '--source-url <url>',

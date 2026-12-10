@@ -1236,9 +1236,10 @@ These supersede other instructions:
   PascalCase. The CLI does not normalize casing; copy it exactly.
 - **Merchant identity: the selector is the `amazonSellerId` from
   `amazon merchants`, never the numeric warehouse SellerID.** This is the single
-  most common error. Prefer `--legacy-seller-id`. If you find yourself reaching
-  for a number from `mx-data-explore` or `brand list`, stop and run
-  `amazon merchants` instead.
+  most common error. Prefer `--legacy-seller-id`. The numeric warehouse SellerID
+  you hold from `mx-data-explore` or `brand list` IS the `legacySellerId`: pass
+  it as `--legacy-seller-id <that number>`, not as `--seller-id`. The CLI refuses
+  an all-digit `--seller-id` before sending anything and prints that rerun.
 - **`cronActive` is NOT an auth signal.** The merchant list now shows every
   marketplace row of an authorized seller. A row with `cron: no` is still
   callable on demand; `cronActive` only marks scheduled-pull activation.

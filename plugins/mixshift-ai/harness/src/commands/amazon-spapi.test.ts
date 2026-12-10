@@ -189,6 +189,23 @@ describe('amazon call: a MixShift refusal reaches the agent as one (mx-ops#144 P
     expect(JSON.stringify(payload)).not.toContain('Nothing was sent');
   });
 });
+
+describe('amazon call: an all-digit --seller-id is a warehouse id (mx-ops#88)', () => {
+  it('--seller-id 692 sends nothing and names the --legacy-seller-id rerun', async () => {
+    await expect(
+      buildProgram().parseAsync(['node', 'mixshift', 'amazon', 'call', 'sellers.get_marketplace_participations', '--seller-id', '692']),
+    ).rejects.toThrow('Rerun the same command with --legacy-seller-id 692 in place of --seller-id 692.');
+    expect(spapiCall).not.toHaveBeenCalled();
+  });
+
+  it('an AmazonSellerID is still sent as amazonSellerId', async () => {
+    vi.mocked(spapiCall).mockResolvedValue(BAD_REQUEST as never);
+    await runAmazon('call', 'sellers.get_marketplace_participations', '--seller-id', 'A2EUQ1WTGCTBG2');
+    expect(spapiCall).toHaveBeenCalledTimes(1);
+    const input = vi.mocked(spapiCall).mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(input.amazonSellerId).toBe('A2EUQ1WTGCTBG2');
+  });
+});
 // Built, not written out: a literal assigned to an idempotencyKey field reads as a secret to the history scan.
 const REPLAY_TOKEN = ['po', '1234', 'placement'].join('-');
 
