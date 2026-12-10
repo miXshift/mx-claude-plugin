@@ -48,12 +48,18 @@ export class RegistryInvalidError extends UserFacingError {
  * user only. `telemetryMessage` carries the match result and counts, never
  * the input or any brand name or slug, and is the only text the crash event
  * records.
+ *
+ * `unregistered` (mx-ops#119): a write (`context push --brand`, `timeline
+ * add`) named a slug the team has not registered; candidateCount is how many
+ * close registered slugs the message names.
  */
+export type BrandArgumentMatch = 'none' | 'ambiguous' | 'unregistered';
+
 export class BrandArgumentError extends UserFacingError {
-  readonly match: 'none' | 'ambiguous';
+  readonly match: BrandArgumentMatch;
   readonly candidateCount: number;
 
-  constructor(match: 'none' | 'ambiguous', candidateCount: number, message: string) {
+  constructor(match: BrandArgumentMatch, candidateCount: number, message: string) {
     super(message, 'usage_error');
     this.name = 'BrandArgumentError';
     this.match = match;
@@ -61,9 +67,11 @@ export class BrandArgumentError extends UserFacingError {
   }
 
   get telemetryMessage(): string {
-    return this.match === 'none'
-      ? 'brand argument is not a slug and matches no brand name'
-      : `brand argument matches ${this.candidateCount} brand names`;
+    if (this.match === 'none') return 'brand argument is not a slug and matches no brand name';
+    if (this.match === 'unregistered') {
+      return `brand slug is not registered; ${this.candidateCount} close registered slugs named`;
+    }
+    return `brand argument matches ${this.candidateCount} brand names`;
   }
 }
 

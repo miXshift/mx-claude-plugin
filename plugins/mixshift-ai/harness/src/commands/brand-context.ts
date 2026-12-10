@@ -133,8 +133,15 @@ const MAX_LISTED_SLUGS = 25;
  *
  * Only an exact name counts: a prefix or a partial name could load the wrong
  * brand's context without anyone noticing.
+ *
+ * `command` names the caller in the no-match message; the write commands
+ * (`context push --brand`, `timeline add --brand`, mx-ops#119) pass their own.
  */
-export async function resolveBrandArgument(input: string, dataDir?: string): Promise<string> {
+export async function resolveBrandArgument(
+  input: string,
+  dataDir?: string,
+  command: string = 'brand context resolve',
+): Promise<string> {
   if (isSafeBrandSlug(input)) return input;
 
   const { index } = await readIndex(dataDir);
@@ -171,7 +178,7 @@ export async function resolveBrandArgument(input: string, dataDir?: string): Pro
     'none',
     0,
     `"${input}" is not a brand slug and no brand has that name. ` +
-      `\`brand context resolve\` takes the brand's slug. ${available}`,
+      `\`${command}\` takes the brand's slug. ${available}`,
   );
 }
 
