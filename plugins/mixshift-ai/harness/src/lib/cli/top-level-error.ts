@@ -40,6 +40,9 @@ export interface TopLevelErrorContext {
   argv: readonly string[];
   /** The command tree, so a usage error can name the right command or flag. */
   program?: Command;
+  /** The invocation's data dir (mx-ops#99), so plugin.crashed queues where
+   *  cli.ts's exit flush drains. Undefined: the default data dir. */
+  dataDir?: string;
 }
 
 export interface TopLevelErrorIo {
@@ -125,16 +128,17 @@ export async function handleTopLevelError(
   // Awaited so the event is on disk before cli.ts's `finally` flushes the
   // queue. This runs at most once per process, so each failure is reported
   // exactly once.
-  await io.track({
+  const crashed = {
     event_name: EventName.PluginCrashed,
-    outcome: 'failed',
+    outcome: 'failed' as const,
     error_class: errorClass,
     payload: {
       message: telemetryMessage,
       argv: redactArgs(ctx.argv),
       ...extra,
     },
-  });
+  };
+  await (ctx.dataDir === undefined ? io.track(crashed) : io.track(crashed, ctx.dataDir));
 
   return err instanceof CommanderError ? err.exitCode : 1;
 }
