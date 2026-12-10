@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-keyword-bid-health
 display_name: Keyword Bid Health Review
-version: "0.5.1"
+version: "0.6.0"
 description: >
   Weekly keyword-level bid optimization analysis surfacing high-ACOS bid reduction candidates
   and scale opportunities with proven conversion volume. Uses the Excess Spend formula to
@@ -63,7 +63,7 @@ notes: >
 # config.yaml::<skill>. acos_target is the shared brand target, surfaced only as
 # an optional per-skill override (defaults to the brand value via the resolver /
 # Tier-2 brain). Seeds resolve context.yaml first, then the brain.
-# All three are `required: false` (deferable): when a brand hasn't set the
+# All fields are `required: false` (deferable): when a brand hasn't set the
 # thresholds, the skill derives them from acos_target (scale = target x 0.7,
 # pullback = target x 1.5), else a fixed fallback (scale 30%, pullback 45%),
 # labeled as a default in output — see SKILL.md Step 1.5. So a first run is
@@ -101,4 +101,35 @@ calibration:
       type: percent
       range: { min: 0.05, max: 1.0 }
       seed_from: context.management.acos_target_pct
+      required: false
+    # Minimum-evidence floor (mx-ops#236): a keyword with no order in T-30 is a
+    # cut candidate only once it has at least this many clicks AND spend of at
+    # least this multiple of the target cost per order (account AOV x target).
+    # Under the floor it goes to the Watch List, not the High ACOS cut. Labeled
+    # defaults (10 clicks, 2x) apply until the brand sets its own; see SKILL.md
+    # Step 3.
+    - id: min_evidence_clicks
+      label: "Evidence floor (clicks)"
+      prompt: "How many clicks with no order before a keyword can be a bid-cut candidate for {brand_name}?"
+      help: >
+        A keyword with no order in the last 30 days is only cut once it has at
+        least this many clicks (and the spend floor below). Under it, the keyword
+        goes to the Watch List with no bid change. Higher = fewer cuts on thin
+        evidence.
+      type: int
+      default: 10
+      range: { min: 0, max: 1000 }
+      required: false
+    - id: min_evidence_cpo_multiple
+      label: "Evidence floor (x cost per order)"
+      prompt: "How many times the target cost per order must a keyword spend with no order before it can be cut for {brand_name}?"
+      help: >
+        2 means a keyword with no order is only cut once it has spent at least
+        twice what one order should cost at your ACoS target (average order
+        value x target). Under it, the keyword goes to the Watch List. Skipped
+        when there is no ACoS target.
+      type: float
+      default: 2
+      range: { min: 0, max: 20 }
+      decimals: 1
       required: false

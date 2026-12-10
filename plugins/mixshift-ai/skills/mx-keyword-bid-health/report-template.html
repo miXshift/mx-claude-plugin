@@ -108,7 +108,8 @@
   Run date: [YYYY-MM-DD] &nbsp;|&nbsp; T-30 window: [start] to [end] &nbsp;|&nbsp;
   SellerID: [id] ([SC|VC]) &nbsp;|&nbsp; ACOS target: [X]% &nbsp;|&nbsp;
   Posture: [stance] ([multiplier]&times; multiplier) &nbsp;|&nbsp;
-  Skill: mx-keyword-bid-health v0.2.0
+  Skill: mx-keyword-bid-health v0.6.0 &nbsp;|&nbsp;
+  Evidence floor: [N] clicks and [X]&times; target cost per order ($[F.FF])[ (default)]
 </div>
 
 <div class="card-row">
@@ -145,6 +146,8 @@
   <p><b>High ACOS ([N] keywords):</b> [summary]</p>
   <p><b>Scale Opportunities ([N] keywords):</b> [summary]</p>
   <p><b>Dormant ([N] keywords):</b> [summary]</p>
+  <p><b>Watch List ([N] keywords):</b> [N] zero-order keywords under the evidence floor, no cut yet.
+  [S] cuts skipped and [T] softened because T-7 spend was already below the T-30 pace.</p>
   <p><b>Overall:</b> [directive]
   Verdict: <b style="color:#cc2200">[VERDICT]</b> &mdash; [reason].</p>
   <p class="disclaimer">Bid adjustments are ceilings informed by excess spend and efficiency posture,
@@ -156,6 +159,9 @@
 <div class="section-title">Table 1 &mdash; High ACOS Keywords (Bid Reduction Candidates)</div>
 <div class="workflow-note">
   Threshold: T-30 ACOS &gt; [X]% AND T-30 spend &ge; min. spend threshold ($[X.XX]).
+  A keyword with no T-30 orders is listed here only once it meets the evidence floor
+  ([N] clicks and $[F.FF] spend); under it, it is in Table 4 (Watch List).
+  A cut is skipped when T-7 spend is under 50% of the T-30 daily pace, and scaled by the pace when under 100%.
   Sorted by Excess Spend descending. Showing top 20 of [N] candidates.
   Zero T-7 spend keywords are in Table 3 (Dormant).
 </div>
@@ -194,7 +200,9 @@
     <!-- Top 20 rows by Excess Spend.
          Brand keywords: <span class="brand-tag">Brand</span><br><b>[keyword]</b>.
          Zero T-30 conv: "--" in T-7 ACOS, T-30 ACOS, LT ACOS.
-         Rationale: one canonical phrase from Step 6a, no per-row prose. -->
+         Rationale: one canonical phrase, no per-row prose. When the T-7 pace gate applied
+         (SKILL.md Step 4), use "Cut skipped: T-7 spend already falling (X% of T-30 pace)"
+         with Rec Bid <span class="hold-bid">Hold</span>, or "Cut softened: T-7 spend at X% of T-30 pace". -->
     <tr style="background:#fafafa">
       <td class="col-identity">[CampaignName]</td>
       <td class="col-identity">[AdGroupName]</td>
@@ -372,6 +380,66 @@
 </table>
 </div>
 <div class="omit-note">[N] additional dormant keywords not shown. Full list in [brand]-mx-keyword-bid-health-[run_date]-dormant.csv.</div>
+
+<!-- ── Table 4: Watch List ── 12 columns -->
+<div class="section-title">Table 4 &mdash; Watch List (No Orders Yet; Under the Evidence Floor)</div>
+<div class="workflow-note">
+  These keywords have no T-30 orders but too little evidence to cut: fewer than [N] clicks, or less than
+  $[F.FF] spend ([X]&times; the target cost per order). No bid change until they reach the floor.
+  Showing top 20 by T-30 spend of [N] on watch.
+</div>
+<a class="export-btn" href="[brand]-mx-keyword-bid-health-[run_date]-watch.csv" download>&#8595; Download full [N]-row CSV</a>
+<div class="table-scroll" id="t4wrap">
+<table id="t4">
+  <thead>
+    <tr>
+      <th class="gh identity" colspan="4">Identity</th>
+      <th class="gh spend" colspan="3">Evidence</th>
+      <th class="gh bidcpc" colspan="2">Bid / CPC</th>
+      <th class="gh action" colspan="3">Action</th>
+    </tr>
+    <tr class="ch">
+      <th class="col-identity">Campaign</th>
+      <th class="col-identity">Ad Group</th>
+      <th class="col-match">Match</th>
+      <th class="col-identity">Keyword</th>
+      <th class="col-spend">T-30 Clicks</th>
+      <th class="col-spend">T-30 Spend</th>
+      <th class="col-spend">T-7 $/day</th>
+      <th class="col-bidcpc">Curr Bid</th>
+      <th class="col-bidcpc">T-30 CPC</th>
+      <th class="col-action">Floor (clicks / spend)</th>
+      <th class="col-action">Rec Bid</th>
+      <th class="col-action rationale">Rationale</th>
+    </tr>
+  </thead>
+  <tbody>
+    <!-- Top 20 by T-30 spend DESC. Rec Bid always "--".
+         Rationale names what is missing, e.g. "Watch: 4 of 10 clicks; $3.10 of $16.00". -->
+    <tr style="background:#fafafa">
+      <td class="col-identity">[CampaignName]</td>
+      <td class="col-identity">[AdGroupName]</td>
+      <td class="col-match">[exact|broad|phrase]</td>
+      <td class="col-identity"><b>[keyword]</b></td>
+      <td class="col-spend">[N]</td>
+      <td class="col-spend">$[X.XX]</td>
+      <td class="col-spend">$[X.XX]</td>
+      <td class="col-bidcpc">$[X.XX]</td>
+      <td class="col-bidcpc">$[X.XX]</td>
+      <td class="col-action">[N] / $[F.FF]</td>
+      <td class="col-action">--</td>
+      <td class="col-action rationale">Watch: [n] of [N] clicks; $[x.xx] of $[F.FF]</td>
+    </tr>
+    <tr class="total-row">
+      <td colspan="4"><b>TOTAL &mdash; [N] watch keywords (top 20 shown)</b></td>
+      <td class="col-spend">&nbsp;</td>
+      <td class="col-spend"><b>$[X.XX]</b> T-30</td>
+      <td colspan="6"><span class="dormant-note">No bid action &mdash; revisit when the keyword reaches the evidence floor</span></td>
+    </tr>
+  </tbody>
+</table>
+</div>
+<div class="omit-note">[N] additional watch keywords not shown. Full list in [brand]-mx-keyword-bid-health-[run_date]-watch.csv.</div>
 
 </div><!-- /report-wrap -->
 </body>
