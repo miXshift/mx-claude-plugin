@@ -16,7 +16,7 @@ description: >
   dry-run first and `--commit` only after the user confirms. No brand setup
   needed, only sign-in (`mixshift auth login`).
 metadata:
-  version: "0.6.1"
+  version: "0.6.2"
   author: "MixShift"
 trigger_phrases:
   - run an amc query
@@ -131,6 +131,29 @@ learning the clean room's rules by trial and error."*
 
 AMC is a distinct surface: aggregated, clean-room SQL, not row-level warehouse
 data and not a packaged report.
+
+## AMC app reports or your own SQL
+
+MixShift's AMC app (amc.mixshift.ai) runs a fixed set of tested reports (Overlap,
+Campaign Performance, New-to-Brand Drivers, Path to Conversion and others): the
+same definitions on every run, schedulable, and usable by a team with no SQL.
+Every app report counts only the selected advertiser's own country. This skill
+is for the questions those reports don't answer, and for joining AMC with other
+data. Both run on the same AMC instance, so when the SQL logic matches, the
+numbers match; differences come from definitions.
+
+- When the user asks for a number an app report already gives (new-to-brand
+  customers, cost per new customer, overlap groups), name that report and use
+  its definition, or say plainly that your query uses a different one.
+- The app's new-to-brand definition: Amazon's 12-month new-to-brand flag, brand
+  halo included, ad-attributed purchases only (the `new_to_brand_total_*`
+  columns of `amazon_attributed_events_by_traffic_time`).
+- "First-ever purchase" from Amazon Retail Purchases is a different metric: it
+  counts anyone with no earlier purchase of the brand in that table, ad-exposed
+  or not. Call it that, never "new-to-brand", so the two are never compared as
+  if they were one number.
+- Running an app report's own query from Claude is not available yet; for a
+  standard number, point the user to the app report.
 
 ## Prerequisites the user needs
 
@@ -409,6 +432,30 @@ when authoring or reviewing a query:
 - **No computed expressions inside `COLLECT`.** Pre-compute the value in a CTE,
   then `COLLECT` the already-computed column. Do not put arithmetic or function
   calls directly inside `COLLECT(...)`.
+
+### One country per answer (instances that hold several countries)
+
+An AMC instance covers a region (North America, Europe, Far East), so one
+instance can hold several countries: a US brand's instance can also carry its
+Canada campaigns and purchases. Before you add up spend, sales or customers:
+
+1. Check what the instance holds, once per instance, for example
+   `SELECT marketplace_name, currency_iso_code, COUNT(DISTINCT user_id) AS users
+   FROM sponsored_ads_traffic GROUP BY 1, 2`. The US store is `AMAZON.COM`;
+   other countries read `AMAZON_CA`, `AMAZON_MX` and so on.
+2. If it holds more than one, filter every read to the country the user means:
+   - `sponsored_ads_traffic`: `marketplace_name` and `currency_iso_code`.
+   - `amazon_attributed_events_by_traffic_time`:
+     `conversion_event_marketplace_name` (where the purchase happened) and
+     `purchase_currency`, which is an empty string on rows without a purchase,
+     so treat blank as "no money", not as another currency.
+   - `conversions`, `conversions_all`: `marketplace_name` and
+     `purchase_currency`.
+   - `dsp_impressions`, `dsp_clicks`: no marketplace name; keep
+     `currency_iso_code` to the country's currency.
+3. Never add amounts in different currencies. If the user wants several
+   countries, report each in its own currency, or say which conversion you used.
+4. Say in the answer which country and currency the numbers cover.
 
 ### The clean-room output rule (a rejection that is not a SQL error)
 
