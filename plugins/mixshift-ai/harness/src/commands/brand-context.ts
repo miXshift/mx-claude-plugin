@@ -20,7 +20,10 @@ import {
   PLACEHOLDER_NOTE,
   type ResolvedField,
 } from '../lib/brain/read.js';
+import { readIndex } from '../lib/clients/index.js';
+import { isSafeBrandSlug } from '../lib/context-sync/local.js';
 import { noticeIfRetired } from '../lib/context-sync/lifecycle-notice.js';
+import { BrandArgumentError } from '../lib/errors.js';
 import type { ProductAcosTargets } from '../lib/context/product-targets.js';
 
 interface RootOptions {
@@ -40,14 +43,20 @@ export function registerBrandContextCommands(brand: Command): void {
   context
     .command('resolve <slug>')
     .description(
-      'Resolve every brand-level field across the tiers in one pass. --json ' +
+      'Resolve every brand-level field across the tiers in one pass. Pass the ' +
+        "brand's slug (`mixshift brand list`); an exact display name, any case, " +
+        'also works. --json ' +
         'emits { field: { value, source, fetched_at, account_wide? } | null }; ' +
         'a null field means neither tier has it (use the skill default); ' +
         'account_wide is present and true only for a bound sub-brand whose ' +
         'pre-filled value describes the whole seller account, not this brand.',
     )
-    .action(async (slug: string, _opts: unknown, cmd: Command) => {
+    .action(async (input: string, _opts: unknown, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
+      // An agent may pass the display name ("Acme & Co") instead of the slug
+      // (mx-ops#214). Settle it here, before any path call; brandDir()'s guard
+      // stays the backstop.
+      const slug = await resolveBrandArgument(input, root.dataDir);
       // Explicit slug: a retired brand still resolves (and is fetched if this
       // machine has no copy yet). Brand retire only skips IMPLICIT bulk work.
       const fields = await resolveBrandFields(slug, root.dataDir, { explicit: true });
@@ -105,6 +114,70 @@ export function registerBrandContextCommands(brand: Command): void {
       );
       process.stdout.write(lines.join('\n') + '\n');
     });
+}
+
+/** How many slugs a "no brand matches" message lists before "and N more". */
+const MAX_LISTED_SLUGS = 25;
+
+/**
+ * Turn the `<slug>` argument into a brand slug that is safe to reach a path
+ * (mx-ops#214):
+ *
+ *   - a safe slug (isSafeBrandSlug) is returned unchanged, so every caller
+ *     that already passes a slug behaves exactly as before;
+ *   - otherwise the brand registry is searched for a display name equal to the
+ *     input, ignoring case and surrounding or repeated whitespace. Exactly one
+ *     match returns that brand's slug;
+ *   - no match, or several, throws a BrandArgumentError (`usage_error`) that
+ *     lists the slugs to pass instead.
+ *
+ * Only an exact name counts: a prefix or a partial name could load the wrong
+ * brand's context without anyone noticing.
+ */
+export async function resolveBrandArgument(input: string, dataDir?: string): Promise<string> {
+  if (isSafeBrandSlug(input)) return input;
+
+  const { index } = await readIndex(dataDir);
+  const wanted = normalizeName(input);
+  const matches = wanted === '' ? [] : index.brands.filter((b) => normalizeName(b.display_name) === wanted);
+  const safeMatches = matches.filter((b) => isSafeBrandSlug(b.slug));
+
+  if (matches.length === 1 && safeMatches.length === 1) return safeMatches[0]!.slug;
+
+  if (matches.length > 1) {
+    const listed = matches
+      .map((b) => `  - ${b.slug} (${b.display_name})`)
+      .sort()
+      .join('\n');
+    throw new BrandArgumentError(
+      'ambiguous',
+      matches.length,
+      `"${input}" is the name of ${matches.length} brands. Pass the slug of the one you mean:\n${listed}`,
+    );
+  }
+
+  const slugs = index.brands
+    .map((b) => b.slug)
+    .filter((s) => isSafeBrandSlug(s))
+    .sort();
+  const shown = slugs.slice(0, MAX_LISTED_SLUGS);
+  const more = slugs.length - shown.length;
+  const available =
+    slugs.length === 0
+      ? 'No brands are in the local brand list yet; run `mixshift brand list` to load it.'
+      : `Available slugs: ${shown.join(', ')}${more > 0 ? `, and ${more} more` : ''}. ` +
+        'Run `mixshift brand list` to see each slug with its name.';
+  throw new BrandArgumentError(
+    'none',
+    0,
+    `"${input}" is not a brand slug and no brand has that name. ` +
+      `\`brand context resolve\` takes the brand's slug. ${available}`,
+  );
+}
+
+/** Lowercase, trimmed, inner whitespace collapsed: "  Acme  SNACKS " -> "acme snacks". */
+function normalizeName(s: string): string {
+  return s.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 /** The product-target lines of the text output (only when the brand sets any). */

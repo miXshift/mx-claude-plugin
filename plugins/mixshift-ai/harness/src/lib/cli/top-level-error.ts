@@ -15,7 +15,7 @@
  */
 
 import { CommanderError, type Command } from 'commander';
-import { InvalidOptionValueError, UserFacingError } from '../errors.js';
+import { BrandArgumentError, InvalidOptionValueError, UserFacingError } from '../errors.js';
 import { track, EventName } from '../telemetry/index.js';
 import { redactArgs } from '../telemetry/redact.js';
 import { usageHint } from './usage-hints.js';
@@ -97,6 +97,13 @@ export async function handleTopLevelError(
     errorClass = err.errorClass;
     telemetryMessage = err.telemetryMessage;
     extra = { user_facing: true, flag: err.flag, value_shape: err.valueShape };
+  } else if (err instanceof BrandArgumentError) {
+    // The message names the input and the brand slugs; telemetry gets the
+    // match result and counts only (mx-ops#214).
+    message = err.message;
+    errorClass = err.errorClass;
+    telemetryMessage = err.telemetryMessage;
+    extra = { user_facing: true, brand_match: err.match, candidate_count: err.candidateCount };
   } else if (err instanceof UserFacingError) {
     // An expected, recoverable condition (a bad/legacy file, a missing
     // prerequisite), not a plugin bug. Its own error_class plus
