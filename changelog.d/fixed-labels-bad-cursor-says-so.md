@@ -1,7 +1,9 @@
-- **A labels search with a bad or stale `--cursor` now says the cursor is the
-  problem.** A cursor from another account or another search, or one that has
-  expired, used to fail as a plain "bad request" that an assistant could re-send
-  over and over. The message now names the cursor and says to run the search
-  again without `--cursor` (or add `--all` to read every page), and the
-  `mx-labels` skill tells your assistant never to reuse a cursor across accounts
-  or searches. The failure record also keeps the reason (never the cursor).
+- **A labels search that keeps paging after the last page now stops with a plain
+  message.** Passing `null`, `none` or an empty value as `--cursor` (what a
+  script does when it feeds the last page's empty `next_cursor` back in) is now
+  refused on your machine with "There is no next page", before any call, in
+  `labels search`, `drift` and `changes`. A cursor from another account or
+  search now fails with a message that names the cause and says to start again
+  without it, and the `mx-labels` skill tells your assistant to use `--all`,
+  never to write its own paging loop, and to stop at the first failure. The
+  failure record keeps the reason (never the cursor).

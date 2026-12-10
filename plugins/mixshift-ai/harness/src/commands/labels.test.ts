@@ -245,19 +245,19 @@ describe('failures and input checks', () => {
 
   const CURSOR_REFUSED = {
     status: 400,
-    body: { ok: false, kind: 'bad_params', reason: 'cursor_invalid', friendly: 'This cursor is not valid for account 2: it came from a search of another account. Run the request again without a cursor to start from the first page.' },
+    body: { ok: false, kind: 'bad_params', reason: 'cursor_invalid', friendly: 'This cursor is not valid for account 12345: it came from a search of another account. Run the request again without a cursor to start from the first page.' },
   };
 
   it('mx-ops#604: a refused cursor prints the service sentence and what to do, and the failure event records the reason and message but never the cursor', async () => {
     gateway = () => CURSOR_REFUSED;
     await run('labels', 'search', '--account', ACCOUNT, '--limit', '200', '--cursor', 'SECRET-CURSOR-XYZ');
-    expect(stderr).toContain('This cursor is not valid for account 2');
+    expect(stderr).toContain('This cursor is not valid for account 12345');
     expect(stderr).toContain('Run the same command again without --cursor');
     expect(process.exitCode).toBe(15);
     expect(lastTrack()).toMatchObject({
       outcome: 'failed',
       error_class: 'bad_params',
-      payload: { kind: 'search', kind_failed: 'bad_params', http_status: 400, reason: 'cursor_invalid', message: expect.stringContaining('This cursor is not valid for account 2') },
+      payload: { kind: 'search', kind_failed: 'bad_params', http_status: 400, reason: 'cursor_invalid', message: expect.stringContaining('This cursor is not valid for account 12345') },
     });
     expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toContain('SECRET-CURSOR-XYZ');
   });
@@ -266,6 +266,30 @@ describe('failures and input checks', () => {
     gateway = () => CURSOR_REFUSED;
     await run('--json', 'labels', 'search', '--account', ACCOUNT, '--cursor', 'SECRET-CURSOR-XYZ');
     expect(lastLineJson()).toMatchObject({ status: 'error', failure_kind: 'bad_params', reason: 'cursor_invalid', http_status: 400, message: expect.stringContaining('another account'), hint: expect.stringContaining('without --cursor') });
+  });
+
+  it('mx-ops#604: a null or empty --cursor is refused before any call, on search, drift and changes, and recorded', async () => {
+    for (const sub of ['search', 'drift', 'changes']) {
+      for (const cursor of ['', 'null', 'None', 'undefined', 'NIL', 'false']) {
+        stderr = '';
+        process.exitCode = undefined;
+        vi.mocked(track).mockClear();
+        await run('labels', sub, '--account', ACCOUNT, '--cursor', cursor);
+        expect(stderr, `${sub} "${cursor}"`).toContain('There is no next page');
+        expect(process.exitCode).toBe(1);
+        expect(lastTrack()).toMatchObject({ outcome: 'failed', error_class: 'invalid_input', payload: { kind: sub, kind_failed: 'invalid_input', reason: 'no_next_page' } });
+      }
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    await run('--json', 'labels', 'search', '--account', ACCOUNT, '--cursor', 'null');
+    expect(lastLineJson()).toMatchObject({ status: 'error', failure_kind: 'invalid_input', reason: 'no_next_page', retryable: false });
+  });
+
+  it('mx-ops#604: for labels changes the hint says to restart with --since, and the cause token is recorded', async () => {
+    gateway = () => ({ status: 400, body: { ...CURSOR_REFUSED.body, cause: 'other_account' } });
+    await run('--json', 'labels', 'changes', '--account', ACCOUNT, '--cursor', 'SECRET-CURSOR-XYZ');
+    expect(lastLineJson()).toMatchObject({ reason: 'cursor_invalid', cause: 'other_account', retryable: false, hint: expect.stringContaining('--since') });
+    expect(lastTrack().payload).toMatchObject({ reason: 'cursor_invalid', cause: 'other_account' });
   });
 
   it('mx-ops#604: other bad_params failures keep their text out of telemetry', async () => {
