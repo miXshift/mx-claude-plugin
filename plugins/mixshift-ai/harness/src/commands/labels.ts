@@ -286,7 +286,7 @@ export function registerLabelsCommands(program: Command): void {
     .requiredOption('--account <id>', 'legacy seller id (digits), from `mixshift amazon merchants`')
     .option('--entity <entity>', 'item or campaign (default: both)')
     .option('--limit <n>', `rows a page, 1 to ${PAGE_MAX} (default ${DEFAULT_PAGE})`)
-    .option('--cursor <cursor>', 'continue from the next_cursor of a previous page')
+    .option('--cursor <cursor>', 'continue from the next_cursor of the previous page of the SAME drift read (same account and entity); never reuse one across accounts or reads')
     .option('--all', `follow every page, up to ${ALL_CAP} rows; says when it stopped and how to continue`)
     .action(async (opts: { account: string; entity?: string; limit?: string; cursor?: string; all?: boolean }, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
@@ -345,6 +345,8 @@ export function registerLabelsCommands(program: Command): void {
       if (!account) return badInput(accountMessage(), root);
       const limit = parseLimit(opts.limit, opts.all ? PAGE_MAX : DEFAULT_PAGE);
       if (limit === null) return badInput(limitMessage(), root);
+      // Before the "not both" check, so `--since X --cursor null` is the loop refusal (and is recorded), not a usage error.
+      if (await refuseNoNextPage(opts.cursor, 'changes', startedAt, root, { account: Number(account), has_since: opts.since !== undefined, all: !!opts.all })) return;
       if (opts.since !== undefined && opts.cursor !== undefined) return badInput('Pass --since to start a feed, or --cursor to continue one, not both.', root);
       let since: string | undefined;
       if (opts.since !== undefined) {
@@ -352,7 +354,6 @@ export function registerLabelsCommands(program: Command): void {
         if (since === undefined) return badInput('--since must be a UTC time like 2026-11-12T08:30:00Z, or a date like 2026-11-12.', root);
       }
       const base = { account: Number(account), has_since: since !== undefined, all: !!opts.all };
-      if (await refuseNoNextPage(opts.cursor, 'changes', startedAt, root, base)) return;
       const fetchPage = (cursor: string | undefined) =>
         labelsChanges({ account, ...(cursor === undefined && since !== undefined ? { since } : {}), ...(cursor !== undefined ? { cursor } : {}), limit }, { dataDirOverride: root.dataDir });
       const paged = await collectPages<LabelChange, LabelsChangesPage>(fetchPage, { cap: opts.all ? ALL_CAP : 1, ...(opts.cursor !== undefined ? { cursor: opts.cursor } : {}) });
@@ -491,8 +492,8 @@ const NO_NEXT_PAGE = 'There is no next page: next_cursor was null on the last pa
  */
 async function refuseNoNextPage(cursor: string | undefined, kind: CallKind, startedAt: number, root: RootOptions, base: Record<string, unknown>): Promise<boolean> {
   if (cursor === undefined || !/^(|null|none|undefined|nil|false)$/i.test(cursor.trim())) return false;
-  await trackLabels(kind, 'failed', startedAt, root.dataDir, { ...base, kind_failed: 'invalid_input', reason: 'no_next_page' });
-  if (root.json) writeJson({ status: 'error', failure_kind: 'invalid_input', reason: 'no_next_page', retryable: false, message: NO_NEXT_PAGE });
+  await trackLabels(kind, 'failed', startedAt, root.dataDir, { ...base, kind_failed: 'invalid_input', reason: CURSOR_INVALID, cause: 'no_next_page' });
+  if (root.json) writeJson({ status: 'error', failure_kind: 'invalid_input', reason: CURSOR_INVALID, cause: 'no_next_page', retryable: false, message: NO_NEXT_PAGE });
   else process.stderr.write(`error: ${NO_NEXT_PAGE}\n`);
   process.exitCode = 1;
   return true;

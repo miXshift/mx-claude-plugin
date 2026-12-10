@@ -277,12 +277,17 @@ describe('failures and input checks', () => {
         await run('labels', sub, '--account', ACCOUNT, '--cursor', cursor);
         expect(stderr, `${sub} "${cursor}"`).toContain('There is no next page');
         expect(process.exitCode).toBe(1);
-        expect(lastTrack()).toMatchObject({ outcome: 'failed', error_class: 'invalid_input', payload: { kind: sub, kind_failed: 'invalid_input', reason: 'no_next_page' } });
+        expect(lastTrack()).toMatchObject({ outcome: 'failed', error_class: 'invalid_input', payload: { kind: sub, kind_failed: 'invalid_input', reason: 'cursor_invalid', cause: 'no_next_page' } });
       }
     }
     expect(fetchMock).not.toHaveBeenCalled();
     await run('--json', 'labels', 'search', '--account', ACCOUNT, '--cursor', 'null');
-    expect(lastLineJson()).toMatchObject({ status: 'error', failure_kind: 'invalid_input', reason: 'no_next_page', retryable: false });
+    expect(lastLineJson()).toMatchObject({ status: 'error', failure_kind: 'invalid_input', reason: 'cursor_invalid', cause: 'no_next_page', retryable: false });
+    stderr = '';
+    vi.mocked(track).mockClear();
+    await run('labels', 'changes', '--account', ACCOUNT, '--since', '2026-11-12', '--cursor', 'null');
+    expect(stderr).toContain('There is no next page');
+    expect(lastTrack().payload).toMatchObject({ kind: 'changes', reason: 'cursor_invalid', cause: 'no_next_page', has_since: true });
   });
 
   it('mx-ops#604: for labels changes the hint says to restart with --since, and the cause token is recorded', async () => {
