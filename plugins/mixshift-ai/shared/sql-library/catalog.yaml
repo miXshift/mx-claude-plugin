@@ -438,6 +438,13 @@ queries:
     consumers: [mx-keyword-bid-health]
     tier: 1
 
+  - id: KBH-04
+    file: KBH-04.sql
+    purpose: Coverage denominator. Trailing-30d spend on enabled campaigns by targeting surface (SP and SB keywords, keywords billed by impression, SP auto targets, SP product targets, SB theme and product targets, SD targets), with in_kbh_scope = 1 on the rows KBH-01 reviews. Same window and enabled-campaign join as KBH-01; parameterized by :lookback_days, default 30.
+    consumers: [mx-keyword-bid-health]
+    tier: 1
+    notes: Reads keywordtargetingmetric only, with no recordType filter; never sum it with targetexpressionsmetric. The report states the reviewed and not-reviewed shares of this spend (mx-ops#83).
+
   - id: BB-01
     file: BB-01.sql
     purpose: Per-campaign trailing-14-day Sponsored Products performance and budget pressure (spend, sales, orders, ACoS, average daily budget, days at or above the utilization threshold, days with spend). Campaign-day grain from campaignmetric; window ends the day before :run_date.

@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-keyword-bid-health
 display_name: Keyword Bid Health Review
-version: "0.6.0"
+version: "0.7.0"
 description: >
   Weekly keyword-level bid optimization analysis surfacing high-ACOS bid reduction candidates
   and scale opportunities with proven conversion volume. Uses the Excess Spend formula to
@@ -21,6 +21,7 @@ sql_ids:
   - KBH-01a
   - KBH-02
   - KBH-03
+  - KBH-04
 pre_execution:
   enabled: true
   artifact_path: "runs/{brand_slug}/{skill_id}/{run_date}/data.json"
@@ -28,7 +29,8 @@ pre_execution:
     - round: 1
       parallel: [KBH-01, KBH-01a]
     - round: 2
-      parallel: [KBH-02, KBH-03]
+      parallel: [KBH-02, KBH-03, KBH-04]
+      notes: "KBH-04 is the coverage denominator: trailing-30d enabled-campaign spend by targeting surface, for the reviewed and not-reviewed spend shares."
 required_context_fields:
   - accounts[*].seller_id
   - accounts[*].account_type
@@ -54,6 +56,9 @@ trigger_phrases:
 notes: >
   KBH-01 pulls T-30 keyword performance (filtered to costType IN ('cpc', '') at the SQL layer,
   so VCPM placements never reach the skill). KBH-02 pulls current bid and Amazon bid guidance.
+  The review covers keyword targets only (recordType 'Keyword Targeting'); KBH-04 sums
+  trailing-30d enabled-campaign spend by targeting surface so every output states the share
+  of spend reviewed and the share not reviewed (auto, product and SD targets; mx-ops#83).
   Structural events (price tests, recent bid actions) must be checked before finalizing
   any recommendation.
 
