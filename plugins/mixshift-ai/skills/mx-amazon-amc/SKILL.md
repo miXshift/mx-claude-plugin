@@ -458,7 +458,9 @@ Canada campaigns and purchases. Before you add up spend, sales or customers:
    nothing). Keep a row when its currency is blank or the country's currency and
    its marketplace name is not another country's:
    `COALESCE(NULLIF(<currency column>, ''), 'USD') = 'USD' AND COALESCE(<marketplace column>, '') NOT IN ('AMAZON_CA', 'AMAZON_MX')`,
-   with the names the check returned. A blank currency is a row with no
+   with the names the check returned. If it returned no other country, keep the
+   currency test and leave out the name test (an empty `NOT IN ()` does not
+   compile). A blank currency is a row with no
    purchase (a page view, an add to cart) on every table: keep it. Do not filter
    with `= 'AMAZON.COM'`: some US purchases carry another US store name. The
    columns per table:
