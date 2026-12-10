@@ -76,7 +76,7 @@ describe('mx-amazon-amc lookalike copy: behaviors observed in production', () =>
   it('keeps the skill and manifest versions in step', () => {
     const skillVersion = skill.match(/^\s+version: "([^"]+)"/m)?.[1];
     const manifestVersion = manifest.match(/^version: "([^"]+)"/m)?.[1];
-    expect(skillVersion).toBe('0.6.1');
+    expect(skillVersion).toBe('0.6.2');
     expect(manifestVersion).toBe(skillVersion);
   });
 });
