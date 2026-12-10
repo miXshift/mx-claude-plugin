@@ -35,18 +35,27 @@ const PREP_DETAILS_NONE_ONLY = {
   ],
 };
 
+/** The constraint -> owner pairs the skill states, read from its own text ("`X_ONLY` gives `Y`"). */
+function skillMapping(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of flat(skill).matchAll(/`([A-Z]+_ONLY)` gives `([A-Z]+)`/g)) out[m[1]] = m[2];
+  return out;
+}
+
 describe('mx-amazon-inbound owner defaults (mx-ops#602)', () => {
   it('no JSON example hardcodes SELLER as an owner', () => {
     expect(skill).not.toMatch(/"(labelOwner|prepOwner)":\s*"SELLER"/);
   });
 
-  it('the fixture constraint maps to NONE and the skill says so', () => {
+  it('the skill maps all three OwnerConstraint values, and NONE_ONLY fixtures resolve to NONE', () => {
+    const map = skillMapping();
+    expect(Object.keys(map).sort()).toEqual(['AMAZON_ONLY', 'NONE_ONLY', 'SELLER_ONLY']);
+    expect(map).toEqual({ NONE_ONLY: 'NONE', SELLER_ONLY: 'SELLER', AMAZON_ONLY: 'AMAZON' });
     const c = PREP_DETAILS_NONE_ONLY.mskuPrepDetails[0];
-    expect(c.labelOwnerConstraint).toBe('NONE_ONLY');
-    expect(c.prepOwnerConstraint).toBe('NONE_ONLY');
-    const f = flat(skill);
-    expect(f).toContain('`NONE_ONLY` gives `NONE`');
-    expect(f).toContain('"labelOwner": "NONE", "prepOwner": "NONE"');
+    expect({ labelOwner: map[c.labelOwnerConstraint], prepOwner: map[c.prepOwnerConstraint] }).toEqual({
+      labelOwner: 'NONE',
+      prepOwner: 'NONE',
+    });
   });
 
   it('A4 runs before every create, not only when the user is unsure', () => {
@@ -55,12 +64,25 @@ describe('mx-amazon-inbound owner defaults (mx-ops#602)', () => {
     expect(f).not.toContain('Run A4 for the SKUs first when');
   });
 
+  it('handles missing constraints, unknown prep, and one SKU per A4 call', () => {
+    const f = flat(skill);
+    expect(f).toContain('AMAZON or SELLER (never NONE)');
+    expect(f).toContain('is **not** "no constraint"');
+    expect(f).toContain('Never pass `--query mskus=` twice');
+  });
+
+  it('box items carry the plan owners', () => {
+    expect(skill).toContain('"labelOwner": "<as on the plan>"');
+    expect(flat(skill)).toContain('SAME `labelOwner` and `prepOwner` the create sent');
+  });
+
   it('explains the common create refusals', () => {
     const f = flat(skill);
     for (const code of ['FBA_INB_0004', 'FBA_INB_0005', 'FBA_INB_0009', 'FBA_INB_0182', 'FBA_INB_0132']) {
       expect(f).toContain(code);
     }
     expect(f).toContain('No API shows the limit');
+    expect(f).toContain('amazon_response.errors[]');
   });
 
   it('keeps the note that Amazon-owned prep can be billed', () => {
