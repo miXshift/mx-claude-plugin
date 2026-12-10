@@ -7,7 +7,7 @@ description: >
   spiked materially or where high-spend keywords generated zero conversions against
   their historical performance.
 metadata:
-  version: "0.3.1"
+  version: "0.3.2"
   author: "MixShift"
 trigger_phrases:
   - run runaway spend check
@@ -45,8 +45,10 @@ PREFLIGHT — mx-runaway-spend-check — <brand> — <date>
 [ ] Calibration confirmed (Step 1.5): pullback_threshold_pct, acos_target each
       resolved from brand context, an OCL override, or a labeled default
       (derived from acos_target, else fixed fallback) — never blocks
+[ ] Type 2 floors resolved (Step 1.5): min_t1_spend, min_expected_orders,
+      each your set value or its labeled default (5; 1.0) — never blocks
 [ ] anomaly_detection_settings row exists for SellerID (DHC-04 returns ≥1 row)
-    *** HARD GATE: if absent, STOP. Cannot compute CI without thresholds. ***
+    *** HARD GATE: if absent, STOP. Cannot compute CI without the percentile cutoffs. ***
 [ ] Data freshness ≤ 2 days for keywordtargetingmetric
     *** HARD GATE: if data older than 2 days, STOP and surface to user. ***
 [ ] Prior-run sidecar loaded from ~/.mixshift/clients/<brand>/runs/mx-runaway-spend-check/
@@ -62,8 +64,8 @@ Stop only if the brand has no accounts or a HARD GATE (data freshness / `anomaly
 ## Overview
 
 Detects acute keyword spend anomalies in real time. Two exception-based checks:
-1. **T-1 Spend or ACOS CI Breach** — spend spiked materially relative to T-30 baseline
-2. **Zero T-1 Conversions with Material Spend** — keyword with significant T-30 history generated zero conversions today
+1. **T-1 Spend or ACOS CI Breach** — a keyword's T-1 spend (or ACoS) moved against its own T-30 baseline further than the account's percentile cutoffs allow, judged across this account's keywords
+2. **Zero T-1 Conversions with Material Spend** — keyword with significant T-30 history generated zero conversions on T-1, above both materiality floors (minimum T-1 spend, minimum expected orders)
 
 This is the second step in the keyword bid management workflow (after daily health check, before keyword bid health review).
 
@@ -113,6 +115,10 @@ Show the user the card — it lists every field with its source, and on a brand'
 **Resolve the working thresholds (whole-number percents) from `effective_config` (the `--apply` response):**
 - `pullback_threshold_pct`: if present, use it; else `acos_target × 1.5`; else (no target) `45` (45%). Label any default "default, set to sharpen".
 - `acos_target`: if absent, run observational (report ACoS as-is, do not flag vs target) per Step 1. If the card's `acos_target` came from the brand context (`source: seed`) and the brand context says `acos_target_source: default`, it is only the bootstrap placeholder: say the target is a placeholder, not the brand's own number, ask the user to confirm or edit it before judging against it, and record their answer with `mixshift brand config <brand-slug> --apply '{"action":"edit","edits":{"acos_target_pct":N}}'` (that marks it confirmed for every skill). Until they answer, treat it as absent (so the pullback threshold takes the fixed fallback). A value saved on this card (`source: stored`) is the user's own, never a placeholder.
+- `min_t1_spend` (Type 2 floor, account currency): if present, use it; else `5`. Label the default "default, set to sharpen".
+- `min_expected_orders` (Type 2 floor, orders): if present, use it; else `1.0`. Label the default "default, set to sharpen".
+
+Both floors are plain numbers in `effective_config` (not percents). The card returns each with `source: default` until the user sets it; edit them like any other field, e.g. `--apply '{"action":"edit","edits":{"min_t1_spend":"10"},"save":true}'`.
 
 **Product-level ACoS targets.** When the `--apply` response also carries `product_acos_targets` (only when the brand set per-ASIN or per-SKU targets in Brand Context; `mixshift brand context resolve <brand-slug> --json` shows the same map), judge each keyword against its own product's target: `by_asin[ASIN]`, else `by_sku[SKU]`, else `acos_target`. Every value is a whole-number percent, like `acos_target`. A keyword's products are the brand's ASINs or SKUs advertised in its ad group, where this skill's data names them. If every product on the keyword lands on the same target, use it. If they differ (a mixed campaign or ad group), or the data does not name the keyword's products, use `acos_target` and mark that keyword "brand target used" with the reason; do not split its spend and sales between products. Where `pullback_threshold_pct` is derived from the target (the brand did not set it), derive it from the keyword's own target (target × 1.5); a threshold the brand set stays as set. Label each flag with the target it used (for example "25%, ASIN target" or "20%, brand target"). A product target is the brand's own number even when `acos_target` is absent or only a placeholder, so judge those products against it and run the rest as `acos_target` says above. Name any entries in `product_acos_targets.skipped` once in the Bottom Line: they could not be read, so those products used the brand target. When `product_acos_targets` is absent, run on `acos_target` exactly as described above.
 
@@ -140,26 +146,48 @@ If any query fails, the prefetch exits with code 2 and prints the failing query 
 
 ### Step 3 — Compute Confidence Intervals
 
-From DHC-04's `anomaly_detection_settings` output, locate the row(s) the skill needs:
-- Pull `Metric` = `ACOS`, `Spend`, and any others relevant. Extract `UpperSensitivityLimit` and `LowerSensitivityLimit`.
-- These are pre-computed percentile cutoffs — do NOT recompute them.
-- If the row for the SellerID is missing, **HARD GATE — STOP** (preflight should already have caught this).
+**What DHC-04 holds.** `anomaly_detection_settings` returns ONE row per metric for the whole account (`Sales`, `Units`, `Spend`, `AdSale`, `ACOS`, `TACOS`). Its `UpperSensitivityLimit` and `LowerSensitivityLimit` are percentile LEVELS (for example `97.50` and `2.50`), not dollar or ACoS bounds, and nothing in the warehouse holds a per-keyword spend or ACoS band. So Type 1 does not compare a keyword's dollars or ACoS with these numbers directly. It uses them as they are: the percentile levels at which this account's own keywords, compared with their own T-30 baselines, are cut off on T-1.
+
+From DHC-04 take the `Spend` row and the `ACOS` row. Use their limits as given (do not change the levels). If the row for the SellerID is missing, **HARD GATE — STOP** (preflight should already have caught this). If only one of the two rows is present, run the Type 1 leg it covers and say in the header which leg was skipped.
+
+Then build the two bands from RSC-01's rows (one row per keyword):
+
+```
+spend_ratio = spend_t1 / spend_t30_daily_avg        (every row; RSC-01 keeps only rows with T-30 spend > 0)
+acos_ratio  = acos_t1  / acos_t30                   (only rows with adsales_t1 > 0 AND adsales_t30 > 0)
+
+Upper_spend_ratio = PERCENTILE(all spend_ratio, Spend.UpperSensitivityLimit / 100)
+Lower_spend_ratio = PERCENTILE(all spend_ratio, Spend.LowerSensitivityLimit / 100)
+Upper_acos_ratio  = PERCENTILE(all acos_ratio,  ACOS.UpperSensitivityLimit  / 100)
+```
+
+Use linear interpolation between ranks when no value sits exactly on the percentile (the same method as mx-daily-health-check). A percentile over fewer than 20 keywords is not meaningful: if fewer than 20 rows enter a ratio, skip that Type 1 leg and say so in the header ("Type 1 spend leg skipped: 12 keywords, need 20"). Report the levels and the resulting bands in the header as the CI sensitivity (for example "Spend P97.5 = 3.4x T-30 daily average").
 
 ### Step 4 — Identify Anomalies
 
-**Type 1: T-1 CI Breach**
+**Type 1: T-1 CI Breach** (account percentile cutoffs applied across keywords; see Step 3)
 ```
-Flag if: spend_t1 > UpperCI_spend
-      OR spend_t1 < LowerCI_spend
-      OR acos_t1  > UpperCI_acos
+Flag if: (spend_ratio > Upper_spend_ratio AND spend_t1            >= min_t1_spend)   → "Spend spike"
+      OR (spend_ratio < Lower_spend_ratio AND spend_t30_daily_avg >= min_t1_spend)   → "Spend drop"
+      OR (acos_ratio  > Upper_acos_ratio  AND spend_t1            >= min_t1_spend)   → "ACOS breach"
 ```
+
+The `min_t1_spend` guard keeps a keyword that went from cents to a dollar off the list: its ratio is large, its money is not. A spend drop is judged on the baseline it fell from, so it uses `spend_t30_daily_avg`. A "Spend drop" row has Excess Spend 0 and Action "Monitor" (lost delivery, not runaway spend).
 
 **Type 2: Zero Conversions with Material History**
 ```
+expected_orders_t1 = clicks_t1 × (conversions_t30 / clicks_t30)      (0 when clicks_t30 = 0)
+
 Flag if: conversions_t30 >= 1
      AND conversions_t1  = 0
      AND spend_t1 > (spend_t30_daily_avg × 1.5)
+     AND spend_t1 >= min_t1_spend                    (floor 1: minimum T-1 spend, default 5)
+     AND expected_orders_t1 >= min_expected_orders   (floor 2: minimum expected orders, default 1.0)
 ```
+
+Both floors must pass; neither replaces the other. Floor 1 drops keywords whose spend is too small to act on. Floor 2 drops keywords for which a zero-order day is normal: a keyword whose T-1 clicks, at its own T-30 conversion rate, would be expected to bring in fewer than `min_expected_orders` orders has not shown an anomaly by bringing in none. `conversions_t30` and `clicks_t30` are the T-30 window as RSC-01 returns it (it ends on T-1).
+
+Count the keywords that met the first three Type 2 conditions but failed a floor, and give that count in one line under the table ("51 zero-conversion keywords under the floors (spend under 5 or under 1.0 expected order) not listed"). Do not list them.
 
 ### Step 4b — Intraday budget usage check (optional, live)
 
@@ -226,9 +254,10 @@ Three elements:
 ### Step 9 — Self-Review
 
 - [ ] Two anomaly types checked (CI breach AND zero conversions)
-- [ ] T-1 CI bounds from `anomaly_detection_settings` (not hardcoded)
+- [ ] Type 1 percentile levels from `anomaly_detection_settings` (not hardcoded), applied across this account's keyword ratios (Step 3), never compared with a keyword's dollars or ACoS directly
 - [ ] Pullback threshold / acos_target from the calibration card (Step 1.5); any derived/fallback default labeled
 - [ ] Material history filter applied to zero-conversion flag
+- [ ] Both Type 2 floors applied (`min_t1_spend` AND `min_expected_orders`), their values (and "default" where defaulted) stated in the header, and the count of keywords under the floors given
 - [ ] Structural events cross-referenced
 - [ ] Paused campaigns excluded
 - [ ] Excess Spend computed per keyword
@@ -247,7 +276,7 @@ Compose the sidecar input JSON (write to a temp file, then call the harness):
 // /tmp/rsc-sidecar-input.json
 {
   "skill": "mx-runaway-spend-check",
-  "skill_version": "0.3.1",
+  "skill_version": "0.3.2",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",     // T-1 date (yesterday)
@@ -260,7 +289,9 @@ Compose the sidecar input JSON (write to a temp file, then call the harness):
     "attribution_window_days": 0,
     "posture_stance": "scale|efficiency|defend|clear_bleed",
     "posture_multiplier": 0,
-    "bid_health_pullback_threshold_pct": 0   // pullback_threshold_pct resolved in Step 1.5 (whole %; your set value, else derived/fallback)
+    "bid_health_pullback_threshold_pct": 0,  // pullback_threshold_pct resolved in Step 1.5 (whole %; your set value, else derived/fallback)
+    "min_t1_spend": 0,                       // Type 2 floor 1 resolved in Step 1.5 (account currency; default 5)
+    "min_expected_orders": 0                 // Type 2 floor 2 resolved in Step 1.5 (orders; default 1.0)
   },
   "headline_metrics": {
     "runaway_count": 0,
@@ -302,14 +333,15 @@ The sidecar lives at `~/.mixshift/clients/<brand>/runs/mx-runaway-spend-check/<d
 
 - **T-30 baseline always** — never compare single days to other single days
 - **Material history check required** — zero conversions on low-spend keywords are noise
+- **Type 2 floors, both required** — a zero-conversion keyword is flagged only if its T-1 spend is at least `min_t1_spend` (default 5 in the account's currency) AND its expected orders (T-1 clicks × T-30 conversion rate) are at least `min_expected_orders` (default 1.0). Defaults are labeled in output; the calibration card sets either one
 - **Structural events checked first** — context can downgrade severity
 - **Paused campaigns excluded** — bid actions have no effect
-- **CI bounds from settings** — never hardcode percentiles
+- **CI bounds from settings** — never hardcode percentiles. DHC-04's limits are account-level percentile levels (e.g. 97.5 / 2.5), one row per metric, not per-keyword bands: Type 1 applies them across this account's keyword spend and ACoS ratios (Step 3), with `min_t1_spend` as its spend guard and at least 20 keywords per band
 - **Proportionality matters** — 2% of spend is noise; 25% is systemic
 
 ## Output Format
 
-1. Header (account name, run date, T-1 date, CI sensitivity)
+1. Header (account name, run date, T-1 date, CI sensitivity: percentile levels and the resulting ratio bands, Type 2 floors with "default" where defaulted)
 2. Flagged keywords table (sorted by excess spend, top 20)
 3. Summary metrics and proportionality check
 4. Bottom Line with keyword count and recommendation
