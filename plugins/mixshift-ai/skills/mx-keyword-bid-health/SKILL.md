@@ -6,7 +6,7 @@ description: >
   keyword-level bid optimization review. Surfaces high-ACOS bid reduction
   candidates and scale opportunities with proven conversion volume.
 metadata:
-  version: "0.6.0"
+  version: "0.7.0"
   author: "MixShift"
 trigger_phrases:
   - run keyword bid review
@@ -66,6 +66,8 @@ Run this skill to get a weekly keyword-level bid optimization analysis. Two exce
 4. **Watch List** — zero-order keywords with too little evidence to cut yet (under the minimum-evidence floor)
 
 Output tells you which keywords to cut, which to grow, which to evaluate for pause, and which to keep watching before any cut.
+
+**Scope: keyword targets only.** The review reads Sponsored Products and Sponsored Brands keywords (`recordType = 'Keyword Targeting'`, cost-per-click). Auto targets, manual product targets, Sponsored Brands theme and product targets, Sponsored Display targets and keywords billed by impression are not reviewed. Every output says so with the coverage line (Step 2.5): the share of trailing-30d enabled-campaign spend the review covered and the share it did not.
 
 ---
 
@@ -128,16 +130,39 @@ Executes:
 - **KBH-01a** — T-7 keyword performance (same columns, _t7 suffix)
 - **KBH-02** — Current bid + Amazon bid guidance (SuggestedBid, BidRangeStart, BidRangeEnd) per enabled keyword
 - **KBH-03** — Lifetime keyword performance
+- **KBH-04** — Coverage denominator: trailing-30d spend on enabled campaigns by targeting surface (`surface`, `in_kbh_scope`, `spend_t30`, `campaigns`)
 
 Artifacts:
 - `~/.mixshift/clients/<brand-slug>/runs/mx-keyword-bid-health/<date>/data.json` — full machine-readable
 - `~/.mixshift/clients/<brand-slug>/runs/mx-keyword-bid-health/<date>/data.md` — capped markdown summary
 
-Read `data.md` for analysis. If any query failed (exit code 2), surface the failing IDs + friendly errors and stop.
+Read `data.md` for analysis. If any query failed (exit code 2), surface the failing IDs + friendly errors and stop. The one exception is KBH-04: when it is the only failed query, continue the review and print the coverage line as "Coverage: not measured (KBH-04 failed: <error>)".
+
+### Step 2.5 — Coverage (what this review covers)
+
+This review reads keyword targets only, so state how much of the account's spend that is. From KBH-04 (one row per surface):
+```
+total_spend      = SUM(spend_t30)                           # every surface
+reviewed_spend   = SUM(spend_t30 WHERE in_kbh_scope = 1)    # sp_keywords, sb_keywords, other_keywords
+not_reviewed     = total_spend - reviewed_spend
+spend_reviewed_pct     = round(100 × reviewed_spend / total_spend, 1)
+spend_out_of_scope_pct = round(100 × not_reviewed / total_spend, 1)
+```
+Name each not-reviewed surface in plain words: `sp_auto_targets` "SP auto targets", `sp_product_targets` "SP product targets", `sb_theme_targets` "SB theme targets", `sb_product_targets` "SB product targets", `sd_targets` "SD targets", `keywords_vcpm` "keywords billed by impression", `other_targets` "other targets".
+
+**Coverage line** (print it exactly in this shape; list only surfaces with spend, largest first):
+```
+Reviewed: SP and SB keywords, X% of trailing-30d enabled-campaign spend ($A of $T). Not reviewed: Y% ($B): SP auto targets $..., SP product targets $..., SD targets $....
+```
+- When `not_reviewed` is 0: "Reviewed: SP and SB keywords, 100% of trailing-30d enabled-campaign spend ($T)."
+- When KBH-04 returns no rows (no enabled-campaign spend in the window): "Coverage: no enabled-campaign spend in the last 30 days." Leave both percentages out of the sidecar.
+- Cross-check: `reviewed_spend` should equal the total of KBH-01 `spend_t30` (same rows, same window). If they differ by more than 1%, add "(coverage figures differ from the keyword table by Z%)" to the line.
+
+The coverage line informs; it never changes a bucket, a recommended bid or the verdict (Step 7). Campaign types with no target rows (Full-Funnel, Review Requests, Sponsored TV) are not in this spend.
 
 ### Step 3 — Classify keywords
 
-For each keyword, join the four query outputs on `(KeywordText, MatchType, CampaignName, AdGroupName)` and classify. `MatchType` arrives lowercase from every KBH query (normalized with `LOWER()` at the SQL layer, because the two warehouse source tables disagree on letter case; an exact-case join across them matches zero rows). If you write any ad-hoc variant of these queries, apply the same normalization before joining.
+For each keyword, join the four keyword query outputs (KBH-01, KBH-01a, KBH-02, KBH-03; KBH-04 is the coverage denominator and is not joined) on `(KeywordText, MatchType, CampaignName, AdGroupName)` and classify. `MatchType` arrives lowercase from every KBH query (normalized with `LOWER()` at the SQL layer, because the two warehouse source tables disagree on letter case; an exact-case join across them matches zero rows). If you write any ad-hoc variant of these queries, apply the same normalization before joining.
 
 **Minimum-evidence floor (zero-order keywords) — apply BEFORE the Excess Spend formula.** A keyword with no ad sales in T-30 has no ACoS to judge, so one or two unlucky clicks must not count as a bleed. Compute once per run:
 ```
@@ -247,6 +272,8 @@ Annotations color the recommendation; they do not zero it out.
 
 ### Step 6 — Compose output
 
+Start the output with the header, and put the coverage line from Step 2.5 in it, right under the account and run date, before any table.
+
 Four tables, each capped at top 20 by sort key. Show all columns; right-align numerics.
 
 **Table 1 — High ACOS (bid cut candidates):**
@@ -284,7 +311,7 @@ Keyword A is the reported case: one click and no order used to earn the full cut
 
 ### Step 7 — Compute verdict
 
-Watch-list keywords are not pullbacks and do not count toward the verdict.
+Watch-list keywords are not pullbacks and do not count toward the verdict. Neither does coverage (Step 2.5): the verdict is about the keywords reviewed, and the coverage line says how much of spend that is.
 
 ```
 total = pullback_count + scale_count
@@ -296,7 +323,9 @@ else:                               verdict = GREEN
 
 ### Step 8 — Bottom Line
 
-Three sentences:
+Open with the coverage line from Step 2.5, as written there, so the verdict is never read as a review of the whole account.
+
+Then three sentences:
 1. **Bid cut totals** — "X keywords flagged for bid cuts. $Y in excess spend at risk."
 2. **Scale opportunities** — "Z keywords with proven efficiency available for bid raises ($W ad sales)."
 3. **Dormant counsel** — "K keywords went dark in T-7 with prior material spend — review for pause."
@@ -310,6 +339,7 @@ Add up to two sentences referencing:
 
 ### Step 9 — Self-Review
 
+- [ ] Coverage line (Step 2.5) in the header and the Bottom Line, with both the reviewed and the not-reviewed share of trailing-30d enabled-campaign spend
 - [ ] All four buckets surfaced (or explicitly noted empty)
 - [ ] Minimum-evidence floor applied before "no ad sales = all spend is excess": no zero-order keyword under the floor has a cut
 - [ ] T-7 pace gate applied to every cut; each skipped or softened row says so in its Note
@@ -331,7 +361,7 @@ Compose the input JSON (write to a temp file, then invoke the harness):
 // /tmp/kbh-sidecar-input.json
 {
   "skill": "mx-keyword-bid-health",
-  "skill_version": "0.6.0",
+  "skill_version": "0.7.0",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",   // T-1 (yesterday) for daily-recency analyses
@@ -359,13 +389,16 @@ Compose the input JSON (write to a temp file, then invoke the harness):
     "pace_softened_count": 0,
     "total_excess_spend": 0,
     "scale_adsales_t30": 0,
-    "dormant_spend_t30": 0
+    "dormant_spend_t30": 0,
+    "spend_reviewed_pct": 0,       // Step 2.5; leave out when coverage was not measured
+    "spend_out_of_scope_pct": 0    // Step 2.5; leave out when coverage was not measured
   },
   "sql_calls": [
     {"id": "KBH-01",  "params": {"seller_id": 0, "run_date": "YYYY-MM-DD", "lookback_days": 30}},
     {"id": "KBH-01a", "params": {"seller_id": 0, "run_date": "YYYY-MM-DD"}},
     {"id": "KBH-02",  "params": {"seller_id": 0}},
-    {"id": "KBH-03",  "params": {"seller_id": 0}}
+    {"id": "KBH-03",  "params": {"seller_id": 0}},
+    {"id": "KBH-04",  "params": {"seller_id": 0, "run_date": "YYYY-MM-DD", "lookback_days": 30}}
   ],
   "artifacts": {
     "report_html_path": "<path-to-rendered-output>"
@@ -396,10 +429,11 @@ Sidecars accumulate read-only for retrospective inspection. Compare the current 
 - **No cut without evidence** — a zero-order keyword under the minimum-evidence floor goes to the Watch List, never to a cut
 - **No full cut on falling spend** — the T-7 pace gate skips or softens a cut when T-7 daily spend is below the T-30 pace
 - **Top 20 per bucket in output** — full row data lives in `data.json`
+- **Coverage is always stated** — every output carries the Step 2.5 coverage line (reviewed and not-reviewed shares of trailing-30d enabled-campaign spend); it never changes a bucket, a bid or the verdict
 
 ## Output Format
 
-1. Header (account, run date, posture, pullback/scale thresholds, evidence floor)
+1. Header (account, run date, coverage line, posture, pullback/scale thresholds, evidence floor)
 2. Table 1: High ACOS (bid cuts, top 20)
 3. Table 2: Scale Opportunities (bid raises, top 20)
 4. Table 3: Dormant Keywords (top 20)

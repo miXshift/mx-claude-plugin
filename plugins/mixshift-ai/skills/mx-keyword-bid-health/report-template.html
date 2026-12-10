@@ -74,6 +74,8 @@
                font-weight:700; padding:1px 5px; border-radius:3px; letter-spacing:.3px;
                text-transform:uppercase; margin-bottom:2px; }
   .dormant-note { font-size: 11px; color: #888; }
+  .coverage-line { font-size: 12px; color: #333; background: #eef3fc; border: 1px solid #c9d8f2;
+                    border-radius: 4px; padding: 6px 10px; margin-bottom: 16px; }
 </style>
 </head>
 <body>
@@ -108,8 +110,15 @@
   Run date: [YYYY-MM-DD] &nbsp;|&nbsp; T-30 window: [start] to [end] &nbsp;|&nbsp;
   SellerID: [id] ([SC|VC]) &nbsp;|&nbsp; ACOS target: [X]% &nbsp;|&nbsp;
   Posture: [stance] ([multiplier]&times; multiplier) &nbsp;|&nbsp;
-  Skill: mx-keyword-bid-health v0.6.0 &nbsp;|&nbsp;
+  Skill: mx-keyword-bid-health v0.7.0 &nbsp;|&nbsp;
   Evidence floor: [N] clicks and [X]&times; target cost per order ($[F.FF])[ (default)]
+</div>
+
+<!-- Coverage line (SKILL.md Step 2.5, from KBH-04). Always shown, before any table. -->
+<div class="coverage-line">
+  <b>Coverage:</b> Reviewed: SP and SB keywords, [X]% of trailing-30d enabled-campaign spend
+  ($[A] of $[T]). Not reviewed: [Y]% ($[B]): [SP auto targets $[...], SP product targets $[...],
+  SD targets $[...]]. This review does not look at auto, product or SD targets.
 </div>
 
 <div class="card-row">
@@ -143,6 +152,9 @@
 <!-- Bottom Line -->
 <div class="bottom-line">
   <h3>Bottom Line</h3>
+  <p><b>Coverage:</b> Reviewed: SP and SB keywords, [X]% of trailing-30d enabled-campaign spend
+  ($[A] of $[T]). Not reviewed: [Y]% ($[B]): [SP auto targets $[...], SP product targets $[...],
+  SD targets $[...]].</p>
   <p><b>High ACOS ([N] keywords):</b> [summary]</p>
   <p><b>Scale Opportunities ([N] keywords):</b> [summary]</p>
   <p><b>Dormant ([N] keywords):</b> [summary]</p>
