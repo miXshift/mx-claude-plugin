@@ -948,8 +948,19 @@ function summarizePayload(e: WireTimelineEvent): string {
   if (docType !== null) parts.push(`doc:${docType}`);
   const entity = pick('entity_type');
   if (entity !== null) {
-    const ids = Array.isArray(p.entity_ids) ? p.entity_ids.length : null;
-    parts.push(ids !== null ? `${entity}×${ids}` : entity);
+    // `items_count` is the size of the change set. `entity_ids` is every distinct
+    // campaign, ad group and keyword id found in the request (parent ids on a
+    // create, capped at 50), so its length is not an item count (mx-ops#27).
+    // Older events without `items_count` show the ids as references, and the
+    // stored event is not rewritten.
+    const items = p.items_count;
+    if (typeof items === 'number' && Number.isInteger(items) && items >= 0) {
+      parts.push(`${entity}×${items}`);
+    } else if (Array.isArray(p.entity_ids) && p.entity_ids.length > 0) {
+      parts.push(`${entity}  refs×${p.entity_ids.length}`);
+    } else {
+      parts.push(entity);
+    }
   }
   const operation = pick('operation');
   if (operation !== null) parts.push(operation);
