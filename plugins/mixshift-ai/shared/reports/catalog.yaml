@@ -778,11 +778,15 @@ reports:
     report_options: []
     parse_hints: TSV with header row; star rating + free-text comment columns.
     notes: >-
-      Amazon CANCELS this report when the seller has no 1 to 3 star feedback in the window (its documented
-      "no data to return" cancel), so a CANCELLED result here is good news, not a failure or an access problem:
-      say "no negative or neutral feedback in this window", never "not supplied by Amazon". The same request
-      returns the same answer until a 1 to 3 star rating arrives, so do not retry it. An access problem would be
-      refused when the report is requested, not cancelled after processing.
+      Amazon CANCELS this report when the seller has no 1 to 3 star feedback in the window (Amazon documents
+      "No data can be found for the report" as a reason it cancels a report), so a CANCELLED result here is good
+      news, not a failure or an access problem: say "no negative or neutral feedback in this window", never "not
+      supplied by Amazon". The same request returns the same answer until a 1 to 3 star rating arrives, so do not
+      retry it. An access problem would be refused when the report is requested, not cancelled after processing.
+      The failure headline says FATAL for both outcomes; only the detail tells them apart. Read it with --json
+      (report poll <runId> --json; on a finished run this does not call Amazon again): "ended in status
+      CANCELLED" is this no-feedback case. If it says FATAL, or you cannot see the status, treat it as a failed
+      pull, not as no feedback.
 
   # =========================================================================
   # Tax (VAT / GST)
