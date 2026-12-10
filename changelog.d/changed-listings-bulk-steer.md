@@ -3,4 +3,4 @@
   listing call, which for a catalog-sized check ran past the request limit and
   failed most calls as rate-limited. It now points a many-SKU check at the paged
   listings search (20 SKUs per call) and says to wait out a rate limit instead of
-  resending the same call (mx-ops#603).
+  resending the same call.
