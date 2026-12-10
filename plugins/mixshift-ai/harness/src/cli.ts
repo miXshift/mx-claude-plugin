@@ -115,7 +115,7 @@ import {
 import { loadProfile } from './lib/profile/load.js';
 import { saveProfile } from './lib/profile/save.js';
 import { redactArgs } from './lib/telemetry/redact.js';
-import { commandToken, subcommandToken } from './lib/telemetry/command-names.js';
+import { commandNames } from './lib/telemetry/command-names.js';
 
 const program = new Command();
 
@@ -289,9 +289,11 @@ async function trackLifecycleEvents(dataDir: string | undefined): Promise<void> 
         // redactor, so a token that is not a registered command, subcommand,
         // alias or bare flag (a path, a set id, a keyword) is '(other)'. An
         // alias (`data tables`) counts under the command it runs
-        // (`list-tables`), so usage sweeps see one bucket.
-        cmd: commandToken(program, process.argv[2]),
-        subcmd: subcommandToken(program, process.argv[2], process.argv[3]),
+        // (`list-tables`), so usage sweeps see one bucket. Leading root
+        // options (`--json`, `--verbose`, `--data-dir <path>`,
+        // `--surface <surface>`) are skipped first, so `--json data query`
+        // records `data` / `query`, not `--json` (mx-ops#25).
+        ...commandNames(program, process.argv.slice(2)),
         args: redactArgs(process.argv.slice(2)),
       },
     }, dataDir);
