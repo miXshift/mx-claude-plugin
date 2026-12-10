@@ -228,7 +228,7 @@ export function registerLabelsCommands(program: Command): void {
     .option('--field <key>', 'a field key from `labels fields` (for example item_group); needs --value')
     .option('--value <text>', 'the exact value to match, case and spacing included; needs --field')
     .option('--limit <n>', `rows a page, 1 to ${PAGE_MAX} (default ${DEFAULT_PAGE})`)
-    .option('--cursor <cursor>', 'continue from the next_cursor of a previous page of the same search')
+    .option('--cursor <cursor>', 'continue from the next_cursor of the previous page of the SAME search (same account, entity, field and value); never reuse one across accounts or searches')
     .option('--all', `follow every page, up to ${ALL_CAP} rows; says when it stopped and how to continue`)
     .action(async (opts: { account: string; entity?: string; field?: string; value?: string; limit?: string; cursor?: string; all?: boolean }, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
@@ -244,6 +244,7 @@ export function registerLabelsCommands(program: Command): void {
       if (limit === null) return badInput(limitMessage(), root);
       const filter = opts.field !== undefined ? { field: opts.field, value: opts.value as string } : {};
       const base = { account: Number(account), entity, has_filter: opts.field !== undefined, all: !!opts.all };
+      if (await refuseNoNextPage(opts.cursor, 'search', startedAt, root, base)) return;
       const fetchPage = (cursor: string | undefined) => labelsList({ account, entity, ...filter, ...(cursor !== undefined ? { cursor } : {}), limit }, { dataDirOverride: root.dataDir });
       const paged = await collectPages<LabelRow, LabelsPage>(fetchPage, { cap: opts.all ? ALL_CAP : 1, ...(opts.cursor !== undefined ? { cursor: opts.cursor } : {}) });
       if (isLabelsFailure(paged)) return fail(paged, 'search', startedAt, root, base);
@@ -285,7 +286,7 @@ export function registerLabelsCommands(program: Command): void {
     .requiredOption('--account <id>', 'legacy seller id (digits), from `mixshift amazon merchants`')
     .option('--entity <entity>', 'item or campaign (default: both)')
     .option('--limit <n>', `rows a page, 1 to ${PAGE_MAX} (default ${DEFAULT_PAGE})`)
-    .option('--cursor <cursor>', 'continue from the next_cursor of a previous page')
+    .option('--cursor <cursor>', 'continue from the next_cursor of the previous page of the SAME drift read (same account and entity); never reuse one across accounts or reads')
     .option('--all', `follow every page, up to ${ALL_CAP} rows; says when it stopped and how to continue`)
     .action(async (opts: { account: string; entity?: string; limit?: string; cursor?: string; all?: boolean }, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
@@ -298,6 +299,7 @@ export function registerLabelsCommands(program: Command): void {
       const limit = parseLimit(opts.limit, opts.all ? PAGE_MAX : DEFAULT_PAGE);
       if (limit === null) return badInput(limitMessage(), root);
       const base = { account: Number(account), entity: entity ?? 'both', all: !!opts.all };
+      if (await refuseNoNextPage(opts.cursor, 'drift', startedAt, root, base)) return;
       const fetchPage = (cursor: string | undefined) => labelsDrift({ account, ...(entity ? { entity } : {}), ...(cursor !== undefined ? { cursor } : {}), limit }, { dataDirOverride: root.dataDir });
       const paged = await collectPages<DriftRow, LabelsDriftPage>(fetchPage, { cap: opts.all ? ALL_CAP : 1, ...(opts.cursor !== undefined ? { cursor: opts.cursor } : {}) });
       if (isLabelsFailure(paged)) return fail(paged, 'drift', startedAt, root, base);
@@ -343,6 +345,8 @@ export function registerLabelsCommands(program: Command): void {
       if (!account) return badInput(accountMessage(), root);
       const limit = parseLimit(opts.limit, opts.all ? PAGE_MAX : DEFAULT_PAGE);
       if (limit === null) return badInput(limitMessage(), root);
+      // Before the "not both" check, so `--since X --cursor null` is the loop refusal (and is recorded), not a usage error.
+      if (await refuseNoNextPage(opts.cursor, 'changes', startedAt, root, { account: Number(account), has_since: opts.since !== undefined, all: !!opts.all })) return;
       if (opts.since !== undefined && opts.cursor !== undefined) return badInput('Pass --since to start a feed, or --cursor to continue one, not both.', root);
       let since: string | undefined;
       if (opts.since !== undefined) {
@@ -475,10 +479,38 @@ export function badInput(message: string, root: RootOptions): void {
   process.exitCode = 1;
 }
 
+/** The reason token of a cursor the service refused (mx-ops#604). */
+const CURSOR_INVALID = 'cursor_invalid';
+const CURSOR_HINT = 'Run the same command again without --cursor to start from the first page (add --all to read every page). Never reuse a cursor across accounts or searches.';
+/** `labels changes` replays from the oldest change when restarted without a cursor, so it restarts from a time. */
+const CURSOR_HINT_CHANGES = 'Start the feed again with --since <UTC time> instead of --cursor (without --since it replays from the oldest change). Never reuse a cursor across accounts.';
+const NO_NEXT_PAGE = 'There is no next page: next_cursor was null on the last page, so you already have every row. Stop paging.';
+
+/**
+ * What a script prints when it passes the last page's null next_cursor back as text, or an empty value. A real cursor is
+ * a long token that starts with "eyJ", so none of these is one. Refused before any call, and recorded so a local loop shows.
+ */
+async function refuseNoNextPage(cursor: string | undefined, kind: CallKind, startedAt: number, root: RootOptions, base: Record<string, unknown>): Promise<boolean> {
+  if (cursor === undefined || !/^(|null|none|undefined|nil|false)$/i.test(cursor.trim())) return false;
+  await trackLabels(kind, 'failed', startedAt, root.dataDir, { ...base, kind_failed: 'invalid_input', reason: CURSOR_INVALID, cause: 'no_next_page' });
+  if (root.json) writeJson({ status: 'error', failure_kind: 'invalid_input', reason: CURSOR_INVALID, cause: 'no_next_page', retryable: false, message: NO_NEXT_PAGE });
+  else process.stderr.write(`error: ${NO_NEXT_PAGE}\n`);
+  process.exitCode = 1;
+  return true;
+}
+
+const cursorHint = (kind: CallKind): string => (kind === 'changes' ? CURSOR_HINT_CHANGES : CURSOR_HINT);
+
 async function fail(failure: LabelsFailure, kind: CallKind, startedAt: number, root: RootOptions, base: Record<string, unknown>): Promise<void> {
+  const cursorRefused = failure.reason === CURSOR_INVALID;
   await trackLabels(kind, 'failed', startedAt, root.dataDir, {
     ...base,
     kind_failed: failure.kind,
+    // The service's stable reason token, and for a refused cursor its fixed sentence (it never carries the cursor,
+    // a label or an id). Other failures keep their text out of telemetry: it can name a field or a value.
+    ...(failure.reason ? { reason: failure.reason } : {}),
+    ...(failure.cause ? { cause: failure.cause } : {}),
+    ...(cursorRefused ? { message: failure.friendly.slice(0, 300) } : {}),
     ...(failure.httpStatus ? { http_status: failure.httpStatus } : {}),
     ...(failure.unrecognizedKind ? { unrecognized_kind: failure.unrecognizedKind } : {}),
     ...(failure.retryable !== undefined ? { retryable: failure.retryable } : {}),
@@ -490,9 +522,12 @@ async function fail(failure: LabelsFailure, kind: CallKind, startedAt: number, r
       message: failure.friendly,
       detail: failure.message,
       http_status: failure.httpStatus,
-      retryable: failure.retryable,
+      ...(cursorRefused ? {} : { retryable: failure.retryable }),
       invalid_params: failure.invalidParams,
       unrecognized_kind: failure.unrecognizedKind,
+      reason: failure.reason,
+      cause: failure.cause,
+      ...(cursorRefused ? { retryable: false, hint: cursorHint(kind) } : {}),
     });
   } else if (failure.kind === 'not_enabled') {
     // Not a fault: the service is being turned on account by account. One plain sentence.
@@ -500,6 +535,7 @@ async function fail(failure: LabelsFailure, kind: CallKind, startedAt: number, r
   } else {
     process.stderr.write(`\n✗ ${failure.friendly}\n`);
     if (failure.message && failure.message !== failure.friendly) process.stderr.write(`  ${failure.message}\n`);
+    if (cursorRefused) process.stderr.write(`  ${cursorHint(kind)}\n`);
     if (failure.kind === 'not_found') process.stderr.write('  Run `mixshift amazon merchants` for the account ids you can use (the legacySellerId).\n');
   }
   process.exitCode = exitCodeForLabelsKind(failure.kind);

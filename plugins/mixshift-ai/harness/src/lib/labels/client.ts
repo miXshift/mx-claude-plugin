@@ -251,6 +251,10 @@ export interface LabelsFailure {
   retryable?: boolean;
   /** Parameter names a bad_params answer is about. */
   invalidParams?: string[];
+  /** The service's stable reason token (for example `cursor_invalid`), when it sent one in the lowercase-and-underscore form. Never free text. */
+  reason?: string;
+  /** The service's machine token for which problem it is (for example `other_account`), same form as `reason`. */
+  cause?: string;
   /** The service sent a kind this build does not know (contract drift). */
   unrecognizedKind?: string;
   /**
@@ -698,12 +702,17 @@ function toLabelsFailure(json: Record<string, unknown>, httpStatus: number): Lab
   const friendly = sentence ?? reasonFriendly ?? (httpStatus === 404 && kind === 'unknown' ? defaultFriendly('route_missing') : defaultFriendly(kind));
   const issues = parseRouteIssues(json.issues);
   const message = typeof json.message === 'string' ? cleanServerText(json.message) : issues?.detail;
+  const token = (v: unknown): string | undefined => (typeof v === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(v) ? v : undefined);
+  const reason = token(json.reason);
+  const cause = token(json.cause);
   return {
     ok: false,
     kind,
     friendly,
     httpStatus,
     ...(message !== undefined ? { message } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+    ...(cause !== undefined ? { cause } : {}),
     ...(json.retryable === true ? { retryable: true } : {}),
     ...(recognized ? {} : { unrecognizedKind: rawKind || '(absent)' }),
     ...(issues && issues.paths.length > 0 ? { invalidParams: issues.paths } : {}),

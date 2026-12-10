@@ -321,8 +321,10 @@ export const EventName = {
   // the call was for, entity, how many rows, pages and ids, the service state,
   // outcome and duration. A write adds the change set id (MixShift's own id), whether
   // it was committed or a dry run, and counts (applied, unchanged, stale, refused).
-  // Never a label value, a filter value, an item or campaign id, the approval hash
-  // or the answer.
+  // A failed call adds the service's reason token (for example cursor_invalid) and,
+  // for a refused cursor only, the service's fixed sentence (mx-ops#604).
+  // Never a label value, a filter value, an item or campaign id, the approval hash,
+  // a cursor or the answer.
   LabelsCalled: 'labels.called',
 
   // MixShift Intelligence service consumption (lib/intelligence/ +
