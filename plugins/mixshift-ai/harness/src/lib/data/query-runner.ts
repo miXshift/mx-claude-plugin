@@ -58,6 +58,13 @@ export type DataQueryFailureKind =
   | 'unknown_query'
   | 'bad_params'
   | 'missing_params'
+  // The server parsed the SQL but refused a value or construct in it: a bad
+  // DATETIME literal, a GROUP BY that does not cover a selected column, a
+  // LIMIT inside an IN subquery, ... (the MySQL codes in QUERY_INVALID_CODES).
+  // The plugin names it; mx-gateway src/db/run-query.ts still returns these as
+  // `unknown` with the code in `raw_code`, and the datahub paths upgrade them
+  // here. `unknown` is left for a failure that carries no such code (mx-ops#185).
+  | 'query_invalid'
   | 'unknown';
 
 export interface DataQuerySuccess<Row> {
@@ -463,6 +470,76 @@ export function syntaxErrorGuidance(
     }
   }
   return friendly;
+}
+
+/**
+ * MySQL codes for a statement that parsed but was refused for a value or a
+ * construct in it (mx-ops#185). These map to kind `query_invalid` on the mysql
+ * path (classify) and, when the server sends kind `unknown` with one of these
+ * as `raw_code`, on the datahub paths.
+ */
+export const QUERY_INVALID_CODES: ReadonlySet<string> = new Set([
+  'ER_WRONG_VALUE', // 1525 Incorrect DATETIME value: '...'
+  'ER_TRUNCATED_WRONG_VALUE', // 1292 Truncated incorrect DATE value / Incorrect datetime value
+  'ER_TRUNCATED_WRONG_VALUE_FOR_FIELD', // 1366
+  'ER_WRONG_GROUP_FIELD', // 1056
+  'ER_WRONG_FIELD_WITH_GROUP', // 1055 not in GROUP BY (ONLY_FULL_GROUP_BY)
+  'ER_MIX_OF_GROUP_FUNC_AND_FIELDS', // 1140
+  'ER_INVALID_GROUP_FUNC_USE', // 1111
+  'ER_NOT_SUPPORTED_YET', // 1235 e.g. LIMIT inside an IN subquery
+  'ER_NON_UNIQ_ERROR', // 1052 ambiguous column
+  'ER_WRONG_ARGUMENTS', // 1210
+  'ER_WRONG_PARAMCOUNT_TO_NATIVE_FCT', // 1582
+  'ER_OPERAND_COLUMNS', // 1241
+  'ER_SUBQUERY_NO_1_ROW', // 1242
+  'ER_DATA_OUT_OF_RANGE', // 1690
+  'ER_CANT_AGGREGATE_2COLLATIONS', // 1267
+]);
+
+/**
+ * The plugin's kind for a failure the server classified as `kind`: a server
+ * `unknown` that carries a code from QUERY_INVALID_CODES becomes
+ * `query_invalid`. Every other kind is returned unchanged.
+ */
+export function queryInvalidKind(kind: string, rawCode: string | undefined): string {
+  if (kind === 'unknown' && rawCode !== undefined && QUERY_INVALID_CODES.has(rawCode)) {
+    return 'query_invalid';
+  }
+  return kind;
+}
+
+const WRONG_TEMPORAL_VALUE_RE = /incorrect (datetime|date|timestamp|time) value: '([^']*)'/i;
+const DATE_TOKEN_RE = /\d{4}-\d{1,2}-\d{1,2}/g;
+
+/**
+ * Next step for a wrong date or time value, so the agent fixes the literal
+ * instead of running the same query again (mx-ops#185: one literal holding two
+ * dates, `'2026-10-01 2026-10-18'`, was repeated 20 times). Names the
+ * offending literal; when it holds two date-shaped tokens, says to quote each
+ * date separately. Every other failure is returned unchanged.
+ * Copy rule: no em dashes (customer-facing).
+ */
+export function queryInvalidGuidance(
+  friendly: string,
+  failure: { kind: string; raw_code?: string; message?: string },
+): string {
+  if (failure.kind !== 'query_invalid') return friendly;
+  if (failure.raw_code !== 'ER_WRONG_VALUE' && failure.raw_code !== 'ER_TRUNCATED_WRONG_VALUE') return friendly;
+  const m = WRONG_TEMPORAL_VALUE_RE.exec(`${failure.message ?? ''} ${friendly}`);
+  if (!m) return friendly;
+  const type = m[1]!.toUpperCase();
+  const literal = m[2]!;
+  const dates = literal.match(DATE_TOKEN_RE) ?? [];
+  if (dates.length >= 2) {
+    return (
+      `${friendly}\nThe ${type} literal '${literal}' holds two values in one literal; quote each date separately, ` +
+      `for example \`BETWEEN '${dates[0]}' AND '${dates[1]}'\`.`
+    );
+  }
+  return (
+    `${friendly}\nThe ${type} literal '${literal}' is not a valid ${type}. ` +
+    "Write it as 'YYYY-MM-DD' (or 'YYYY-MM-DD HH:MM:SS') and fix the literal before running the query again."
+  );
 }
 
 /**
@@ -1587,7 +1664,10 @@ async function runMysqlQuery<Row>(
     const classified = classify(err);
     const failure: DataQueryFailure = {
       ...classified,
-      friendly: syntaxErrorGuidance(classified.friendly, classified, sql, options.query_shape?.table),
+      friendly: queryInvalidGuidance(
+        syntaxErrorGuidance(classified.friendly, classified, sql, options.query_shape?.table),
+        classified,
+      ),
     };
     void track(
       {
@@ -1790,20 +1870,26 @@ async function runDatahubQuery<Row>(
     // Failure envelope. `message` stays the raw server text (isServiceCapFailure
     // matches it to trigger pagination); only `friendly` is upgraded to the
     // educational cap guidance for the two output-size caps, and `kind` is kept
-    // verbatim so telemetry buckets are unchanged.
-    const serverKind = json.kind ?? 'unknown';
+    // verbatim so telemetry buckets are unchanged, except a server `unknown`
+    // that carries a semantic MySQL code, which becomes `query_invalid`
+    // (mx-ops#185; see QUERY_INVALID_CODES).
+    const serverKind = queryInvalidKind(json.kind ?? 'unknown', json.raw_code);
     const serverFriendly = json.friendly ?? json.message ?? 'Query failed';
+    const guidanceInput = { kind: serverKind, raw_code: json.raw_code, message: json.message };
     const failure: DataQueryFailure = {
       ok: false,
       kind: serverKind as DataQueryFailureKind,
       table_name: json.table_name,
       raw_code: json.raw_code,
       message: json.message ?? 'Query failed',
-      friendly: syntaxErrorGuidance(
-        capFriendlyMessage(serverKind, serverFriendly),
-        { kind: serverKind, raw_code: json.raw_code, message: json.message },
-        sql,
-        options.query_shape?.table,
+      friendly: queryInvalidGuidance(
+        syntaxErrorGuidance(
+          capFriendlyMessage(serverKind, serverFriendly),
+          guidanceInput,
+          sql,
+          options.query_shape?.table,
+        ),
+        guidanceInput,
       ),
       durationMs,
       // Cap-rejection size hints (Track B), when the service provides them.
@@ -2017,7 +2103,7 @@ export async function runNamedQuery<Row = Record<string, unknown>>(
 
     const failure: DataQueryFailure = {
       ok: false,
-      kind: (json.kind ?? 'unknown') as DataQueryFailureKind,
+      kind: queryInvalidKind(json.kind ?? 'unknown', json.raw_code) as DataQueryFailureKind,
       table_name: json.table_name,
       raw_code: json.raw_code,
       missing_params: json.missing_params,
@@ -2304,7 +2390,8 @@ function clientBudgetTimeout(
 // Error classification
 // -----------------------------------------------------------------------
 
-function classify(err: unknown): DataQueryFailure {
+/** Classify a mysql2 error from the direct-MySQL path. Exported for tests. */
+export function classify(err: unknown): DataQueryFailure {
   const e = err as { code?: string; errno?: number; message?: string; sqlMessage?: string };
   const message = e.sqlMessage ?? e.message ?? String(err);
   const code = e.code;
@@ -2391,6 +2478,15 @@ function classify(err: unknown): DataQueryFailure {
       friendly:
         'Could not reach the warehouse host. Check your network and, if you ' +
         "connect through a VPN or allowlist, that this machine's IP is still allowed.",
+    };
+  }
+  if (code !== undefined && QUERY_INVALID_CODES.has(code)) {
+    return {
+      ok: false,
+      kind: 'query_invalid',
+      raw_code: code,
+      message,
+      friendly: `SQL error: ${message}`,
     };
   }
   return {
