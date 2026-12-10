@@ -769,7 +769,7 @@ reports:
 
   - report_type: GET_SELLER_FEEDBACK_DATA
     title: Seller Feedback
-    purpose: Buyer feedback ratings + comments over a window.
+    purpose: Negative and neutral buyer feedback (1 to 3 stars) with comments over a window. 4 and 5 star feedback is never in this report.
     applies_to: seller
     document_format: tsv
     window: optional
@@ -777,6 +777,12 @@ reports:
     group: Account Health
     report_options: []
     parse_hints: TSV with header row; star rating + free-text comment columns.
+    notes: >-
+      Amazon CANCELS this report when the seller has no 1 to 3 star feedback in the window (its documented
+      "no data to return" cancel), so a CANCELLED result here is good news, not a failure or an access problem:
+      say "no negative or neutral feedback in this window", never "not supplied by Amazon". The same request
+      returns the same answer until a 1 to 3 star rating arrives, so do not retry it. An access problem would be
+      refused when the report is requested, not cancelled after processing.
 
   # =========================================================================
   # Tax (VAT / GST)
