@@ -14,7 +14,7 @@ description: >
   create an inbound shipment, send inventory to FBA, confirm placement,
   cancel an inbound plan, reuse box contents.
 metadata:
-  version: "0.1.2"
+  version: "0.1.3"
   author: "MixShift"
 trigger_phrases:
   - create an inbound shipment
@@ -305,14 +305,41 @@ mixshift amazon call fulfillment_inbound.list_prep_details --query mskus=<one SK
 ```
 
 One SKU per call from this skill (loop for several). Returns `prepCategory`,
-`prepTypes`, and which owners are allowed. If Amazon owns prep or labeling,
-that can be billed per unit with no amount in the API; tell the user.
+`prepTypes`, `labelOwnerConstraint`, `prepOwnerConstraint` and
+`allOwnersConstraint`. The two owner constraints are what Amazon allows for that
+SKU: `NONE_ONLY` (Amazon requires no label, or no prep), `SELLER_ONLY`,
+`AMAZON_ONLY`. A constraint that is missing means more than one owner is
+allowed. If Amazon owns prep or labeling, that can be billed per unit with no
+amount in the API; tell the user.
+
+**Part B step 1 runs this for every SKU before every create.** The owners on a
+create come from here, never from a default.
 
 ### A5. Capacity limits
 
 There is no Amazon API for FBA capacity limits. The closest proxies are the
 storage and overage fee reports (`mx-amazon-report`). Say so rather than guess a
-limit.
+limit. For a create refused with `FBA_INB_0132`, see "When Amazon refuses the
+plan".
+
+---
+
+## When Amazon refuses the plan
+
+A create that Amazon refuses creates nothing; no plan exists to clean up. Show
+the code and Amazon's words, then the plain meaning and next step.
+
+| Refusal | Plain meaning | Next step |
+|---|---|---|
+| `does not require labelOwner` / `prepOwner but SELLER was assigned. Accepted values: [NONE]` | Amazon needs no label or no prep for that SKU, and the plan named an owner anyway. | Run A4 for the SKU and use the owner it allows (`NONE` for `NONE_ONLY`), then create again. |
+| `FBA_INB_0004` / `FBA_INB_0005` | Package dimensions (0004) or weight (0005) are missing for the manufacturer packaging of that SKU. | The seller fixes it in Seller Central on that SKU's listing. This skill cannot set it. Create again afterwards. |
+| `FBA_INB_0009` | Amazon needs hazmat / dangerous-goods information for that SKU. | The seller completes the dangerous-goods information in Seller Central. Create again afterwards, or leave that SKU out. |
+| `FBA_INB_0182` | The SKU has no prep classification. | Run A4 for the SKU. If it shows no prep category, the seller sets the prep category in Seller Central, then create again. |
+| `FBA_INB_0132` ("exceeds the allowed volume for <STORAGE TYPE> storage") | The units would take the account past the room Amazon allows for that storage type (for example APPAREL, STANDARD or OVERSIZE). | No API shows the limit (A5). Send fewer units of the SKUs in that storage type, or wait for capacity to free up. Name the storage type in the refusal; do not guess a number. |
+
+When one refusal names several SKUs, fix them all before creating again, since
+each create attempt is one round trip. If the code is not in this table, show
+Amazon's words as returned and do not guess a cause.
 
 ---
 
@@ -376,10 +403,19 @@ about the fees you showed.
 ### 1. Create the plan
 
 Collect from the user: the ship-from address, the destination marketplace, the
-SKUs (`msku`), the quantity of each, and who labels and preps each (`SELLER`,
-`AMAZON` or `NONE`). **The ship-from address needs a phone number**; the call is
-refused without one (before it reaches Amazon). Run A4 for the SKUs first when
-the user is unsure about prep.
+SKUs (`msku`) and the quantity of each. **The ship-from address needs a phone
+number**; the call is refused without one (before it reaches Amazon).
+
+**Before building the body, run A4 for every SKU, every time** (not only when the
+user is unsure about prep). Set each item's `labelOwner` from that SKU's
+`labelOwnerConstraint` and its `prepOwner` from its `prepOwnerConstraint`:
+`NONE_ONLY` gives `NONE`, `SELLER_ONLY` gives `SELLER`, `AMAZON_ONLY` gives
+`AMAZON`. Never default an owner to `SELLER`: Amazon refuses a plan that names
+an owner for a SKU that needs none (`does not require labelOwner but SELLER was
+assigned. Accepted values: [NONE]`, and the same for `prepOwner`). Ask the user
+only when a constraint is missing (more than one owner allowed), and say which
+SKUs. If `allOwnersConstraint` is `MUST_MATCH`, the label and prep owners must
+be the same.
 
 Body file (`create.json`):
 
@@ -396,11 +432,13 @@ Body file (`create.json`):
     "phoneNumber": "555-0100"
   },
   "items": [
-    { "msku": "EXAMPLE-SKU-1", "quantity": 600, "labelOwner": "SELLER", "prepOwner": "SELLER" }
+    { "msku": "EXAMPLE-SKU-1", "quantity": 600, "labelOwner": "<from A4>", "prepOwner": "<from A4>" }
   ]
 }
 ```
 
+Each owner is the value A4 gave for that SKU: for a SKU whose prep details say
+`NONE_ONLY` for both, the item is `"labelOwner": "NONE", "prepOwner": "NONE"`.
 Optional: `destinationMarketplaces` (defaults to the merchant's), per item
 `expiration` (YYYY-MM-DD) and `manufacturingLotCode`. 1 to 2000 items.
 
@@ -456,7 +494,7 @@ mixshift amazon call fulfillment_inbound.create_inbound_plan --body-file create.
              "weight": { "value": 12.5, "unit": "LB" },
              "quantity": 25,
              "items": [
-               { "msku": "EXAMPLE-SKU-1", "quantity": 24, "labelOwner": "SELLER", "prepOwner": "SELLER" }
+               { "msku": "EXAMPLE-SKU-1", "quantity": 24, "labelOwner": "<from A4>", "prepOwner": "<from A4>" }
              ]
            }
          ]
@@ -474,7 +512,7 @@ mixshift amazon call fulfillment_inbound.create_inbound_plan --body-file create.
    - **Reusing a past box:** copy `msku`, `quantity`, `labelOwner`
      (`expiration` and `manufacturingLotCode` if present), plus the box's
      dimensions, weight and count. Take `prepOwner` from
-     `prepInstructions[].prepOwner`. **Drop `asin` and `fnsku` on items, and do not send
+     `prepInstructions[].prepOwner`. Both must still agree with A4 for that SKU. **Drop `asin` and `fnsku` on items, and do not send
      `templateName`, `boxId`, `packageId` or the external container fields on a box.** Show the user the resulting boxes and let them change the
      count or SKUs.
    - A dry run, then "send this?", then commit. Takes 3 to 5 seconds.
