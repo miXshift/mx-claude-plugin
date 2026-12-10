@@ -52,7 +52,8 @@ export type OptionValueShape =
   | 'empty_key'
   | 'ampersand_joined'
   | 'not_integer'
-  | 'below_minimum';
+  | 'below_minimum'
+  | 'not_uuid';
 
 /**
  * A flag was given a value in the wrong shape: JSON to a `key=value` flag, an
