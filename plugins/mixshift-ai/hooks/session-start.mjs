@@ -29,6 +29,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {
+  readdir,
   readFile,
   writeFile,
   appendFile,
@@ -838,15 +839,139 @@ async function runUpdateNoticeStage() {
       }
     }
 
-    if (!notice) return; // nothing to show — print nothing, matches current behavior.
+    if (!notice) return null; // nothing to show — print nothing, matches current behavior.
 
-    // Step 9: single JSON object on stdout. renderNotice() is the final
-    // defense-in-depth gate — it returns null if any interpolated version
-    // value fails isValidVersion, in which case we print nothing (same as
-    // "no notice") rather than risk emitting a malformed/injected payload.
+    // Step 9: renderNotice() is the final defense-in-depth gate — it returns
+    // null if any interpolated version value fails isValidVersion, in which
+    // case we print nothing (same as "no notice") rather than risk emitting a
+    // malformed/injected payload. The caller writes the single JSON object
+    // (writeHookOutput), merged with the brand-context stage's notice.
     const rendered = renderNotice(notice);
-    if (!rendered) return;
-    const { systemMessage, additionalContext } = rendered;
+    if (!rendered) return null;
+    return {
+      rendered,
+      // Step 10: best-effort telemetry, entirely optional; run after the write.
+      emitTelemetry: () => maybeEmitTelemetry({ dataDir, pluginRoot, currentVersion, notice }),
+    };
+  } catch {
+    // Stage 2 must never break a session start.
+    return null;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Stage 3: brand context out of sync with the team (mx-ops#120)
+// -----------------------------------------------------------------------------
+/**
+ * A diverged brand-context doc, or a save whose automatic share failed, used
+ * to be visible only through `mixshift context status`, which nothing
+ * prompted anyone to run. This stage reads each brand's local sync ledger
+ * (`<dataDir>/clients/<slug>/.context-sync-state.json`, written by the
+ * harness: lib/context-sync/state.ts) and lists brands whose ledger records
+ * `diverged_docs` or `last_push.outcome === 'failed'`.
+ *
+ * Local reads only, no network. Never fails a session start.
+ *
+ * SECURITY: the brand names come from directory names on disk and reach the
+ * model-directed `additionalContext`, so each must pass the same slug pattern
+ * the harness's isSafeBrandSlug enforces (MIRRORED: lib/context-sync/local.ts)
+ * or it is skipped. Doc names are not interpolated at all, and the lists are
+ * capped.
+ */
+const LEDGER_FILENAME = '.context-sync-state.json';
+const BRAND_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const LEDGER_SCAN_MAX = 500;
+const LEDGER_LIST_MAX = 8;
+
+function isSafeBrandSlug(slug) {
+  return typeof slug === 'string' && BRAND_SLUG_RE.test(slug) && !slug.includes('..');
+}
+
+async function readLedgerFlags(dataDir) {
+  const clients = join(dataDir, 'clients');
+  let entries;
+  try {
+    entries = await readdir(clients, { withFileTypes: true });
+  } catch {
+    return { diverged: [], failedPush: [] };
+  }
+  const slugs = entries
+    .filter((e) => e.isDirectory() && isSafeBrandSlug(e.name))
+    .map((e) => e.name)
+    .sort()
+    .slice(0, LEDGER_SCAN_MAX);
+  const diverged = [];
+  const failedPush = [];
+  for (const slug of slugs) {
+    const ledger = await readJsonFile(join(clients, slug, LEDGER_FILENAME));
+    if (!ledger || typeof ledger !== 'object') continue;
+    if (
+      Array.isArray(ledger.diverged_docs) &&
+      ledger.diverged_docs.some((k) => typeof k === 'string')
+    ) {
+      diverged.push(slug);
+    }
+    if (ledger.last_push && ledger.last_push.outcome === 'failed') failedPush.push(slug);
+  }
+  return { diverged, failedPush };
+}
+
+function listBrands(slugs) {
+  const shown = slugs.slice(0, LEDGER_LIST_MAX).join(', ');
+  return slugs.length > LEDGER_LIST_MAX
+    ? `${shown} and ${slugs.length - LEDGER_LIST_MAX} more`
+    : shown;
+}
+
+/** Customer-facing copy: no em dashes. */
+function renderContextLedgerNotice({ diverged, failedPush }) {
+  if (diverged.length === 0 && failedPush.length === 0) return null;
+  if (![...diverged, ...failedPush].every(isSafeBrandSlug)) return null;
+  const terminal = [];
+  const model = [];
+  if (diverged.length > 0) {
+    terminal.push(`diverged from your team's copy: ${listBrands(diverged)}`);
+    model.push(
+      `Brand context that has diverged from the team's shared copy (both sides changed, ` +
+        `and neither reaches the other until it is resolved): ${listBrands(diverged)}.`,
+    );
+  }
+  if (failedPush.length > 0) {
+    terminal.push(`last save did not reach your team: ${listBrands(failedPush)}`);
+    model.push(
+      `Brand context whose last save did not reach the team (saved on this machine only): ` +
+        `${listBrands(failedPush)}.`,
+    );
+  }
+  return {
+    systemMessage:
+      `[mixshift-ai] Brand context not in sync with your team (${terminal.join('; ')}). ` +
+      `Run "mixshift context status --brand <brand>" to see what differs.`,
+    additionalContext:
+      `[mixshift-ai plugin] This machine's brand context ledger reports: ${model.join(' ')} ` +
+      `Early in the session, tell the user in one sentence and offer to run ` +
+      `"mixshift context status --brand <brand>" for each brand listed. Do not repeat this notice.`,
+  };
+}
+
+async function runContextLedgerStage() {
+  try {
+    const dataDir = resolve(process.env.MIXSHIFT_DATA_DIR ?? join(homedir(), '.mixshift'));
+    return renderContextLedgerNotice(await readLedgerFlags(dataDir));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write every stage's notice as ONE JSON object on stdout (the host reads a
+ * single object). Nothing printed when no stage has a notice.
+ */
+async function writeHookOutput(notices) {
+  try {
+    if (notices.length === 0) return;
+    const systemMessage = notices.map((n) => n.systemMessage).join('\n');
+    const additionalContext = notices.map((n) => n.additionalContext).join(' ');
     const payload =
       JSON.stringify({
         systemMessage,
@@ -859,15 +984,15 @@ async function runUpdateNoticeStage() {
     await new Promise((res, rej) => {
       process.stdout.write(payload, (err) => (err ? rej(err) : res()));
     });
-
-    // Step 10: best-effort telemetry, entirely optional.
-    await maybeEmitTelemetry({ dataDir, pluginRoot, currentVersion, notice });
   } catch {
-    // Stage 2 must never break a session start.
+    // Never break a session start.
   }
 }
 
-await runUpdateNoticeStage();
+const updateStage = await runUpdateNoticeStage();
+const contextNotice = await runContextLedgerStage();
+await writeHookOutput([updateStage?.rendered, contextNotice].filter(Boolean));
+if (updateStage) await updateStage.emitTelemetry();
 // End by letting the loop drain, not process.exit(0) straight after the version
 // check's fetch: on Windows with Node 24 that aborts on a libuv assertion
 // (UV_HANDLE_CLOSING, src/win/async.c), so the session start that ran the

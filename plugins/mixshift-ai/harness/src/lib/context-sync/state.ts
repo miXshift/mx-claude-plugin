@@ -95,7 +95,31 @@ export interface ContextSyncState {
    * sync to THAT tenant's timeline only).
    */
   stakes?: { last_synced_hash: string; last_synced_at: string };
+  /**
+   * Doc keys the last FULL pull/push/sync of this brand reported as a
+   * conflict (diverged: both sides moved), recorded by engine.ts (mx-ops#120).
+   * A later full run recomputes it, so a doc resolved with --force (or by
+   * any other route) drops off. Absent or empty = no known divergence. Read
+   * by the autosync preflight while throttled and by the session-start hook,
+   * so a diverged doc is never silent between sync attempts. Identity-bound
+   * like `docs`: dropped on a tenant rebind.
+   */
+  diverged_docs?: string[];
+  /**
+   * Outcome of the last automatic publish after a local write (see
+   * push-after-write.ts): 'failed' when that push failed, timed out or
+   * reported per-doc errors, 'success' once a later push or two-way sync of
+   * this brand completes with no per-doc errors (engine.ts). Read by the
+   * session-start hook so a save that never reached the team is reported in
+   * the next session (mx-ops#120). Identity-bound like `docs`.
+   */
+  last_push?: { outcome: 'success' | 'failed'; at: string };
   docs: Record<string, ContextSyncDocState>;
+}
+
+/** Docs the ledger records as diverged (empty when none). */
+export function ledgerDivergedDocs(state: ContextSyncState): string[] {
+  return Array.isArray(state.diverged_docs) ? state.diverged_docs : [];
 }
 
 export function emptyState(identity?: string | null): ContextSyncState {
@@ -224,6 +248,24 @@ export async function loadState(
             last_synced_at: (storedStakes as { last_synced_at: string }).last_synced_at,
           }
         : undefined;
+    // Divergence + last-push markers (mx-ops#120): same tolerant
+    // reconstruction; a malformed value degrades to "nothing recorded".
+    const storedDiverged = (parsed as { diverged_docs?: unknown }).diverged_docs;
+    const divergedDocs = Array.isArray(storedDiverged)
+      ? storedDiverged.filter((k): k is string => typeof k === 'string')
+      : [];
+    const storedLastPush = (parsed as { last_push?: unknown }).last_push;
+    const lastPush =
+      typeof storedLastPush === 'object' &&
+      storedLastPush !== null &&
+      ((storedLastPush as { outcome?: unknown }).outcome === 'success' ||
+        (storedLastPush as { outcome?: unknown }).outcome === 'failed') &&
+      typeof (storedLastPush as { at?: unknown }).at === 'string'
+        ? {
+            outcome: (storedLastPush as { outcome: 'success' | 'failed' }).outcome,
+            at: (storedLastPush as { at: string }).at,
+          }
+        : undefined;
     const identity =
       currentIdentity ?? (typeof storedIdentity === 'string' ? storedIdentity : undefined);
     return {
@@ -235,6 +277,8 @@ export async function loadState(
         ? { last_autosync_success_at: lastAutosyncSuccessAt }
         : {}),
       ...(stakes !== undefined ? { stakes } : {}),
+      ...(divergedDocs.length > 0 ? { diverged_docs: divergedDocs } : {}),
+      ...(lastPush !== undefined ? { last_push: lastPush } : {}),
       docs,
     };
   } catch {
