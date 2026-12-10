@@ -243,6 +243,38 @@ describe('failures and input checks', () => {
     expect(process.exitCode).toBe(15);
   });
 
+  const CURSOR_REFUSED = {
+    status: 400,
+    body: { ok: false, kind: 'bad_params', reason: 'cursor_invalid', friendly: 'This cursor is not valid for account 2: it came from a search of another account. Run the request again without a cursor to start from the first page.' },
+  };
+
+  it('mx-ops#604: a refused cursor prints the service sentence and what to do, and the failure event records the reason and message but never the cursor', async () => {
+    gateway = () => CURSOR_REFUSED;
+    await run('labels', 'search', '--account', ACCOUNT, '--limit', '200', '--cursor', 'SECRET-CURSOR-XYZ');
+    expect(stderr).toContain('This cursor is not valid for account 2');
+    expect(stderr).toContain('Run the same command again without --cursor');
+    expect(process.exitCode).toBe(15);
+    expect(lastTrack()).toMatchObject({
+      outcome: 'failed',
+      error_class: 'bad_params',
+      payload: { kind: 'search', kind_failed: 'bad_params', http_status: 400, reason: 'cursor_invalid', message: expect.stringContaining('This cursor is not valid for account 2') },
+    });
+    expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toContain('SECRET-CURSOR-XYZ');
+  });
+
+  it('mx-ops#604: with --json a refused cursor carries the message, the reason and the hint in the last line', async () => {
+    gateway = () => CURSOR_REFUSED;
+    await run('--json', 'labels', 'search', '--account', ACCOUNT, '--cursor', 'SECRET-CURSOR-XYZ');
+    expect(lastLineJson()).toMatchObject({ status: 'error', failure_kind: 'bad_params', reason: 'cursor_invalid', http_status: 400, message: expect.stringContaining('another account'), hint: expect.stringContaining('without --cursor') });
+  });
+
+  it('mx-ops#604: other bad_params failures keep their text out of telemetry', async () => {
+    gateway = () => ({ status: 400, body: { ok: false, kind: 'bad_params', friendly: 'The items labels have no field "nope".' } });
+    await run('labels', 'search', '--account', ACCOUNT, '--field', 'nope', '--value', 'x');
+    expect(lastTrack().payload).not.toHaveProperty('message');
+    expect(lastTrack().payload).not.toHaveProperty('reason');
+  });
+
   it('never prints the bearer token, in any output or telemetry', async () => {
     gateway = () => NOT_ENABLED;
     await run('labels', 'state');

@@ -17,7 +17,7 @@ description: >
   mx-amazon-inbound.
   Uses the MixShift plugin sign-in; no brand setup needed.
 metadata:
-  version: "0.2.0"
+  version: "0.2.1"
   author: "MixShift"
 trigger_phrases:
   - item labels
@@ -81,6 +81,8 @@ One merchant in one marketplace is one account. If there are several, ask which 
 | Where do the Data Manager rows disagree | `mixshift labels drift --account <id> [--entity ...] [--all]` |
 | What changed lately | `mixshift labels changes --account <id> --since <UTC time> [--all]` (always give `--since`; without it the feed starts at the oldest change) |
 | Past and pending change sets, who made them | `mixshift labels sets --account <id>`, then `mixshift labels set <change-set-id>` |
+
+Paging: to read everything, use `--all` (one command, it follows every page for you). Use `--cursor` only to continue one search after `--all` stopped at its cap, and pass the `next_cursor` that same command printed, with the same account, entity, field and value. Never reuse a cursor across accounts or searches. If a call fails with `This cursor is not valid ...` (`failure_kind: bad_params`, `reason: cursor_invalid`), do not send it again: run the search again without `--cursor` (or with `--all`).
 
 Add `--json` to any of them when you need to read the answer. Take field keys from `labels fields`; never guess one. An id shown as never seen has not been read by MixShift yet, which is different from an item with no label.
 

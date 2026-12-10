@@ -228,7 +228,7 @@ export function registerLabelsCommands(program: Command): void {
     .option('--field <key>', 'a field key from `labels fields` (for example item_group); needs --value')
     .option('--value <text>', 'the exact value to match, case and spacing included; needs --field')
     .option('--limit <n>', `rows a page, 1 to ${PAGE_MAX} (default ${DEFAULT_PAGE})`)
-    .option('--cursor <cursor>', 'continue from the next_cursor of a previous page of the same search')
+    .option('--cursor <cursor>', 'continue from the next_cursor of the previous page of the SAME search (same account, entity, field and value); never reuse one across accounts or searches')
     .option('--all', `follow every page, up to ${ALL_CAP} rows; says when it stopped and how to continue`)
     .action(async (opts: { account: string; entity?: string; field?: string; value?: string; limit?: string; cursor?: string; all?: boolean }, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
@@ -475,10 +475,19 @@ export function badInput(message: string, root: RootOptions): void {
   process.exitCode = 1;
 }
 
+/** The reason token of a cursor the service refused (mx-ops#604). */
+const CURSOR_INVALID = 'cursor_invalid';
+const CURSOR_HINT = 'Run the same command again without --cursor to start from the first page (add --all to read every page). Never reuse a cursor across accounts or searches.';
+
 async function fail(failure: LabelsFailure, kind: CallKind, startedAt: number, root: RootOptions, base: Record<string, unknown>): Promise<void> {
+  const cursorRefused = failure.reason === CURSOR_INVALID;
   await trackLabels(kind, 'failed', startedAt, root.dataDir, {
     ...base,
     kind_failed: failure.kind,
+    // The service's stable reason token, and for a refused cursor its fixed sentence (it never carries the cursor,
+    // a label or an id). Other failures keep their text out of telemetry: it can name a field or a value.
+    ...(failure.reason ? { reason: failure.reason } : {}),
+    ...(cursorRefused ? { message: failure.friendly.slice(0, 300) } : {}),
     ...(failure.httpStatus ? { http_status: failure.httpStatus } : {}),
     ...(failure.unrecognizedKind ? { unrecognized_kind: failure.unrecognizedKind } : {}),
     ...(failure.retryable !== undefined ? { retryable: failure.retryable } : {}),
@@ -493,6 +502,8 @@ async function fail(failure: LabelsFailure, kind: CallKind, startedAt: number, r
       retryable: failure.retryable,
       invalid_params: failure.invalidParams,
       unrecognized_kind: failure.unrecognizedKind,
+      reason: failure.reason,
+      ...(cursorRefused ? { hint: CURSOR_HINT } : {}),
     });
   } else if (failure.kind === 'not_enabled') {
     // Not a fault: the service is being turned on account by account. One plain sentence.
@@ -500,6 +511,7 @@ async function fail(failure: LabelsFailure, kind: CallKind, startedAt: number, r
   } else {
     process.stderr.write(`\n✗ ${failure.friendly}\n`);
     if (failure.message && failure.message !== failure.friendly) process.stderr.write(`  ${failure.message}\n`);
+    if (cursorRefused) process.stderr.write(`  ${CURSOR_HINT}\n`);
     if (failure.kind === 'not_found') process.stderr.write('  Run `mixshift amazon merchants` for the account ids you can use (the legacySellerId).\n');
   }
   process.exitCode = exitCodeForLabelsKind(failure.kind);
