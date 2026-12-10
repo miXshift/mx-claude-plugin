@@ -18,17 +18,19 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Command } from 'commander';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { stringify as stringifyYaml } from 'yaml';
 
 import { registerContextCommands } from './context.js';
 import { createContextSyncClient, type ContextSyncClient } from '../lib/context-sync/client.js';
 import { maybeAutoSync } from '../lib/context-sync/autosync.js';
 import { track } from '../lib/telemetry/index.js';
-import type { WireManifestBrand } from '../lib/context-sync/types.js';
+import { BrandArgumentError } from '../lib/errors.js';
+import type { PutDocInput, WireManifestBrand } from '../lib/context-sync/types.js';
 import { __resetRetiredNotices, formatLifecycleDate } from '../lib/context-sync/lifecycle.js';
 
 vi.mock('../lib/context-sync/client.js', () => ({
@@ -386,8 +388,10 @@ describe('autosync command', () => {
 });
 
 describe('unknown --brand', () => {
+  // `push` refuses an unregistered slug before this check (mx-ops#119, below);
+  // the read commands keep the not-found error.
   it('errors when the slug exists neither locally nor in the manifest', async () => {
-    await runContext('push', '--brand', 'tpyo', '--data-dir', tmpDataDir);
+    await runContext('pull', '--brand', 'tpyo', '--data-dir', tmpDataDir);
 
     expect(process.exitCode).toBe(1);
     expect(stderrText()).toContain("brand 'tpyo' not found locally or in the org store");
@@ -813,5 +817,157 @@ describe('bulk status names org-store brands with no local folder (mx-ops#273)',
     await runContext('status', '--data-dir', tmpDataDir);
     expect(stdoutText()).not.toContain('\u001b');
     expect(stdoutText()).toContain('on the server only: evil[31m');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// mx-ops#119: `context push` writes only to registered slugs. The org
+// manifest and the local brand list (index.yaml) are the registered set. A
+// derived slug ("acme-snacks" for "Acme Snacks", registered as "acme") is
+// refused with a usage error naming "acme" and nothing is uploaded; --force
+// pushes anyway; a bulk push skips the folder and names it in one warning.
+// ---------------------------------------------------------------------------
+
+describe('context push: unregistered slug guard (mx-ops#119)', () => {
+  let puts: PutDocInput[];
+  let stdoutChunks: string[];
+  const stdoutText = (): string => stdoutChunks.join('');
+
+  /** The registered acme (manifest) plus a derived-slug folder beside it. */
+  function trackingClient(manifest: WireManifestBrand[]): ContextSyncClient {
+    return {
+      ...fakeClient(manifest),
+      putDoc: async (input: PutDocInput) => {
+        puts.push(input);
+        return { ok: true, status: 'created', revision: 1 };
+      },
+    };
+  }
+
+  async function writeIndex(brands: Array<[slug: string, name: string]>): Promise<void> {
+    await writeFile(
+      join(tmpDataDir, 'clients', 'index.yaml'),
+      stringifyYaml({
+        schema_version: 1,
+        discovered_at: new Date().toISOString(),
+        brands: brands.map(([slug, display_name]) => ({
+          slug,
+          display_name,
+          ads_active: true,
+          retail_active: true,
+          is_dormant: false,
+          cold_started: true,
+          cold_started_at: null,
+          accounts: [
+            {
+              seller_id: 101,
+              seller_name: 'Test Seller',
+              merchant_alias: null,
+              account_type: 'SC',
+              marketplace: 'Amazon.com',
+              region: 'NA',
+              is_active: true,
+              is_mws_user: true,
+              ads_active: true,
+              retail_active: true,
+            },
+          ],
+        })),
+      }),
+      'utf8',
+    );
+  }
+
+  async function writeLocalDoc(slug: string): Promise<void> {
+    await mkdir(join(tmpDataDir, 'clients', slug), { recursive: true });
+    await writeFile(join(tmpDataDir, 'clients', slug, 'narrative.md'), `${slug} notes\n`, 'utf8');
+  }
+
+  beforeEach(async () => {
+    puts = [];
+    stdoutChunks = [];
+    vi.mocked(process.stdout.write).mockImplementation((chunk: unknown): boolean => {
+      stdoutChunks.push(String(chunk));
+      return true;
+    });
+    await writeIndex([['acme', 'Acme Snacks']]);
+    await writeLocalDoc('acme');
+    await writeLocalDoc('acme-snacks');
+    vi.mocked(createContextSyncClient).mockReturnValue(
+      trackingClient([{ brand_slug: 'acme', docs: [] }]),
+    );
+  });
+
+  it('refuses an unregistered --brand with a usage error naming the closest slug, and uploads nothing', async () => {
+    const err = await runContext('push', '--brand', 'acme-snacks', '--data-dir', tmpDataDir).then(
+      () => null,
+      (e: unknown) => e,
+    );
+
+    expect(err).toBeInstanceOf(BrandArgumentError);
+    const e = err as BrandArgumentError;
+    expect(e.errorClass).toBe('usage_error');
+    expect(e.match).toBe('unregistered');
+    expect(e.message).toContain("brand 'acme-snacks' is not registered for your team");
+    expect(e.message).toContain('context push did not upload anything');
+    expect(e.message).toContain('Closest registered slug: acme (Acme Snacks)');
+    expect(e.message).toContain('--force');
+    expect(e.telemetryMessage).not.toContain('acme');
+    expect(puts).toEqual([]);
+  });
+
+  it('resolves an exact display name (any case) to the registered slug and pushes there', async () => {
+    await runContext('push', '--brand', 'ACME  snacks', '--data-dir', tmpDataDir);
+
+    expect(puts.map((p) => p.brand_slug)).toEqual(['acme']);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('--force pushes to the unregistered slug anyway', async () => {
+    await runContext('push', '--brand', 'acme-snacks', '--force', '--data-dir', tmpDataDir);
+
+    expect(puts.map((p) => p.brand_slug)).toEqual(['acme-snacks']);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('a brand in the local brand list but not yet in the manifest pushes (a first push that failed)', async () => {
+    await writeIndex([
+      ['acme', 'Acme Snacks'],
+      ['acme-snacks', 'Acme Snacks Two'],
+    ]);
+    await runContext('push', '--brand', 'acme-snacks', '--data-dir', tmpDataDir);
+
+    expect(puts.map((p) => p.brand_slug)).toEqual(['acme-snacks']);
+  });
+
+  it('bulk push skips unregistered folders and names them in one warning', async () => {
+    await writeLocalDoc('zz-typo');
+    await runContext('push', '--data-dir', tmpDataDir);
+
+    expect(puts.map((p) => p.brand_slug)).toEqual(['acme']);
+    const warnings = stderrText().split('\n').filter((l) => l.startsWith('warning:'));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('skipped 2 local brand folders not registered for your team');
+    expect(warnings[0]).toContain('acme-snacks, zz-typo');
+    expect(stdoutText()).not.toMatch(/^acme-snacks\s/m);
+    expect(process.exitCode ?? 0).toBe(0);
+    const [event] = vi.mocked(track).mock.calls[0]!;
+    expect(event.payload).toMatchObject({ brands: 1, unregistered_skipped: 2 });
+  });
+
+  it('bulk push --json lists the skipped folders and keeps stdout one document', async () => {
+    await runContext('push', '--json', '--data-dir', tmpDataDir);
+
+    const doc = JSON.parse(stdoutText()) as {
+      brands: Array<{ brand: string }>;
+      unregistered_skipped: string[];
+    };
+    expect(doc.brands.map((b) => b.brand)).toEqual(['acme']);
+    expect(doc.unregistered_skipped).toEqual(['acme-snacks']);
+  });
+
+  it('pull and sync are not guarded (reads and the two-way sync keep their behavior)', async () => {
+    await runContext('pull', '--brand', 'acme-snacks', '--data-dir', tmpDataDir);
+    expect(stderrText()).not.toContain('not registered');
   });
 });

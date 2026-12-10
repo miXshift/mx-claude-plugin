@@ -25,6 +25,15 @@ import {
 import { registerDspAdvertiserCommands } from './context-dsp-advertiser.js';
 import { registerAmcInstanceCommands } from './context-amc-instance.js';
 import { brandDirExists, listLocalBrands } from '../lib/context-sync/local.js';
+import {
+  loadRegisteredBrands,
+  partitionRegistered,
+  unregisteredSkipWarning,
+  unregisteredSlugError,
+  type RegisteredBrands,
+} from '../lib/context-sync/registered-slug.js';
+import { BrandArgumentError } from '../lib/errors.js';
+import { resolveBrandArgument } from './brand-context.js';
 import type { DocActionReport, DocStatusReport, WireManifestBrand } from '../lib/context-sync/types.js';
 import { syncStakes, type StakeSyncResult } from '../lib/timeline/stake-sync.js';
 import { track, EventName, type EventNameValue } from '../lib/telemetry/index.js';
@@ -210,11 +219,16 @@ export function registerContextCommands(program: Command): void {
         'locally; server-side moves are skipped (pull them instead). --force ' +
         'overwrites diverged docs with the local version. Also publishes the ' +
         "brand's structural_events to the timeline as declared stakes " +
-        '(idempotent).',
+        '(idempotent). Pushes only to brands your team has registered ' +
+        '(`mixshift brand list`): --brand takes a registered slug or an exact ' +
+        'display name, and an unregistered slug is refused with the closest ' +
+        'registered slugs unless --force (which then creates it). Without ' +
+        '--brand, unregistered local folders are skipped and named in one warning.',
     hasForce: true,
     run: (brand, opts) => push(brand, opts),
     eventName: EventName.ContextPushCompleted,
     syncStakesAfter: true,
+    guardUnregistered: true,
   });
 
   registerActionSubcommand(context, {
@@ -369,6 +383,10 @@ interface ActionSpec {
    *  advisory — stake failures are reported but never change the exit code
    *  (the doc contract stays exactly what it was). */
   syncStakesAfter?: boolean;
+  /** push only (mx-ops#119): refuse an unregistered --brand slug unless
+   *  --force, resolve an exact display name to its slug, and skip (and name)
+   *  unregistered local folders on a bulk run. */
+  guardUnregistered?: boolean;
 }
 
 /** The report actions --quiet considers "something happened": content moved
@@ -412,9 +430,31 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
         );
         return;
       }
-      const setup = await resolveBrandsAndManifest(opts.brand, root);
+      // mx-ops#119: an exact display name resolves to its slug (as `brand
+      // context resolve` does, mx-ops#214) before the registration check.
+      const brandOpt =
+        spec.guardUnregistered && opts.brand
+          ? await resolveBrandArgument(opts.brand, root.dataDir, `context ${spec.name} --brand`)
+          : opts.brand;
+      const setup = await resolveBrandsAndManifest(
+        brandOpt,
+        root,
+        spec.guardUnregistered ? { force: opts.force ?? false } : undefined,
+      );
       if (!setup) return;
-      const { brands, engineOptions, retiredSkipped, serverOnly, counts: brandCounts } = setup;
+      const {
+        brands,
+        engineOptions,
+        retiredSkipped,
+        unregisteredSkipped,
+        serverOnly,
+        counts: brandCounts,
+      } = setup;
+      // One warning for every unregistered folder a bulk push skipped, on
+      // stderr so a --json stdout stays one document.
+      if (unregisteredSkipped.length > 0) {
+        process.stderr.write(unregisteredSkipWarning(unregisteredSkipped) + '\n');
+      }
 
       const results: Array<{ brand: string; reports: DocActionReport[] }> = [];
       for (const brand of brands) {
@@ -461,6 +501,9 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
             ...counts,
             ...(spec.syncStakesAfter ? stakeCounts : {}),
             ...(retiredSkipped.length > 0 ? { retired_skipped: retiredSkipped.length } : {}),
+            ...(unregisteredSkipped.length > 0
+              ? { unregistered_skipped: unregisteredSkipped.length }
+              : {}),
           },
         },
         root.dataDir,
@@ -472,6 +515,9 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
             {
               status: 'ok',
               action: spec.name,
+              ...(unregisteredSkipped.length > 0
+                ? { unregistered_skipped: unregisteredSkipped }
+                : {}),
               force: opts.force ?? false,
               brands: results,
               counts,
@@ -529,6 +575,9 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
       process.exitCode = counts.error > 0 ? 1 : 0;
       return;
     } catch (err) {
+      // A brand argument usage error (mx-ops#119, #214) goes to the top-level
+      // handler, which prints it and classifies it as usage_error.
+      if (err instanceof BrandArgumentError) throw err;
       emitError(err instanceof Error ? err.message : String(err), root);
       return;
     }
@@ -683,11 +732,19 @@ function registerAutosyncSubcommand(context: Command): void {
 async function resolveBrandsAndManifest(
   brandOpt: string | undefined,
   root: RootOptions,
+  /**
+   * mx-ops#119, `context push` only: a --brand slug the team has not
+   * registered throws (no upload) unless `force`; a bulk run skips the
+   * unregistered local folders and returns them in unregisteredSkipped.
+   */
+  writeGuard?: { force: boolean },
 ): Promise<{
   brands: string[];
   engineOptions: EngineOptions;
   /** Brand retire: local brands the bulk (no --brand) run skipped. */
   retiredSkipped: RetiredBrandRef[];
+  /** mx-ops#119: local folders a bulk push skipped as unregistered ([] otherwise). */
+  unregisteredSkipped: string[];
   /** mx-ops#273: org-store brands with no local folder (bulk run only; [] with --brand). */
   serverOnly: ServerOnlyBrandRef[];
   /** Bulk run only: local brand folders and org-store brands, for the counts line. */
@@ -718,6 +775,16 @@ async function resolveBrandsAndManifest(
     return null;
   }
 
+  // mx-ops#119: a write lands on a registered slug or not at all. Checked
+  // before anything is uploaded; the not-found check below stays for reads.
+  let registeredBrands: RegisteredBrands | null = null;
+  if (writeGuard) {
+    registeredBrands = await loadRegisteredBrands(manifest.brands, root.dataDir);
+    if (brandOpt && !writeGuard.force && !registeredBrands.slugs.has(brandOpt)) {
+      throw unregisteredSlugError(brandOpt, registeredBrands, 'context push did not upload anything');
+    }
+  }
+
   // Brand retire: only the IMPLICIT bulk path (no --brand) skips retired
   // brands, and it says so in one summary line. An explicitly named brand
   // proceeds with a one-line stderr notice (who retired it, when, and how to
@@ -731,6 +798,12 @@ async function resolveBrandsAndManifest(
     const split = partitionRetired(localOrExplicit, manifest.brands);
     brands = split.active;
     retiredSkipped = split.retired;
+  }
+  let unregisteredSkipped: string[] = [];
+  if (registeredBrands && !brandOpt) {
+    const split = partitionRegistered(brands, registeredBrands);
+    brands = split.registered;
+    unregisteredSkipped = split.unregistered;
   }
 
   // A --brand slug that exists neither locally nor in the manifest is a
@@ -758,6 +831,7 @@ async function resolveBrandsAndManifest(
     brands,
     engineOptions,
     retiredSkipped,
+    unregisteredSkipped,
     serverOnly: brandOpt ? [] : serverOnlyBrands(localBrands, manifest.brands),
     counts: brandOpt
       ? null

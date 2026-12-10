@@ -18,6 +18,13 @@ import {
   MAX_EVIDENCE_CHARS,
 } from './timeline.js';
 import { createTimelineClient, type TimelineClient } from '../lib/timeline/client.js';
+import { createContextSyncClient, type ContextSyncClient } from '../lib/context-sync/client.js';
+import type { FetchManifestResult } from '../lib/context-sync/types.js';
+import { BrandArgumentError } from '../lib/errors.js';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { stringify as stringifyYaml } from 'yaml';
 import type {
   CorroborateEventInput,
   PostTimelineEventInput,
@@ -40,6 +47,25 @@ vi.mock('../lib/telemetry/index.js', async (importOriginal) => {
     track: vi.fn(async () => {}),
   };
 });
+
+// mx-ops#119: `timeline add` reads the org manifest before it posts. Every
+// test gets a manifest that registers 'acme' (beforeEach below).
+vi.mock('../lib/context-sync/client.js', () => ({
+  createContextSyncClient: vi.fn(),
+}));
+
+let manifestReads = 0;
+function manifestClient(result: FetchManifestResult): ContextSyncClient {
+  return {
+    fetchManifest: async () => {
+      manifestReads++;
+      return result;
+    },
+    fetchDoc: async () => ({ ok: false, kind: 'not_found', message: 'unused', friendly: 'unused' }),
+    putDoc: async () => ({ ok: true, status: 'created', revision: 1 }),
+    putAssignment: async () => ({ ok: true }),
+  };
+}
 
 function sampleEvent(overrides: Partial<WireTimelineEvent> = {}): WireTimelineEvent {
   return {
@@ -114,6 +140,10 @@ let exitCodeBefore: typeof process.exitCode;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  manifestReads = 0;
+  vi.mocked(createContextSyncClient).mockReturnValue(
+    manifestClient({ ok: true, brands: [{ brand_slug: 'acme', docs: [] }] }),
+  );
   exitCodeBefore = process.exitCode;
   stdoutChunks = [];
   stderrChunks = [];
@@ -257,6 +287,120 @@ describe('timeline add', () => {
     await runTimeline('add', '--brand', 'acme', '--kind', 'comment');
     expect(process.exitCode).toBe(1);
     expect(stderrText()).toContain('timeline:write');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// timeline add — unregistered slug guard (mx-ops#119)
+// ---------------------------------------------------------------------------
+
+describe('timeline add: unregistered slug guard (mx-ops#119)', () => {
+  let tmpDataDir: string;
+
+  beforeEach(async () => {
+    tmpDataDir = await mkdtemp(join(tmpdir(), 'mx-timeline-guard-'));
+    await mkdir(join(tmpDataDir, 'clients'), { recursive: true });
+    await writeFile(
+      join(tmpDataDir, 'clients', 'index.yaml'),
+      stringifyYaml({
+        schema_version: 1,
+        discovered_at: new Date().toISOString(),
+        brands: [
+          {
+            slug: 'acme',
+            display_name: 'Acme Snacks',
+            ads_active: true,
+            retail_active: true,
+            is_dormant: false,
+            cold_started: true,
+            cold_started_at: null,
+            accounts: [
+              {
+                seller_id: 101,
+                seller_name: 'Test Seller',
+                merchant_alias: null,
+                account_type: 'SC',
+                marketplace: 'Amazon.com',
+                region: 'NA',
+                is_active: true,
+                is_mws_user: true,
+                ads_active: true,
+                retail_active: true,
+              },
+            ],
+          },
+        ],
+      }),
+      'utf8',
+    );
+  });
+
+  afterEach(async () => {
+    await rm(tmpDataDir, { recursive: true, force: true });
+  });
+
+  it('refuses a derived slug before posting, naming the closest registered slug', async () => {
+    const { client, state } = fakeClient([]);
+    vi.mocked(createTimelineClient).mockReturnValue(client);
+    const err = await runTimeline(
+      'add', '--brand', 'acme-snacks', '--kind', 'comment', '--note', 'x', '--data-dir', tmpDataDir,
+    ).then(
+      () => null,
+      (e: unknown) => e,
+    );
+
+    expect(err).toBeInstanceOf(BrandArgumentError);
+    const e = err as BrandArgumentError;
+    expect(e.errorClass).toBe('usage_error');
+    expect(e.message).toContain("brand 'acme-snacks' is not registered for your team");
+    expect(e.message).toContain('timeline add did not record the event');
+    expect(e.message).toContain('Closest registered slug: acme (Acme Snacks)');
+    expect(state.posts).toEqual([]);
+    expect(createTimelineClient).not.toHaveBeenCalled();
+  });
+
+  it('resolves an exact display name to the registered slug and posts there', async () => {
+    const { client, state } = fakeClient([]);
+    vi.mocked(createTimelineClient).mockReturnValue(client);
+    await runTimeline(
+      'add', '--brand', 'acme snacks', '--kind', 'comment', '--note', 'x', '--json', '--data-dir', tmpDataDir,
+    );
+
+    expect(state.posts.map((p) => p.brand_slug)).toEqual(['acme']);
+    expect(JSON.parse(stdoutText())).toMatchObject({ status: 'ok', brand: 'acme' });
+  });
+
+  it('--force posts to the unregistered slug without reading the manifest', async () => {
+    const { client, state } = fakeClient([]);
+    vi.mocked(createTimelineClient).mockReturnValue(client);
+    await runTimeline(
+      'add', '--brand', 'acme-snacks', '--kind', 'comment', '--force', '--data-dir', tmpDataDir,
+    );
+
+    expect(state.posts.map((p) => p.brand_slug)).toEqual(['acme-snacks']);
+    expect(manifestReads).toBe(0);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('a slug only the local brand list has (not yet in the manifest) posts', async () => {
+    vi.mocked(createContextSyncClient).mockReturnValue(manifestClient({ ok: true, brands: [] }));
+    const { client, state } = fakeClient([]);
+    vi.mocked(createTimelineClient).mockReturnValue(client);
+    await runTimeline('add', '--brand', 'acme', '--kind', 'comment', '--data-dir', tmpDataDir);
+
+    expect(state.posts.map((p) => p.brand_slug)).toEqual(['acme']);
+  });
+
+  it('an unreadable manifest does not block the write; it says the slug was not checked', async () => {
+    vi.mocked(createContextSyncClient).mockReturnValue(
+      manifestClient({ ok: false, kind: 'host_unreachable', message: 'offline', friendly: 'offline' }),
+    );
+    const { client, state } = fakeClient([]);
+    vi.mocked(createTimelineClient).mockReturnValue(client);
+    await runTimeline('add', '--brand', 'acme-snacks', '--kind', 'comment', '--data-dir', tmpDataDir);
+
+    expect(state.posts.map((p) => p.brand_slug)).toEqual(['acme-snacks']);
+    expect(stderrText()).toContain("'acme-snacks' was not checked");
   });
 });
 
