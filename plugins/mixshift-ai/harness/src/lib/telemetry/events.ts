@@ -173,6 +173,14 @@ export const EventName = {
   // bytes go to the dedicated skill_submissions table, never this event (which
   // fans out to Discord, where embed fields cap at 1024 chars).
   SkillShared: 'skill.shared',
+  // The share paths that send nothing (mx-ops#105). Counts and classes only,
+  // NEVER file names, skill names or bytes.
+  // payloads: share_previewed {kind, file_count, skipped_count, skip_reasons,
+  // total_bytes, truncated}; share_failed {error_kind, file_count,
+  // skipped_count, skip_reasons}. error_kind: archive | not_found | empty |
+  // invalid_kind | missing_base_skill | not_signed_in | send_failed | other.
+  SkillSharePreviewed: 'skill.share_previewed',
+  SkillShareFailed: 'skill.share_failed',
 
   // Amazon SP-API on-demand reports (lib/amazon/reports.ts + `mixshift amazon`).
   // Privacy: these capture report_type + duration + outcome only — NEVER the
