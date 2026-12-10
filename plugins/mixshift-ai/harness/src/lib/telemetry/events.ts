@@ -10,7 +10,12 @@
  * `query.executed`, etc. New events: add to the union and document below.
  */
 
-export type Outcome = 'ok' | 'failed' | 'timeout' | 'deferred' | 'skipped';
+/**
+ * `empty` (mx-ops#44): the operation ran without error but found no data,
+ * e.g. a prefetch whose every query returned 0 rows. Kept distinct from `ok`
+ * so a sweep can count zero-row runs instead of reading them as success.
+ */
+export type Outcome = 'ok' | 'failed' | 'timeout' | 'deferred' | 'skipped' | 'empty';
 
 /**
  * Server-side representation. The client adds install_id, plugin_version,
