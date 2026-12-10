@@ -183,6 +183,42 @@ describe('report start — SQP asin preflight', () => {
 });
 
 // ---------------------------------------------------------------------------
+// report start|run — an all-digit --seller-id is a warehouse id (mx-ops#88)
+// ---------------------------------------------------------------------------
+
+describe('report start|run — all-digit --seller-id', () => {
+  it('report start with --seller-id 692 sends nothing and names the --legacy-seller-id rerun', async () => {
+    await expect(
+      runCli('amazon', 'report', 'start', '--type', 'GET_SALES_AND_TRAFFIC_REPORT', '--seller-id', '692', '--json'),
+    ).rejects.toThrow('Rerun the same command with --legacy-seller-id 692 in place of --seller-id 692.');
+    expect(startReport).not.toHaveBeenCalled();
+  });
+
+  it('report run with --seller-id 692 sends nothing', async () => {
+    await expect(
+      runCli('amazon', 'report', 'run', '--type', 'GET_SALES_AND_TRAFFIC_REPORT', '--seller-id', '692', '--out', join(tmpDir, 'x.json'), '--json'),
+    ).rejects.toMatchObject({ errorClass: 'invalid_argument', valueShape: 'warehouse_id' });
+    expect(startReport).not.toHaveBeenCalled();
+  });
+
+  it('report start with an AmazonSellerID still sends it as amazonSellerId', async () => {
+    vi.mocked(startReport).mockResolvedValue({ ok: true, runId: 'run-1', status: 'IN_QUEUE' });
+    await runCli('amazon', 'report', 'start', '--type', 'GET_SALES_AND_TRAFFIC_REPORT', '--seller-id', 'A2EUQ1WTGCTBG2', '--json');
+    expect(startReport).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(startReport).mock.calls[0]![0].amazonSellerId).toBe('A2EUQ1WTGCTBG2');
+  });
+
+  it('report start with --legacy-seller-id 692 sends it as legacySellerId', async () => {
+    vi.mocked(startReport).mockResolvedValue({ ok: true, runId: 'run-1', status: 'IN_QUEUE' });
+    await runCli('amazon', 'report', 'start', '--type', 'GET_SALES_AND_TRAFFIC_REPORT', '--legacy-seller-id', '692', '--json');
+    expect(startReport).toHaveBeenCalledTimes(1);
+    const input = vi.mocked(startReport).mock.calls[0]![0];
+    expect(input.amazonSellerId).toBeUndefined();
+    expect(String(input.legacySellerId)).toBe('692');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // report run — SQP missing asin (fail fast, before any network call)
 // ---------------------------------------------------------------------------
 

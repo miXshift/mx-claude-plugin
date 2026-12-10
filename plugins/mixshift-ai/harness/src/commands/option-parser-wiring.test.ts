@@ -4,7 +4,9 @@
  * command registration so a site that drifts back to a plain `Error` fails
  * here: `ads call` / `amazon call` --query and --path, `amazon report`
  * --option, `amazon report run` --interval-ms / --max-wait-ms, and the
- * `data` integer flags (--seller-id, --limit, --max-rows, --rows).
+ * `data` integer flags (--seller-id, --limit, --max-rows, --rows), and the
+ * merchant-token --seller-id of `amazon call`, `ads call`, `ads upload-image`
+ * and `amazon report start|run`, which refuses an all-digit value (mx-ops#88).
  *
  * The parsers run during option parsing, before any action, so nothing here
  * reaches the network.
@@ -62,6 +64,11 @@ describe('option parser sites throw InvalidOptionValueError naming the flag', ()
     ['data export --max-rows', ['data', 'export', '--table', 't', '--max-rows', 'lots'], '--max-rows', 'not_integer'],
     ['data query --rows', ['data', 'query', '--sql', 'select 1', '--rows', 'many'], '--rows', 'not_integer'],
     ['data asin-titles --seller-id', ['data', 'asin-titles', '--asins', 'B0SYNTH001', '--seller-id', 'A1SYNTHETIC0001'], '--seller-id', 'merchant_token'],
+    ['amazon call --seller-id digits', ['amazon', 'call', 'op.synthetic', '--seller-id', '692'], '--seller-id', 'warehouse_id'],
+    ['ads call --seller-id digits', ['ads', 'call', 'op.synthetic', '--seller-id', '692'], '--seller-id', 'warehouse_id'],
+    ['ads upload-image --seller-id digits', ['ads', 'upload-image', '--seller-id', '692'], '--seller-id', 'warehouse_id'],
+    ['amazon report start --seller-id digits', ['amazon', 'report', 'start', '--type', 'T', '--seller-id', '692'], '--seller-id', 'warehouse_id'],
+    ['amazon report run --seller-id digits', ['amazon', 'report', 'run', '--type', 'T', '--seller-id', '692'], '--seller-id', 'warehouse_id'],
   ])('%s', async (_label, args, flag, shape) => {
     const err = await parseError(...(args as string[]));
     expect(err.errorClass).toBe('invalid_argument');
@@ -84,5 +91,25 @@ describe('option parser sites throw InvalidOptionValueError naming the flag', ()
     expect(err.message).toContain('legacySellerId');
     expect(err.message).toContain('mixshift amazon merchants');
     expect(err.message).toContain('mixshift ads profiles');
+  });
+
+  it('every merchant-token --seller-id names the --legacy-seller-id rerun and says so in --help (mx-ops#88)', async () => {
+    const program = buildProgram();
+    const paths = [
+      ['amazon', 'call'],
+      ['ads', 'call'],
+      ['ads', 'upload-image'],
+      ['amazon', 'report', 'start'],
+      ['amazon', 'report', 'run'],
+    ];
+    for (const path of paths) {
+      let cmd: Command | undefined = program;
+      for (const name of path) cmd = cmd?.commands.find((c) => c.name() === name);
+      const opt = cmd?.options.find((o) => o.long === '--seller-id');
+      expect(opt?.description, path.join(' ')).toContain('NOT the numeric warehouse id');
+      expect(opt?.description, path.join(' ')).toContain('that goes in --legacy-seller-id');
+    }
+    const err = await parseError('amazon', 'call', 'op.synthetic', '--seller-id', '146');
+    expect(err.message).toContain('--legacy-seller-id 146 in place of --seller-id 146');
   });
 });

@@ -66,7 +66,7 @@ import {
 import { reportOutputPath, outputDir } from '../lib/paths/resolve.js';
 import { planInlineDocument, previewLines } from '../lib/output/inline-ceiling.js';
 import { track, EventName } from '../lib/telemetry/index.js';
-import { integerOption, keyValueOption } from '../lib/cli/option-parsers.js';
+import { integerOption, keyValueOption, merchantTokenOption } from '../lib/cli/option-parsers.js';
 import { registerAmazonPricingCommands } from './amazon-pricing.js';
 import { registerAmazonSpApiCommands } from './amazon-spapi.js';
 
@@ -255,6 +255,11 @@ interface StartCliOptions {
   option: Record<string, string>;
 }
 
+/** `--seller-id` help on `report start` and `report run` (mx-ops#88). */
+const REPORT_SELLER_ID_HELP =
+  'Amazon seller/vendor ID from `amazon merchants` (NOT the numeric warehouse id; that goes in ' +
+  '--legacy-seller-id). Optional when the tenant has exactly one merchant.';
+
 function registerReportStart(report: Command): void {
   report
     .command('start')
@@ -262,7 +267,7 @@ function registerReportStart(report: Command): void {
       'Kick off a report run. Returns a runId immediately (does not wait for ' +
         'the document). Poll it with `amazon report poll <runId>`.',
     )
-    .option('--seller-id <amazonSellerId>', 'Amazon seller/vendor ID from `amazon merchants` (NOT the numeric warehouse id). Optional when the tenant has exactly one merchant.')
+    .option('--seller-id <amazonSellerId>', REPORT_SELLER_ID_HELP, merchantTokenOption('--seller-id'))
     .option('--legacy-seller-id <id>', 'exact per-marketplace warehouse record id from `amazon merchants` (the `legacySellerId` column). Pins attribution when one seller-id spans multiple marketplaces; prevents the service re-resolving to the wrong marketplace.')
     .requiredOption('--type <reportType>', 'Amazon report type enum, e.g. GET_SALES_AND_TRAFFIC_REPORT')
     .option('--start <date>', 'data window start (YYYY-MM-DD or ISO 8601). Required by some report types; see describe-report.')
@@ -569,7 +574,7 @@ function registerReportRun(report: Command): void {
         'TERMINAL-ONLY — it can run for minutes, which exceeds the ~45s Bash ' +
         'ceiling on chat surfaces. In chat, use start/poll/get separately.',
     )
-    .option('--seller-id <amazonSellerId>', 'Amazon seller/vendor ID from `amazon merchants`. Optional when the tenant has exactly one merchant.')
+    .option('--seller-id <amazonSellerId>', REPORT_SELLER_ID_HELP, merchantTokenOption('--seller-id'))
     .option('--legacy-seller-id <id>', 'exact per-marketplace warehouse record id from `amazon merchants` (the `legacySellerId` column). Pins attribution when one seller-id spans multiple marketplaces.')
     .requiredOption('--type <reportType>', 'Amazon report type enum')
     .option('--start <date>', 'data window start (YYYY-MM-DD or ISO 8601)')

@@ -188,7 +188,9 @@ Selection options on `ads call`:
 - `--seller-id <amazonSellerId>` **plus** `--marketplace <code-or-id>` when you
   do not have a `legacySellerId`. Never the bare `--seller-id` alone: a shared
   Amazon seller token is ambiguous across marketplaces and invites
-  mis-attribution.
+  mis-attribution. A numeric warehouse SellerID (from `mx-data-explore`) is the
+  `legacySellerId`: it goes in `--legacy-seller-id`, never `--seller-id`, which
+  refuses an all-digit value.
 
 If the selector is ambiguous, the service returns `merchant_not_found` (exit 7)
 with a **candidates** list, one entry per marketplace, each carrying its

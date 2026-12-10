@@ -94,6 +94,33 @@ const COMMIT_RESULT = {
   payload: { success: [{}, {}], error: [] },
 };
 
+describe('ads call: an all-digit --seller-id is a warehouse id (mx-ops#88)', () => {
+  it('--seller-id 692 sends nothing and names the --legacy-seller-id rerun', async () => {
+    await expect(runAds('call', 'sp.list_campaigns', '--seller-id', '692')).rejects.toThrow(
+      'Rerun the same command with --legacy-seller-id 692 in place of --seller-id 692.',
+    );
+    expect(adsCall).not.toHaveBeenCalled();
+  });
+
+  it('an AmazonSellerID is still sent as sellerId', async () => {
+    vi.mocked(adsCall).mockResolvedValue({
+      ok: true,
+      operation: 'sp.list_campaigns',
+      profileId: 'p1',
+      legacySellerId: 574,
+      marketplaceId: 'ATVPDKIKX0DER',
+      payload: [],
+    } as never);
+    try {
+      await runAds('call', 'sp.list_campaigns', '--seller-id', 'A2EUQ1WTGCTBG2');
+    } catch {
+      // the result rendering is not what this test is about
+    }
+    expect(adsCall).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(adsCall).mock.calls[0]![0].sellerId).toBe('A2EUQ1WTGCTBG2');
+  });
+});
+
 describe('ads call --commit → timeline emission', () => {
   it('emits one event with the change set, audit id, and threaded proposal id', async () => {
     vi.mocked(adsCall).mockResolvedValue(COMMIT_RESULT);
