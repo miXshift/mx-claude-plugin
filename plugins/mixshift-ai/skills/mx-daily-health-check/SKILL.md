@@ -7,7 +7,7 @@ description: >
   types, objectives, and item groups. Uses percentile-based confidence intervals
   to detect spend and ACOS anomalies requiring management attention.
 metadata:
-  version: "0.2.4"
+  version: "0.3.0"
   author: "MixShift"
   ported-from: "upstream/daily-advertising-performance-health-check"
 ---
@@ -65,6 +65,7 @@ PREFLIGHT — mx-daily-health-check — <brand> — <date>
 [ ] Data artifact present: ~/.mixshift/clients/<brand>/runs/mx-daily-health-check/<date>/data.md (or data.json)
 [ ] DHC-04 (anomaly_detection_settings) present in artifact with non-null thresholds
     *** HARD GATE: if absent or thresholds null, STOP. Cannot compute CI. ***
+[ ] DHC-13 (completeness gate) read before any T-1 breach is asserted (Step 3b)
 [ ] Prior-run sidecar loaded: ~/.mixshift/clients/<brand>/runs/mx-daily-health-check/<latest>.json
     (if absent: continue — no baseline yet; note in report header)
 [ ] No active escalation conditions:
@@ -153,6 +154,8 @@ Never block on this step — confirm-as-is is always available.
 - **Null/unavailable:** Data not yet settled. Render `--` with a data lag note.
 - **Query failed:** Infrastructure error. Stop the run; do not render partial output.
 
+A missing row is not a real zero. When campaignmetric has fewer campaigns than usual for a day, DHC-01 and DHC-06 still return numbers, summed over the rows that did load, and an absent campaign adds `0.00`. Only the completeness gate (DHC-13, Step 3b) can tell that day apart from a real collapse, so every T-1 figure built from campaignmetric waits on it.
+
 ### Step 2: Load Account Configuration
 
 Determine the account type from brand context:
@@ -183,8 +186,9 @@ This file contains pre-executed results for all queries, keyed by query ID:
 - `DHC-07` — Objective Performance (T-1, T-7, T-30): `objective, spend, adsales, acos`. Campaigns without an Objective label roll up under an `(unclassified)` row, so this table always foots to account spend.
 - `DHC-08` — Item Group Performance (T-1, T-7, T-30): `item_group, spend, adsales, acos`. Campaigns without an ItemGroup label roll up under an `(unclassified)` row, same as DHC-07.
 - `DHC-09` — Brand Performance (conditional — present only when sub-brand segmentation is active): `brand_label, spend, adsales, acos`
-- `DHC-10` — Data lag check (campaign-level vs. keyword-level spend comparison): `campaign_spend_t1, keyword_spend_t1`
+- `DHC-10` — Data lag check (campaign-level vs. keyword-level spend comparison): `campaign_spend_t1, keyword_spend_t1`. Both sides read the same ingest, so parity here never shows the day is complete; that is DHC-13's job.
 - `DHC-11` — Keyword-level spend comparison supplemental data
+- `DHC-13` — Completeness gate, one row per CampaignType: `max_date` (latest loaded day), `campaigns_t1`, `campaigns_t2`, `campaigns_t3` (distinct campaigns reported on T-1, T-2 and T-3), `baseline_days`, `baseline_avg`, `baseline_min` (distinct campaigns per day over T-17 to T-4), and `short_t1`, `short_t2`, `short_t3` (1 = that day is short). Read in Step 3b before anything else.
 - `DHC-12` — Inventory snapshot (latest per ASIN, FBA-only): ASINs at risk by SellableQuantity / DaysOfSupply / Alert. Note: as of 2026-05-21, the SQL was patched to filter to the latest snapshot per ASIN — earlier behavior returned all historical OOS rows mixed with current state, producing false stockout alarms. If this query still surfaces every active SKU as zero-quantity, log a data-quality flag (do not draw inventory conclusions).
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test` (plus `sessions_prior, sessions_test`, not used here) for tested vs. untested sub-lines
 
@@ -201,6 +205,36 @@ Use brand-slug derived from the brand context path and today's date as run_date.
 ### Step 3a: Join Pre-Fetched Query Results
 
 Join pre-fetched query results on the shared key to produce one unified record per row. DHC-01 forms the base campaign-level record; DHC-04/DHC-05 provide CI thresholds and T-30 daily actuals; DHC-06/DHC-07/DHC-08/DHC-09 provide dimensional breakdowns. DHC-02 or DHC-03 (account type determines which) provides total sales for TACOS computation.
+
+### Step 3b: Completeness Gate (DHC-13)
+
+Run this before Step 4. It decides which T-1 figures exist at all.
+
+An ingest gap does not arrive as a clean outage. It shows at the trailing edge and grows: a CampaignType reports 28 campaigns a day for weeks, then 25, then 23, then none. A check that only asks "is there any data" passes the first two short days, while every figure built on them already reads low. DHC-13 compares each day with the CampaignType's own trailing baseline instead.
+
+**A CampaignType day is short** when DHC-13 says `short_t1` (or `short_t2`, `short_t3`) = 1:
+
+```
+short_tN = baseline_days = 14
+           AND campaigns_tN < baseline_min
+           AND campaigns_tN < 0.9 × baseline_avg
+```
+
+`baseline_*` covers T-17 to T-4, so the short days at the trailing edge do not pull the baseline down. A CampaignType without rows on all 14 baseline days (new, or running on some days only) is listed but never short. Use the flags DHC-13 returns; do not recompute them with other thresholds. Also compare `max_date` across CampaignTypes: a type whose `max_date` is before T-1 while another type has T-1 has not loaded T-1.
+
+**When any CampaignType has `short_t1` = 1, T-1 is incomplete:**
+
+1. **State it, by name and date.** Write one line per short type at the top of the report, before the summary table: `Data incomplete for <CampaignType> through <T-1 date>: <campaigns_t1> campaigns reported vs a usual <baseline_avg> (latest loaded day <max_date>).` When `short_t3` or `short_t2` is also 1, start the range at the first short day: `Data incomplete for <CampaignType> from <first short day> through <T-1 date>`. Use the plain campaign type name (Sponsored Products, Sponsored Brands, Sponsored Display) in chat and in the report.
+2. **DHC-06: that type's T-1 is unavailable.** Render its T-1 Spend, T-1 Ad Sales and T-1 ACOS cells as `--` with the note "data incomplete", never `$0` or `0.00`. Complete types keep their numbers.
+3. **DHC-01: account T-1 is unavailable.** Render T-1 Spend, T-1 Ad Sales and T-1 ACOS in the summary table as `--` with the note "data incomplete", never the sum of the rows that loaded. Do the same for the Objective, Item Group and Brand Total rows (DHC-07, DHC-08, DHC-09): their T-1 reads the same missing rows. Their per-row T-1 cells are `--` too, because a row cannot show which of its campaigns are missing.
+4. **No T-1 spend, ACoS or TACoS breach is asserted that day.** Skip the Spend CI, ACOS CI and TACOS vs target checks of Step 6 for T-1, and say so in one line: "No spend, ACoS or TACoS call for <T-1 date>: the day's data is incomplete." Do not call a spend collapse, a spend underrun, an ACoS improvement or a TACoS move from it. DHC-11's budget-cap follow-up is not run for it either.
+5. **TACoS T-1 reads an earlier day.** SC TACoS T-1 uses the T-2 day (`spend_t2`), so it is unavailable when any type has `short_t2` = 1, even if T-1 is complete. VC TACoS T-1 uses `vc_window_end`: unavailable when that date is a short day (T-1, T-2 or T-3) for any type. Render it `--` and assert no TACoS call either way.
+6. **Windows that include a short day read low.** T-7, MTD and pacing include T-1 (and any short T-2 or T-3). Keep the numbers, mark each with "includes incomplete days through <T-1 date>", and do not flag pacing behind target from them.
+7. **The verdict is `OBSERVATIONAL`, not GREEN, YELLOW or RED.** The Bottom Line status line becomes "Data incomplete for <CampaignType> through <date>; no verdict for <T-1 date>." The other four elements stay, written from the complete windows (T-30 and prior settled days), and the recommendation is to re-run once the day has loaded. If campaigns of that type were paused or archived on purpose, the gate clears by itself within three days, once the lower count reaches the baseline; say so in one sentence.
+
+**When only `short_t2` or `short_t3` is 1** (T-1 complete): T-1 checks run as normal, and rule 6 applies to the windows. For an SC account rule 5 still applies to TACoS T-1.
+
+**When DHC-13 failed:** it is a query like the others, so the Step 1 "Query failed" rule applies. Never assert a T-1 breach without it.
 
 ### Step 4: Compute Confidence Interval Bounds
 
@@ -287,6 +321,8 @@ From Batch D daily actuals:
 
 ### Step 6: Detect Anomalies
 
+**Completeness first:** run these checks only on T-1 figures the completeness gate (Step 3b) left available. When T-1 is incomplete, the Spend CI, ACOS CI and TACOS T-1 checks below are not run, and none of them is reported as breached or as clean.
+
 **Exception-list floor:** Suppress any campaign whose T-1 spend is below `min_spend_to_flag` (from Step 0.5; default $5) from the YELLOW/RED exception list, even if its ACOS is high. A floor of 0 flags everything. This trims tiny campaigns from the action queue; it does not change account-level CI math.
 
 **Spend CI Breach:**
@@ -358,6 +394,7 @@ Build the core summary table with these columns:
 - Lower CI / Upper CI columns show thresholds from anomaly_detection_settings
 - Footnote: "Total Sales & TACOS are offset by one day (T-2 for SC accounts) due to Seller Central reporting delay"
 - TACOS T-7/T-30/MTD marked with † noting "calculated from matched spend/sales windows"
+- A T-1 cell the completeness gate (Step 3b) made unavailable shows `--` with "data incomplete", never `$0` or `0.0%`
 
 **VC accounts:** Include Ordered Revenue pacing row (substitute for Total Sales pacing). Include a separate "Reference-only TACOS pacing" line labeled explicitly as reference-only if applicable.
 
@@ -374,6 +411,8 @@ For each dimension (Campaign Type, Objective, Item Group; Brand if applicable), 
 
 **Always include:** A Total row (sum of spend/sales, blended ACOS).
 
+**Incomplete T-1 (Step 3b):** in the Campaign Type table, a type with `short_t1` = 1 shows `--` ("data incomplete") in its three T-1 cells; in every table the Total row's T-1 cells are `--` when any type is short, and the Objective, Item Group and Brand rows' T-1 cells are `--` too.
+
 **Never include:** T-1 Orders column, Rate labels, or "vs CI" inline annotations. CI context belongs in narrative only.
 
 **Paused-campaign visibility:** When `quiet_paused` is true (from Step 0.5; default true), omit paused campaigns from the exception / action listing — they cannot bleed spend. They remain in the dimensional aggregate rows and the Total (do not drop them from the rollup numbers). When `quiet_paused` is false, surface paused campaigns in the exception listing too (useful during a cleanup sprint or for stale-targeting / pending-review flags).
@@ -386,7 +425,7 @@ For each dimension (Campaign Type, Objective, Item Group; Brand if applicable), 
 Lead with account-level verdict and posture. Reference specific metric rows from the summary table when anomalies are present.
 
 #### Data Lag Note (if campaign vs. keyword spend gap > 10%)
-State both the campaign-level and keyword-level T-1 figures and confirm their parity or flag the gap.
+State both the campaign-level and keyword-level T-1 figures and confirm their parity or flag the gap. Parity does not mean the day is complete: both figures read the same ingest, so a day missing campaign rows can show matching low numbers on both sides. Never write that parity confirms the data when the completeness gate (Step 3b) found a short day.
 
 #### Bottom Line (Five Required Elements)
 
@@ -475,7 +514,7 @@ Same structure. An `(unclassified)` row follows the same rule as in the Objectiv
 ### Step 11: Compose HTML Output
 
 Build a single HTML page with:
-1. Report header (account name, run date, data date, CI sensitivity from settings)
+1. Report header (account name, run date, data date, CI sensitivity from settings), followed by any "Data incomplete for ..." lines from Step 3b
 2. Summary table
 3. Data lag note (if applicable)
 4. Bottom Line
@@ -513,6 +552,7 @@ Before delivering output:
 - [ ] Prior run format anchored (section count, narrative length, column format, naming consistency)
 - [ ] Prior day trend comparisons use fresh DB queries on settled dates, not prior run HTML captures
 - [ ] Data lag check completed (campaign vs. keyword spend difference noted)
+- [ ] Completeness gate (Step 3b) read: every type with `short_t1` = 1 named with its date range; its DHC-06 T-1 cells and the account T-1 cells show `--`, never `$0` or `0.00`; no spend, ACoS or TACoS breach asserted for that day; verdict `OBSERVATIONAL`
 - [ ] Anomaly with a manager-known cause: proposed a suggested stake or corroborated the matching open stake (Step 7); never auto-wrote one
 
 ### Step 13: Deliver Output
@@ -537,7 +577,7 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick DHC
 // /tmp/dhc-sidecar-input.json
 {
   "skill": "mx-daily-health-check",
-  "skill_version": "0.2.4",
+  "skill_version": "0.3.0",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",   // T-1 (yesterday)
@@ -565,7 +605,8 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick DHC
     "pacing_acos": 0,
     "pacing_gap_pct": 0,
     "upper_ci_spend": 0,
-    "lower_ci_spend": 0
+    "lower_ci_spend": 0,
+    "incomplete_campaign_types_t1": 0   // DHC-13: count of types with short_t1 = 1
   },
   "sql_calls": [
     {"id": "DHC-01", "params": {"seller_id": 0, "yesterday": "YYYY-MM-DD", "month_start": "YYYY-MM-01"}},
@@ -578,7 +619,8 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick DHC
     {"id": "DHC-08", "params": {"seller_id": 0, "yesterday": "YYYY-MM-DD"}},
     {"id": "DHC-10", "params": {"seller_id": 0, "yesterday": "YYYY-MM-DD"}},
     {"id": "DHC-11", "params": {"seller_id": 0}},
-    {"id": "DHC-12", "params": {"seller_id": 0}}
+    {"id": "DHC-12", "params": {"seller_id": 0}},
+    {"id": "DHC-13", "params": {"seller_id": 0, "yesterday": "YYYY-MM-DD"}}
     // Optional: DHC-09 when sub_brands segmentation is active
     // Optional: LIB-PT-01 when structural_events includes an active price_test
   ],
@@ -594,7 +636,9 @@ Then write it:
 mixshift sidecar write --input-file /tmp/dhc-sidecar-input.json
 ```
 
-**Verdict rule:** `GREEN` = no intervention required. `YELLOW` = approaching threshold or structural-event-explained anomaly. `RED` = intervention required. `OBSERVATIONAL` = history tier <14 days; no claims made.
+**Verdict rule:** `GREEN` = no intervention required. `YELLOW` = approaching threshold or structural-event-explained anomaly. `RED` = intervention required. `OBSERVATIONAL` = history tier <14 days, or T-1 data incomplete (Step 3b); no claims made.
+
+**Incomplete T-1 in the sidecar:** `headline_metrics` takes numbers only, so leave out `spend_t1`, `adsales_t1` and `acos_t1` when Step 3b made them unavailable (never write `0` for them), and set `incomplete_campaign_types_t1` to the number of types with `short_t1` = 1 (`0` on a complete day).
 
 Sidecars accumulate read-only for retrospective inspection. Compare the current file with the most recent prior run when drift context matters.
 
