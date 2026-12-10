@@ -145,12 +145,38 @@ PREFLIGHT — <skill-id> — <brand> — <date>
 [ ] context.yaml loaded and schema version confirmed
 [ ] All required_context_fields present and non-null
 [ ] Data artifact present (tmp/<brand>-<skill>-<date>.data.md or .data.json)
+[ ] Prefetch not all empty (see "Empty Prefetch" below)
 [ ] CS-01 / identity confirmed (first-run skills only)
 [ ] Prior-run sidecar loaded (Tier 3 only — used for drift detection)
 [ ] No active HARD GATE conditions (stale context, missing posture, etc.)
 ```
 
 If any item fails: stop, report the failure, do not proceed.
+
+---
+
+## Empty Prefetch (every query returned 0 rows)
+
+A prefetch that ran without error can still find nothing. `mixshift prefetch`
+says so (mx-ops#44): the text output prints `⚠ Prefetch found NO DATA` in place
+of `✓ Prefetch complete` and lists the empty queries, and `--json` (and the
+result) carries `all_empty: true`, `empty_count` and `empty_queries`. Telemetry
+records the run as `skill.prefetch_completed` with `outcome: empty`.
+
+When a prefetch is all empty, every skill (any tier):
+
+1. **Stops.** No analysis, scoring, verdict or recommendation runs over an empty
+   pull, and no follow-up prefetch fills deferred params from it.
+2. **Reports it to the user in one plain line:** which skill, brand and date
+   window found no data, and the reason the prefetch output gives (brand or
+   account wrong, window too narrow, data source not activated or not yet
+   pulled for this account, account type does not carry this data, or
+   genuinely no rows). Never say the run completed or succeeded.
+3. **Ends the skill with `--outcome skipped`** on `skill.completed`, not `ok`.
+
+When only some queries are empty, the run continues: the skill names each
+empty query in its report where that data would have appeared, and does not
+read a 0-row result as zero activity without saying the query was empty.
 
 ---
 

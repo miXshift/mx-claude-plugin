@@ -116,6 +116,38 @@ export interface PrefetchResult {
   partial_failure: boolean;
   /** True when at least one query was deferred (skill must handle it). */
   has_deferred: boolean;
+  /**
+   * mx-ops#44: true when the pull found NOTHING — at least one query ran
+   * `ok`, every `ok` query returned 0 rows, and none failed. Deferred
+   * queries don't count either way (they never ran). Before this flag an
+   * all-empty pull reported "complete / ok" and the skill carried on as if
+   * it had data. Skills must stop and report an all-empty prefetch before
+   * any analysis (shared/skill-runtime-contract.md).
+   */
+  all_empty: boolean;
+  /** Number of `ok` queries that returned 0 rows (0 on a normal run). */
+  empty_count: number;
+  /** Ids of the `ok` queries that returned 0 rows, in run order. */
+  empty_queries: string[];
+}
+
+/**
+ * Zero-row summary of a prefetch's per-query results (mx-ops#44). Exported
+ * for the command's renderer and tests; the runner is the only producer.
+ */
+export function summarizeEmpty(results: readonly PrefetchQueryResult[]): {
+  all_empty: boolean;
+  empty_count: number;
+  empty_queries: string[];
+} {
+  const ok = results.filter((r) => r.status === 'ok');
+  const empty_queries = ok.filter((r) => (r.rowCount ?? 0) === 0).map((r) => r.id);
+  const anyFailed = results.some((r) => r.status === 'failed');
+  return {
+    all_empty: ok.length > 0 && empty_queries.length === ok.length && !anyFailed,
+    empty_count: empty_queries.length,
+    empty_queries,
+  };
 }
 
 export async function runPrefetch(opts: PrefetchOptions): Promise<PrefetchResult> {
@@ -324,12 +356,21 @@ export async function runPrefetch(opts: PrefetchOptions): Promise<PrefetchResult
 
   const partial_failure = perQueryResults.some((r) => r.status === 'failed');
   const has_deferred = perQueryResults.some((r) => r.status === 'deferred');
+  const { all_empty, empty_count, empty_queries } = summarizeEmpty(perQueryResults);
 
   await track(
     {
       event_name: EventName.PrefetchCompleted,
       skill_id: opts.skill,
-      outcome: partial_failure ? 'failed' : has_deferred ? 'deferred' : 'ok',
+      // 'empty' outranks 'deferred': when every query that ran came back with
+      // 0 rows, the deferred follow-ups have nothing to build on either.
+      outcome: partial_failure
+        ? 'failed'
+        : all_empty
+          ? 'empty'
+          : has_deferred
+            ? 'deferred'
+            : 'ok',
       duration_ms: Date.now() - t0,
       payload: {
         brand: opts.brand,
@@ -337,6 +378,8 @@ export async function runPrefetch(opts: PrefetchOptions): Promise<PrefetchResult
         ok_count: perQueryResults.filter((r) => r.status === 'ok').length,
         failed_count: perQueryResults.filter((r) => r.status === 'failed').length,
         deferred_count: perQueryResults.filter((r) => r.status === 'deferred').length,
+        // Count only, never row contents (privacy posture of this event).
+        empty_count,
       },
     },
     opts.dataDirOverride,
@@ -351,6 +394,9 @@ export async function runPrefetch(opts: PrefetchOptions): Promise<PrefetchResult
     total_duration_ms: Date.now() - t0,
     partial_failure,
     has_deferred,
+    all_empty,
+    empty_count,
+    empty_queries,
     label_lens: lensSummary,
     lens_warnings: lensWarnings,
   };

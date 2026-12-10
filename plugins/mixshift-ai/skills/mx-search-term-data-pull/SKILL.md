@@ -63,6 +63,8 @@ mixshift prefetch --brand <brand-slug> --skill mx-search-term-data-pull --date <
 ```
 Use brand-slug derived from the brand context path and today's date as run_date. Wait for completion, then read the artifact and continue.
 
+**Stop on an empty pull.** If the prefetch prints `⚠ Prefetch found NO DATA` (or the result has `all_empty: true`), or `STDP-03` (the window pull every stream is built from) returned 0 rows, stop: do not apply masks, partition streams or hand this artifact to a downstream skill. Tell the user in one line that the search-term pull for this brand and window found no data, give the reason line the prefetch printed, and end with `--outcome skipped` (`shared/skill-runtime-contract.md`, "Empty Prefetch"). This holds on a first pull too (`OBSERVATIONAL` has no history band, but empty is still empty). Other queries that come back empty (for example `STDP-01` with no negatives yet) are named in the summary, not a stop.
+
 ### Step 1a: Apply Masks and Partition Streams
 
 Join pre-fetched query results to produce the working dataset:
@@ -198,7 +200,7 @@ Compose the input JSON (write to a temp file, then invoke the harness):
 // /tmp/stdp-sidecar-input.json
 {
   "skill": "mx-search-term-data-pull",
-  "skill_version": "1.2.0",
+  "skill_version": "1.2.1",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",
@@ -240,13 +242,13 @@ Then write it:
 mixshift sidecar write --input-file /tmp/stdp-sidecar-input.json
 ```
 
-**Verdict rule:** `GREEN` = successful pull, all 7 queries returned, row counts in expected band for this account. `YELLOW` = row counts <10% of typical for this account (data lag suspected; downstream skills should hold). `RED` = a query failed or returned empty when prior runs were non-empty (pipeline regression — escalate before downstream skills run on a partial dataset). `OBSERVATIONAL` = first pull for the account; no historical band yet.
+**Verdict rule:** `GREEN` = successful pull, all 7 queries returned, row counts in expected band for this account. `YELLOW` = row counts <10% of typical for this account (data lag suspected; downstream skills should hold). `RED` = a query failed or returned empty when prior runs were non-empty (pipeline regression — escalate before downstream skills run on a partial dataset). `OBSERVATIONAL` = first pull for the account; no historical band yet. An empty `STDP-03` is never `GREEN` or `OBSERVATIONAL`: the run stopped at "Stop on an empty pull" above.
 
 Sidecars accumulate read-only for retrospective inspection. Compare the current file with the most recent prior run when drift context matters.
 
 ---
 
-*Skill version: 1.2.0 — pure data extraction layer*
+*Skill version: 1.2.1 — pure data extraction layer*
 *Ported from upstream with full domain logic preserved*
 
 ## Telemetry (required)

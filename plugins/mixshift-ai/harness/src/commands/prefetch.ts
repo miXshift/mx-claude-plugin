@@ -8,6 +8,8 @@
  * Outputs (chat-friendly text by default, JSON when `--json` is set):
  *   - The artifact directory path
  *   - Per-query status (ok / failed / missing_params)
+ *   - Queries that returned 0 rows; an all-empty run replaces the
+ *     "Prefetch complete" line with a NO DATA line (mx-ops#44)
  *   - Total duration
  */
 
@@ -102,7 +104,20 @@ function parseParamOverrides(pairs: string[]): Record<string, unknown> {
   return out;
 }
 
-function renderResult(result: PrefetchResult, json: boolean): void {
+/**
+ * One actionable reason for an all-empty prefetch (mx-ops#44). The harness
+ * cannot tell client-side WHICH of these applies, so it names them in the
+ * order a user can check them, and tells the agent to stop and report.
+ */
+export const ALL_EMPTY_REASON =
+  'Nothing to analyze: stop and tell the user this pull found no data before any analysis. ' +
+  'Check, in order: the brand and account are right; the date window covers days with activity ' +
+  '(try a wider --param lookback_days); the data source is activated and has been pulled for this ' +
+  'account; the account type carries this data (e.g. Seller vs Vendor). If all hold, the account ' +
+  'genuinely has no rows for this window.';
+
+/** Exported for tests (mx-ops#44 render checks). */
+export function renderResult(result: PrefetchResult, json: boolean): void {
   if (json) {
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
     return;
@@ -117,8 +132,16 @@ function renderResult(result: PrefetchResult, json: boolean): void {
     (failedCount > 0 ? `, ${failedCount} failed` : '') +
     (deferredCount > 0 ? `, ${deferredCount} deferred` : '');
 
+  // mx-ops#44: an all-empty run must never read as "complete". The headline
+  // says no data was found, and the reason line tells the agent to stop.
+  const headline = result.all_empty
+    ? `\n⚠ Prefetch found NO DATA — ${result.skill_id} for ${result.brand_slug} (${result.run_date}): ` +
+      `every query that ran returned 0 rows\n` +
+      `  - ${ALL_EMPTY_REASON}\n`
+    : `\n✓ Prefetch complete — ${result.skill_id} for ${result.brand_slug} (${result.run_date})\n`;
+
   process.stdout.write(
-    `\n✓ Prefetch complete — ${result.skill_id} for ${result.brand_slug} (${result.run_date})\n` +
+    headline +
       `  - queries: ${countsLine}\n` +
       `  - duration: ${result.total_duration_ms} ms\n` +
       `  - data.json: ${result.artifact_paths.data_json_path}\n` +
@@ -174,6 +197,17 @@ function renderResult(result: PrefetchResult, json: boolean): void {
     for (const w of result.lens_warnings) process.stdout.write(`    ⚠ ${w}\n`);
   }
 
+  // List queries that returned 0 rows (mx-ops#44). On a normal run where
+  // every query has rows this prints nothing, so that output is unchanged.
+  if (result.empty_queries.length > 0) {
+    process.stdout.write(
+      result.all_empty
+        ? '\n  Empty queries (0 rows — all of them):\n'
+        : '\n  Empty queries (returned 0 rows):\n',
+    );
+    for (const id of result.empty_queries) process.stdout.write(`    ∅ ${id}\n`);
+  }
+
   // List failed queries explicitly — skill needs to know what's broken
   // before composing the report.
   const failures = result.queries.filter((q) => q.status === 'failed');
@@ -201,5 +235,7 @@ function exitCodeFor(result: PrefetchResult): number {
   // 0 = all queries succeeded (deferred queries are not failures)
   // 2 = at least one real query failed (artifacts still written for inspection)
   // Deferred-only runs exit 0 since the skill knows how to handle them.
+  // All-empty runs also exit 0 (the query layer worked); the NO DATA
+  // headline and `all_empty` in --json are the signal (mx-ops#44).
   return result.partial_failure ? 2 : 0;
 }
