@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-share-skill
 display_name: Share a Skill
-version: "0.1.0"
+version: "0.1.1"
 description: >
   Intake for user-built skills. Bundles a skill the user wrote (a SKILL.md or a
   skill directory) and sends it to MixShift via the `mixshift share-skill` CLI

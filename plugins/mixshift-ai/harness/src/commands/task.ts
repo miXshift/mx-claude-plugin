@@ -57,6 +57,7 @@ import {
 import { getPluginVersion } from '../lib/plugin-version.js';
 import { readServiceAttributionCache } from '../lib/telemetry/service-attribution-cache.js';
 import { EventName, track } from '../lib/telemetry/index.js';
+import { setEffectiveDataDir } from '../lib/telemetry/effective-data-dir.js';
 import {
   findManifestBrand,
   restoreCommand,
@@ -542,6 +543,12 @@ async function runPreflight(brandSlugs: string[], root: RootOptions): Promise<vo
       }
     }
 
+    // Hand the dir back to cli.ts, which runs this invocation's consent
+    // notice, lifecycle events and exit flush in it after the command, not in
+    // the throwaway sandbox home (mx-ops#99). Updated again below if a mint
+    // rejection moves the run to another discovered credential.
+    setEffectiveDataDir(dataDir);
+
     lines.push(
       statusLine(
         'ok',
@@ -743,6 +750,7 @@ async function runPreflight(brandSlugs: string[], root: RootOptions): Promise<vo
         // export line, scopes, brand pulls). On the no-fallback path these
         // assignments are no-ops.
         dataDir = current.dir;
+        setEffectiveDataDir(dataDir);
         discoveredVia = current.via;
         kind = current.kind;
         credentialLabel = current.label;

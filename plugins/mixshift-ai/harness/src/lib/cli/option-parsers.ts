@@ -150,6 +150,41 @@ export function integerOption(
   };
 }
 
+/** An all-digit value: a numeric warehouse SellerID. No AmazonSellerID is all digits. */
+const WAREHOUSE_SELLER_ID = /^\d+$/;
+
+/**
+ * Parser for the `--seller-id` of `amazon call`, `ads call`, `ads upload-image`
+ * and `amazon report start|run`, which takes the AmazonSellerID (merchant
+ * token). The `mixshift data` commands take the numeric warehouse SellerID
+ * under the same flag name, and agents carry one into the other: the gateway
+ * then answers `merchant_not_found` for a call that `--legacy-seller-id` would
+ * have served (mx-ops#88). An all-digit value is never a merchant token, so it
+ * is refused here, before the action runs and before anything is sent, with
+ * the flag to rerun with. Any other value passes through unchanged.
+ */
+export function merchantTokenOption(flag: string): (value: string) => string {
+  return (value) => {
+    const trimmed = value.trim();
+    if (WAREHOUSE_SELLER_ID.test(trimmed)) {
+      throw new InvalidOptionValueError(
+        flag,
+        'warehouse_id',
+        `${flag} takes the AmazonSellerID (the merchant token from \`mixshift amazon merchants\`), ` +
+          `not the numeric warehouse SellerID "${trimmed}". A numeric warehouse SellerID is the ` +
+          `legacySellerId, which goes in --legacy-seller-id. Nothing was sent.\n` +
+          `Rerun the same command with --legacy-seller-id ${trimmed} in place of ${flag} ${trimmed}.`,
+      );
+    }
+    return value;
+  };
+}
+
+/** `--seller-id` help for the commands that take a merchant token (mx-ops#88). */
+export const MERCHANT_TOKEN_SELLER_ID_HELP =
+  'AmazonSellerID (merchant token) from `amazon merchants` ' +
+  '(NOT the numeric warehouse id; that goes in --legacy-seller-id)';
+
 /**
  * The corrected flags for a flat JSON object, e.g. `{"a":1,"b":["x","y"]}`
  * becomes `--query a=1 --query b=x,y` (a list is the comma-separated value

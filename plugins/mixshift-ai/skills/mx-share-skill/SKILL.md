@@ -9,7 +9,7 @@ description: >
   into the shared skill library. Do NOT use for general feedback or bug reports
   (that is mx-feedback).
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   author: "MixShift"
 trigger_phrases:
   - i built a skill
@@ -67,6 +67,7 @@ Ask where the skill lives if you do not already know:
 - A **folder** is preferred: it captures SKILL.md plus any supporting files (reference docs, scripts, examples).
 - A single **SKILL.md** file is fine too.
 - If the user pasted the skill content into chat instead of giving a path, write it to a local file first (for example a temp SKILL.md), then share that path.
+- A **.zip or .skill archive** is not accepted yet. Tell the user: "Unzip it first, then point me at the folder."
 
 ## Step 2 — Preview, then confirm
 
@@ -80,6 +81,20 @@ Surface the preview (name, kind, the file list with sizes). Confirm the name and
 one-line description with the user. The command pulls these from the SKILL.md
 frontmatter, so let the user correct them if needed. If anything looks wrong,
 adjust with `--name`, `--description`, or `--notes`.
+
+**Show the skipped list too, every line, with its reason**, and ask the user to
+confirm before sending. Skipped files are NOT sent. The reasons:
+
+- `not text`: a binary or non-text file (an image, a font, an archive). Only text is sent.
+- `excluded: possible secret`: a dotfile (`.env`, `.npmrc` ...), a dot-folder, or a key or credentials file. Never sent, on purpose. Do not suggest renaming it to get it through.
+- `too large` (over 300 KB) or `over cap` (the bundle holds 50 files / 1 MB at most).
+- `skipped dir`: `node_modules`, `.git`, `dist`, `__pycache__`, `.venv`.
+
+If a skipped file is one the skill needs, say so plainly so the user can decide
+whether to send without it.
+
+If the command says the path is an archive, tell the user: "Unzip it first, then
+point me at the folder", and run the dry run again on the unzipped folder.
 
 ## Step 3 — Send
 

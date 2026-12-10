@@ -45,13 +45,30 @@ interface RootOptions {
   dataDir?: string;
 }
 
-// Text we're willing to bundle. A skill is text (SKILL.md + the odd reference
-// doc / helper script); we never pull binaries into a submission.
+// Text we're willing to bundle. A skill is text (SKILL.md + reference docs,
+// helper scripts, and the web/template files a script reads); we never pull
+// binaries into a submission. The extension is only the first gate: a file is
+// bundled only if its bytes are valid UTF-8 with no NUL byte (readAsText).
 const TEXT_EXT = new Set([
   '.md', '.markdown', '.txt', '.ts', '.tsx', '.js', '.mjs', '.cjs',
   '.json', '.yaml', '.yml', '.sh', '.py', '.sql', '.csv', '.toml',
+  '.html', '.htm', '.css', '.svg', '.xml',
+  '.jinja', '.j2', '.tmpl', '.mustache',
 ]);
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', '__pycache__', '.venv']);
+// Archives are refused with a clear message, not unpacked (unpacking is a
+// product call that has no ruling yet; mx-ops#105).
+const ARCHIVE_EXT = new Set(['.zip', '.skill']);
+// Never bundled, whatever the extension: any dotfile or dot-directory (.env,
+// .npmrc, .netrc, .aws/ ...) and these secret-shaped names. Checked by name
+// BEFORE the file is read, so a secret's content never enters the bundle.
+const SECRET_NAMES: RegExp[] = [
+  /\.(pem|key|p12|pfx)$/i,
+  /^id_(rsa|dsa|ecdsa|ed25519)/i,
+  /credentials?/i,
+  /^secrets?\./i,
+  /client_secret/i,
+];
 const MAX_FILES = 50;
 const MAX_TOTAL_BYTES = 1_000_000;
 const MAX_FILE_BYTES = 300_000;
@@ -62,11 +79,98 @@ const VALID_KINDS = new Set<SubmissionKind>([
   'idea',
 ]);
 
-interface Bundle {
+/** Why a file or folder was left out. Each maps to the label the user sees. */
+export type SkipReason =
+  | 'not_text'
+  | 'too_large'
+  | 'over_cap'
+  | 'skipped_dir'
+  | 'possible_secret'
+  | 'unreadable';
+
+const SKIP_LABEL: Record<SkipReason, string> = {
+  not_text: 'not text',
+  too_large: 'too large',
+  over_cap: 'over cap',
+  skipped_dir: 'skipped dir',
+  possible_secret: 'excluded: possible secret',
+  unreadable: 'unreadable',
+};
+
+export interface Skip {
+  path: string;
+  reason: SkipReason;
+}
+
+export interface Bundle {
   files: SkillSubmissionFile[];
+  skips: Skip[];
+  /** `path (label)` per skip; the shape `--json` has always carried. */
   skipped: string[];
   totalBytes: number;
   truncated: boolean;
+}
+
+/** What went wrong, as a class telemetry can count (no names, no bytes). */
+export type ShareErrorKind =
+  | 'archive'
+  | 'not_found'
+  | 'empty'
+  | 'invalid_kind'
+  | 'missing_base_skill'
+  | 'not_signed_in'
+  | 'send_failed'
+  | 'other';
+
+export class ShareSkillError extends Error {
+  constructor(
+    message: string,
+    readonly kind: ShareErrorKind,
+  ) {
+    super(message);
+    this.name = 'ShareSkillError';
+  }
+}
+
+export const ARCHIVE_MESSAGE =
+  'Archives (.zip, .skill) are not accepted yet. Unzip it, then point me at the folder.';
+
+function extOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot).toLowerCase() : '';
+}
+
+/** True for a dotfile/dot-directory or a secret-shaped name. */
+export function isPossibleSecret(name: string): boolean {
+  return name.startsWith('.') || SECRET_NAMES.some((re) => re.test(name));
+}
+
+function label(s: Skip): string {
+  return `${s.path} (${SKIP_LABEL[s.reason]})`;
+}
+
+/** One line per skip, indented for the preview / send output. */
+export function formatSkipLines(skips: Skip[], indent = '    '): string[] {
+  return skips.map((s) => `${indent}- ${label(s)}`);
+}
+
+function skipReasonCounts(skips: Skip[]): Partial<Record<SkipReason, number>> {
+  const out: Partial<Record<SkipReason, number>> = {};
+  for (const s of skips) out[s.reason] = (out[s.reason] ?? 0) + 1;
+  return out;
+}
+
+/** Telemetry must never break the command it describes. */
+async function emitQuietly(
+  eventName: string,
+  payload: Record<string, unknown>,
+  dataDir: string | undefined,
+): Promise<void> {
+  try {
+    await track({ event_name: eventName, payload }, dataDir);
+  } catch {
+    // best effort
+  }
 }
 
 export function registerShareSkillCommand(program: Command): void {
@@ -101,21 +205,31 @@ export function registerShareSkillCommand(program: Command): void {
         cmd: Command,
       ) => {
         const root = cmd.optsWithGlobals<RootOptions>();
+        // The bundle, once collected, so the error path can count its skips.
+        let collected: Bundle | null = null;
         try {
           // Validate kind early.
           const kind = opts.kind as SubmissionKind;
           if (!VALID_KINDS.has(kind)) {
-            throw new Error(
+            throw new ShareSkillError(
               `Invalid --kind "${opts.kind}". Must be one of: ${[...VALID_KINDS].join(', ')}`,
+              'invalid_kind',
             );
           }
 
           // Collect the artifact.
           const abs = resolve(pathArg);
           const bundle = await collectBundle(abs);
+          collected = bundle;
           if (bundle.files.length === 0) {
-            throw new Error(
-              `Nothing to share at ${abs}. Point me at a SKILL.md or a skill directory.`,
+            throw new ShareSkillError(
+              [
+                `Nothing to share at ${abs}: no file could be bundled. Point me at a SKILL.md or a skill directory.`,
+                ...(bundle.skips.length > 0
+                  ? [`  Skipped (${bundle.skips.length}):`, ...formatSkipLines(bundle.skips)]
+                  : []),
+              ].join('\n'),
+              'empty',
             );
           }
 
@@ -132,15 +246,28 @@ export function registerShareSkillCommand(program: Command): void {
             '(no description provided)';
 
           if (kind === 'modified_plugin_skill' && !opts.baseSkill) {
-            throw new Error(
+            throw new ShareSkillError(
               '--base-skill <id> is required when --kind is modified_plugin_skill ' +
                 '(tell us which plugin skill this changes).',
+              'missing_base_skill',
             );
           }
 
           // Preview-only path: show what would be sent, send nothing, no
           // identity needed. The SKILL.md surfaces this for user confirmation.
           if (opts.dryRun) {
+            await emitQuietly(
+              EventName.SkillSharePreviewed,
+              {
+                kind,
+                file_count: bundle.files.length,
+                skipped_count: bundle.skips.length,
+                skip_reasons: skipReasonCounts(bundle.skips),
+                total_bytes: bundle.totalBytes,
+                truncated: bundle.truncated,
+              },
+              root.dataDir,
+            );
             if (root.json) {
               process.stdout.write(
                 JSON.stringify(
@@ -170,8 +297,11 @@ export function registerShareSkillCommand(program: Command): void {
                 `  files (${bundle.files.length}, ${bundle.totalBytes} bytes):`,
                 ...bundle.files.map((f) => `    - ${f.path} (${f.bytes} bytes)`),
               ];
-              if (bundle.skipped.length > 0) {
-                lines.push(`  skipped (${bundle.skipped.length}): ${bundle.skipped.slice(0, 8).join(', ')}${bundle.skipped.length > 8 ? ', ...' : ''}`);
+              if (bundle.skips.length > 0) {
+                lines.push(
+                  `  skipped, will NOT be sent (${bundle.skips.length}):`,
+                  ...formatSkipLines(bundle.skips),
+                );
               }
               if (bundle.truncated) lines.push('  note: bundle hit a size/file cap and was truncated.');
               lines.push('', 'To send: re-run without --dry-run.', '');
@@ -185,9 +315,10 @@ export function registerShareSkillCommand(program: Command): void {
           const { profile } = await loadProfile(root.dataDir);
           const email = profile.user?.email;
           if (!email) {
-            throw new Error(
+            throw new ShareSkillError(
               'No user email on file. Sign in first (say "sign me in", or run ' +
                 '`mixshift auth login`) so we can attribute your contribution.',
+              'not_signed_in',
             );
           }
           let personLabel: string | undefined;
@@ -220,6 +351,16 @@ export function registerShareSkillCommand(program: Command): void {
               result.status === 'no_endpoint'
                 ? 'the submission endpoint is not configured for this install'
                 : result.error ?? 'unknown error';
+            await emitQuietly(
+              EventName.SkillShareFailed,
+              {
+                error_kind: 'send_failed' satisfies ShareErrorKind,
+                file_count: bundle.files.length,
+                skipped_count: bundle.skips.length,
+                skip_reasons: skipReasonCounts(bundle.skips),
+              },
+              root.dataDir,
+            );
             if (root.json) {
               process.stdout.write(
                 JSON.stringify({ status: 'error', message: reason }, null, 2) + '\n',
@@ -281,16 +422,39 @@ export function registerShareSkillCommand(program: Command): void {
             process.stderr.write(
               `\n✓ Shared "${name}" with MixShift (${bundle.files.length} ${fileWord}, ${bundle.totalBytes} bytes). Thanks!\n` +
                 '  It is now with the team to review for the skill library.\n' +
-                (bundle.skipped.length > 0
-                  ? `  Note: skipped ${bundle.skipped.length} item(s) (binary, too large, or in node_modules/.git): ${bundle.skipped.slice(0, 5).join(', ')}${bundle.skipped.length > 5 ? ', ...' : ''}\n`
+                (bundle.skips.length > 0
+                  ? `  Not sent: skipped ${bundle.skips.length} item(s):\n` +
+                    formatSkipLines(bundle.skips).join('\n') +
+                    '\n'
                   : ''),
             );
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
+          await emitQuietly(
+            EventName.SkillShareFailed,
+            {
+              error_kind: err instanceof ShareSkillError ? err.kind : 'other',
+              file_count: collected?.files.length ?? 0,
+              skipped_count: collected?.skips.length ?? 0,
+              skip_reasons: collected ? skipReasonCounts(collected.skips) : {},
+            },
+            root.dataDir,
+          );
           if (root.json) {
             process.stdout.write(
-              JSON.stringify({ status: 'error', message }, null, 2) + '\n',
+              JSON.stringify(
+                {
+                  status: 'error',
+                  ...(err instanceof ShareSkillError ? { error_kind: err.kind } : {}),
+                  message,
+                  ...(collected && collected.skipped.length > 0
+                    ? { skipped: collected.skipped }
+                    : {}),
+                },
+                null,
+                2,
+              ) + '\n',
             );
           } else {
             process.stderr.write(`error: ${message}\n`);
@@ -305,45 +469,62 @@ export function registerShareSkillCommand(program: Command): void {
  * Read a skill artifact into a list of text files. `path` may be a single file
  * (shared as-is) or a directory (walked, text-only, with caps so a stray big
  * tree can't blow up the submission). Records what it skipped so the user
- * sees an honest account rather than a silent truncation.
+ * sees an honest account rather than a silent truncation. Each skip carries
+ * its true reason. A .zip/.skill file is refused (ARCHIVE_MESSAGE), and a
+ * missing path is a ShareSkillError of kind not_found.
  */
-async function collectBundle(path: string): Promise<Bundle> {
+export async function collectBundle(path: string): Promise<Bundle> {
   const stat = await fs.stat(path).catch(() => null);
-  if (!stat) throw new Error(`Path not found: ${path}`);
+  if (!stat) throw new ShareSkillError(`Path not found: ${path}`, 'not_found');
+  if (stat.isFile() && ARCHIVE_EXT.has(extOf(basename(path)))) {
+    throw new ShareSkillError(`${ARCHIVE_MESSAGE} (${path})`, 'archive');
+  }
 
   const files: SkillSubmissionFile[] = [];
-  const skipped: string[] = [];
+  const skips: Skip[] = [];
   let totalBytes = 0;
   let truncated = false;
+  const skip = (p: string, reason: SkipReason): void => {
+    skips.push({ path: p, reason });
+  };
 
   const addFile = async (absFile: string, relPath: string): Promise<void> => {
+    const name = basename(relPath);
+    // By name, before anything is read: a secret's bytes never enter memory.
+    if (isPossibleSecret(name)) {
+      skip(relPath, 'possible_secret');
+      return;
+    }
     if (files.length >= MAX_FILES || totalBytes >= MAX_TOTAL_BYTES) {
       truncated = true;
-      skipped.push(relPath);
+      skip(relPath, 'over_cap');
       return;
     }
     const st = await fs.stat(absFile).catch(() => null);
     if (!st || !st.isFile()) return;
     if (st.size > MAX_FILE_BYTES) {
-      skipped.push(`${relPath} (too large)`);
+      skip(relPath, 'too_large');
       return;
     }
-    const dot = relPath.lastIndexOf('.');
-    const ext = dot >= 0 ? relPath.slice(dot).toLowerCase() : '';
-    const isSkillMd = basename(relPath).toLowerCase() === 'skill.md';
-    if (!isSkillMd && !TEXT_EXT.has(ext)) {
-      skipped.push(`${relPath} (not text)`);
+    const isSkillMd = name.toLowerCase() === 'skill.md';
+    if (!isSkillMd && !TEXT_EXT.has(extOf(name))) {
+      skip(relPath, 'not_text');
       return;
     }
-    const content = await fs.readFile(absFile, 'utf8').catch(() => null);
+    const buf = await fs.readFile(absFile).catch(() => null);
+    if (buf === null) {
+      skip(relPath, 'unreadable');
+      return;
+    }
+    const content = readAsText(buf);
     if (content === null) {
-      skipped.push(`${relPath} (unreadable)`);
+      skip(relPath, 'not_text');
       return;
     }
-    const bytes = Buffer.byteLength(content, 'utf8');
+    const bytes = buf.length;
     if (totalBytes + bytes > MAX_TOTAL_BYTES) {
       truncated = true;
-      skipped.push(`${relPath} (over total cap)`);
+      skip(relPath, 'over_cap');
       return;
     }
     files.push({ path: relPath, content, bytes });
@@ -362,21 +543,40 @@ async function collectBundle(path: string): Promise<Bundle> {
           return;
         }
         const abs = join(dir, e.name);
+        const rel = relative(path, abs).split('\\').join('/');
         if (e.isDirectory()) {
           if (SKIP_DIRS.has(e.name)) {
-            skipped.push(`${relative(path, abs).split('\\').join('/')}/ (skipped dir)`);
+            skip(`${rel}/`, 'skipped_dir');
+            continue;
+          }
+          // A dot-directory (.aws/, .ssh/, .config/ ...) can hold credentials.
+          if (isPossibleSecret(e.name)) {
+            skip(`${rel}/`, 'possible_secret');
             continue;
           }
           await walk(abs);
         } else if (e.isFile()) {
-          await addFile(abs, relative(path, abs).split('\\').join('/'));
+          await addFile(abs, rel);
         }
       }
     };
     await walk(path);
   }
 
-  return { files, skipped, totalBytes, truncated };
+  return { files, skips, skipped: skips.map(label), totalBytes, truncated };
+}
+
+/**
+ * The file as text, or null when it is not text: a NUL byte, or bytes that are
+ * not valid UTF-8. A leading BOM is kept, as `readFile(..., 'utf8')` did.
+ */
+function readAsText(buf: Buffer): string | null {
+  if (buf.includes(0)) return null;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buf);
+  } catch {
+    return null;
+  }
 }
 
 /** Parse YAML frontmatter from whichever bundled file is a SKILL.md. */

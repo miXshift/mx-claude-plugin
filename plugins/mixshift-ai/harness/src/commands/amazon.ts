@@ -66,7 +66,8 @@ import {
 import { reportOutputPath, outputDir } from '../lib/paths/resolve.js';
 import { planInlineDocument, previewLines } from '../lib/output/inline-ceiling.js';
 import { track, EventName } from '../lib/telemetry/index.js';
-import { integerOption, keyValueOption } from '../lib/cli/option-parsers.js';
+import { integerOption, keyValueOption, merchantTokenOption } from '../lib/cli/option-parsers.js';
+import { InvalidOptionValueError } from '../lib/errors.js';
 import { registerAmazonPricingCommands } from './amazon-pricing.js';
 import { registerAmazonSpApiCommands } from './amazon-spapi.js';
 
@@ -79,6 +80,31 @@ interface RootOptions {
  *  error, but distinct from success(0) so `&&` chains don't process a file
  *  that was never written. The skill keys off `ready` in --json instead. */
 const EXIT_NOT_READY = 10;
+
+/** The gateway's run id: a UUID (8-4-4-4-12 hex). `/api/amazon/reports/<id>`
+ *  routes nothing else, so any other value is a 404 with no message. */
+const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Argument parser for `report poll|get <runId>` (mx-ops#184, #238). Agents
+ * polled `None`, `IN_QUEUE` or a scrap of JSON they read off a failed
+ * `report start`, got a blank 404 each time and looped (139 polls in 50
+ * minutes for one install). A value that is not a UUID is refused here, before
+ * any gateway call, as a usage error (D-077): error_class `invalid_argument`,
+ * user_facing, and telemetry records the shape `not_uuid`, never the value.
+ */
+export function reportRunIdArgument(value: string): string {
+  const trimmed = value.trim();
+  if (RUN_ID.test(trimmed)) return trimmed;
+  throw new InvalidOptionValueError(
+    '<runId>',
+    'not_uuid',
+    `"${value}" is not a report run id. A run id is a UUID: the run_id field that ` +
+      '`mixshift amazon report start --json` returns. If report start returned no run_id, ' +
+      'it failed: read its error and fix that instead of polling. Never retry this id; ' +
+      'it will not become valid.',
+  );
+}
 
 export function registerAmazonCommands(program: Command): void {
   const amazon = program
@@ -255,6 +281,11 @@ interface StartCliOptions {
   option: Record<string, string>;
 }
 
+/** `--seller-id` help on `report start` and `report run` (mx-ops#88). */
+const REPORT_SELLER_ID_HELP =
+  'Amazon seller/vendor ID from `amazon merchants` (NOT the numeric warehouse id; that goes in ' +
+  '--legacy-seller-id). Optional when the tenant has exactly one merchant.';
+
 function registerReportStart(report: Command): void {
   report
     .command('start')
@@ -262,7 +293,7 @@ function registerReportStart(report: Command): void {
       'Kick off a report run. Returns a runId immediately (does not wait for ' +
         'the document). Poll it with `amazon report poll <runId>`.',
     )
-    .option('--seller-id <amazonSellerId>', 'Amazon seller/vendor ID from `amazon merchants` (NOT the numeric warehouse id). Optional when the tenant has exactly one merchant.')
+    .option('--seller-id <amazonSellerId>', REPORT_SELLER_ID_HELP, merchantTokenOption('--seller-id'))
     .option('--legacy-seller-id <id>', 'exact per-marketplace warehouse record id from `amazon merchants` (the `legacySellerId` column). Pins attribution when one seller-id spans multiple marketplaces; prevents the service re-resolving to the wrong marketplace.')
     .requiredOption('--type <reportType>', 'Amazon report type enum, e.g. GET_SALES_AND_TRAFFIC_REPORT')
     .option('--start <date>', 'data window start (YYYY-MM-DD or ISO 8601). Required by some report types; see describe-report.')
@@ -353,7 +384,8 @@ function registerReportStart(report: Command): void {
 
 function registerReportPoll(report: Command): void {
   report
-    .command('poll <runId>')
+    .command('poll')
+    .argument('<runId>', 'the run_id (a UUID) that `report start --json` returned', reportRunIdArgument)
     .description('Check whether a run is done. Returns {ready, status}. Gate on `ready`, not `status`.')
     .action(async (runId: string, _opts: unknown, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
@@ -409,7 +441,8 @@ function registerReportPoll(report: Command): void {
 
 function registerReportGet(report: Command): void {
   report
-    .command('get <runId>')
+    .command('get')
+    .argument('<runId>', 'the run_id (a UUID) that `report start --json` returned', reportRunIdArgument)
     .description(
       'Fetch the report document. Safe to call before ready (returns ready:false, ' +
         'exit 10, keep polling). With --out, streams the document straight to ' +
@@ -569,7 +602,7 @@ function registerReportRun(report: Command): void {
         'TERMINAL-ONLY — it can run for minutes, which exceeds the ~45s Bash ' +
         'ceiling on chat surfaces. In chat, use start/poll/get separately.',
     )
-    .option('--seller-id <amazonSellerId>', 'Amazon seller/vendor ID from `amazon merchants`. Optional when the tenant has exactly one merchant.')
+    .option('--seller-id <amazonSellerId>', REPORT_SELLER_ID_HELP, merchantTokenOption('--seller-id'))
     .option('--legacy-seller-id <id>', 'exact per-marketplace warehouse record id from `amazon merchants` (the `legacySellerId` column). Pins attribution when one seller-id spans multiple marketplaces.')
     .requiredOption('--type <reportType>', 'Amazon report type enum')
     .option('--start <date>', 'data window start (YYYY-MM-DD or ISO 8601)')

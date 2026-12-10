@@ -51,7 +51,11 @@ import {
   type ReportFailure,
 } from '../lib/amazon/reports.js';
 import { track, EventName } from '../lib/telemetry/index.js';
-import { keyValueOption } from '../lib/cli/option-parsers.js';
+import {
+  keyValueOption,
+  merchantTokenOption,
+  MERCHANT_TOKEN_SELLER_ID_HELP,
+} from '../lib/cli/option-parsers.js';
 
 interface RootOptions {
   json?: boolean;
@@ -301,7 +305,7 @@ function registerCall(amazon: Command): void {
         'these limits before sending. With --body / --body-file the body is the change set, or ' +
         '{ changeSet, mode, changeSetId, approvedChangeSetHash } with nothing else, and its mode must agree with --commit.',
     )
-    .option('--seller-id <id>', 'AmazonSellerID from `amazon merchants`')
+    .option('--seller-id <id>', MERCHANT_TOKEN_SELLER_ID_HELP, merchantTokenOption('--seller-id'))
     .option(
       '--legacy-seller-id <id>',
       'exact per-marketplace seller record id (authoritative disambiguator)',

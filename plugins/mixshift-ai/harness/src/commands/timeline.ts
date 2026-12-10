@@ -35,6 +35,9 @@ import {
 import { parseSince } from '../lib/timeline/since.js';
 import { syncStakes } from '../lib/timeline/stake-sync.js';
 import { listLocalBrands } from '../lib/context-sync/local.js';
+import { assertRegisteredSlug } from '../lib/context-sync/registered-slug.js';
+import { BrandArgumentError } from '../lib/errors.js';
+import { resolveBrandArgument } from './brand-context.js';
 import {
   STAKE_CATEGORIES,
   STAKE_SOURCES,
@@ -279,6 +282,8 @@ interface AddCliOptions {
   source?: string;
   interpretation?: string;
   evidence?: string;
+  /** mx-ops#119: write to a slug the team has not registered. */
+  force?: boolean;
 }
 
 function registerAdd(timeline: Command): void {
@@ -290,7 +295,10 @@ function registerAdd(timeline: Command): void {
         "a 'comment'. Pass --category to record it as a typed stake (requires " +
         '--interpretation). --note lands in payload.note; --target attaches ' +
         'the annotation to a specific fact/event/run. The acting person and ' +
-        'surface are derived from your session automatically.',
+        'surface are derived from your session automatically. --brand must be ' +
+        "a slug your team has registered (`mixshift brand list`); the brand's " +
+        'exact display name also works. An unregistered slug is refused with ' +
+        'the closest registered slugs, unless --force.',
     )
     .requiredOption('--brand <slug>', 'the brand this event belongs to')
     .requiredOption(
@@ -308,6 +316,11 @@ function registerAdd(timeline: Command): void {
     .option('--source <src>', "trust axis: 'declared' | 'system' | 'suggested' (default declared)")
     .option('--interpretation <text>', 'what the org read into the stake (required on a stake)')
     .option('--evidence <json>', 'initial evidence ref as a JSON object string')
+    .option(
+      '--force',
+      'write even if --brand is not a registered slug (only for a brand that is really new)',
+      false,
+    )
     .action(async (opts: AddCliOptions, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
       const t0 = Date.now();
@@ -431,8 +444,28 @@ function registerAdd(timeline: Command): void {
           evidence = parsed.value;
         }
 
+        // mx-ops#119: the event lands on a registered slug or nowhere. An
+        // exact display name resolves to its slug (as `brand context resolve`
+        // does, mx-ops#214); a slug the team has not registered is refused
+        // with the closest registered ones before anything is posted, unless
+        // --force. Both throw a BrandArgumentError (usage_error), rethrown
+        // below so the top-level handler classifies it.
+        const brand = await resolveBrandArgument(opts.brand, root.dataDir, 'timeline add --brand');
+        if (!opts.force) {
+          const checked = await assertRegisteredSlug(brand, {
+            action: 'timeline add did not record the event',
+            ...(root.dataDir !== undefined ? { dataDirOverride: root.dataDir } : {}),
+          });
+          if (checked === 'unchecked') {
+            process.stderr.write(
+              `note: could not read your team's brand list, so '${brand}' was not checked ` +
+                'against it before writing.\n',
+            );
+          }
+        }
+
         const input: PostTimelineEventInput = {
-          brand_slug: opts.brand,
+          brand_slug: brand,
           family,
           kind: opts.kind,
           ...(opts.note !== undefined ? { payload: { note: opts.note } } : {}),
@@ -458,9 +491,10 @@ function registerAdd(timeline: Command): void {
             duration_ms: Date.now() - t0,
             ...(result.ok ? {} : { error_class: result.kind }),
             payload: {
-              brand: opts.brand,
+              brand,
               family,
               kind: opts.kind,
+              ...(opts.force ? { force: true } : {}),
               has_note: opts.note !== undefined,
               has_target: opts.target !== undefined,
               is_stake: isStake,
@@ -488,7 +522,7 @@ function registerAdd(timeline: Command): void {
         if (root.json) {
           process.stdout.write(
             JSON.stringify(
-              { status: 'ok', id: result.id, brand: opts.brand, kind: opts.kind },
+              { status: 'ok', id: result.id, brand, kind: opts.kind },
               null,
               2,
             ) + '\n',
@@ -500,17 +534,18 @@ function registerAdd(timeline: Command): void {
               ? `point at ${opts.ts}`
               : 'point event';
           process.stdout.write(
-            `✓ Recorded ${opts.category} stake for ${opts.brand} (${rangeText}, unverified). ` +
+            `✓ Recorded ${opts.category} stake for ${brand} (${rangeText}, unverified). ` +
               `Event ${result.id}. Corroborate it later with ` +
               `\`mixshift timeline corroborate ${result.id}\`.\n`,
           );
         } else {
           process.stdout.write(
-            `✓ Added ${opts.kind} to ${opts.brand}'s timeline (event ${result.id}).\n`,
+            `✓ Added ${opts.kind} to ${brand}'s timeline (event ${result.id}).\n`,
           );
         }
         return;
       } catch (err) {
+        if (err instanceof BrandArgumentError) throw err;
         emitError(err instanceof Error ? err.message : String(err), root);
         return;
       }
@@ -913,8 +948,19 @@ function summarizePayload(e: WireTimelineEvent): string {
   if (docType !== null) parts.push(`doc:${docType}`);
   const entity = pick('entity_type');
   if (entity !== null) {
-    const ids = Array.isArray(p.entity_ids) ? p.entity_ids.length : null;
-    parts.push(ids !== null ? `${entity}×${ids}` : entity);
+    // `items_count` is the size of the change set. `entity_ids` is every distinct
+    // campaign, ad group and keyword id found in the request (parent ids on a
+    // create, capped at 50), so its length is not an item count (mx-ops#27).
+    // Older events without `items_count` show the ids as references, and the
+    // stored event is not rewritten.
+    const items = p.items_count;
+    if (typeof items === 'number' && Number.isInteger(items) && items >= 0) {
+      parts.push(`${entity}×${items}`);
+    } else if (Array.isArray(p.entity_ids) && p.entity_ids.length > 0) {
+      parts.push(`${entity}  refs×${p.entity_ids.length}`);
+    } else {
+      parts.push(entity);
+    }
   }
   const operation = pick('operation');
   if (operation !== null) parts.push(operation);

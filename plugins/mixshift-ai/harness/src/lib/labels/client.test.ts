@@ -276,6 +276,11 @@ describe('failures', () => {
     expect(exitCodeForLabelsKind('not_found')).toBe(7);
   });
 
+  it('mx-ops#604: a bad_params answer keeps the service reason token, and drops one that is not a plain token', async () => {
+    expect(await get(400, { ok: false, kind: 'bad_params', reason: 'cursor_invalid', friendly: 'This cursor is not valid for account 2.' })).toMatchObject({ kind: 'bad_params', reason: 'cursor_invalid' });
+    expect(await get(400, { ok: false, kind: 'bad_params', reason: 'Free text with B0ASIN123', friendly: 'Nope nope.' })).not.toHaveProperty('reason');
+  });
+
   it('bad_params names the parameters the service refused', async () => {
     const r = await get(400, { ok: false, kind: 'bad_params', friendly: 'Invalid request', issues: [{ path: ['limit'], message: 'limit must be a whole number from 1 to 200' }] });
     expect(r).toMatchObject({ ok: false, kind: 'bad_params', invalidParams: ['limit'] });

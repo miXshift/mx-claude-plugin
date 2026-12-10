@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-amazon-dsp
 display_name: Amazon DSP (reports + live account reads)
-version: "0.8.1"
+version: "0.8.2"
 description: >
   Read an Amazon DSP (Demand-Side Platform) advertiser straight from Amazon
   through MixShift's service. Two surfaces, addressed differently. REPORTING is
@@ -182,6 +182,17 @@ notes: >
   key (naming the key, including adGroupIdFilter on dsp.list_campaigns) with
   invalid_request before the call reaches Amazon (mx-gateway#544). Before that
   check an unknown key was dropped silently and one unrelated row came back.
+
+  Location: every video (ONLINE_VIDEO), audio (AUDIO) and STV (STREAMING_TV)
+  line item a build makes gets an explicit country, a positive LOCATION target
+  (dsp.create_targets, locationTarget.locationId), and a location basis the
+  user chose (targetingSettings.userLocationSignal, CURRENT or
+  MULTIPLE_SIGNALS, never defaulted). Amazon no longer applies the
+  advertiser's country by default to those types (from 2026-03-24). A line
+  item without a country is never activated. Spend outside the advertiser's
+  country is found with a GEOGRAPHY report by LINE_ITEM and COUNTRY, reported,
+  and fixed only through a previewed, confirmed change; a negative LOCATION
+  never excludes the line item's own country.
 
   Report shape: body { startDate, endDate, type, dimensions, metrics }. Types:
   CAMPAIGN (dimensions ORDER/LINE_ITEM/CREATIVE, the validated known-good

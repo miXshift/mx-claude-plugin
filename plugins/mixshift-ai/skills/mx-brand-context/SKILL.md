@@ -535,6 +535,8 @@ Phase 1 has two reads. First the Tier-2 Brand Brain (taxonomy + enrichment, alre
 mixshift brand context resolve <brand-slug> --json
 ```
 
+Pass the brand's slug (from `mixshift brand list`), not its display name. An exact display name also resolves; anything else, or a name two brands share, stops with a usage error that lists the slugs to choose from.
+
 Each field comes back as `{value, source, fetched_at, account_wide?}` (`source: context` = ✓ a Tier-3 value already confirmed; `brain` = ⊙ pre-filled by the Brain; `null` = neither tier has it). `account_wide: true` appears only for a bound sub-brand whose brain pre-fill is NOT proven scoped to it (for example the SC revenue baseline, or a catalog/campaign pre-fill whose lens outcome was not `applied`) — treat it exactly like the account-wide lens outcomes above, never as this sub-brand's own number. PREFER the brain values for:
 - **Taxonomy:** `sub_brands`, `item_groups`, `hero_asins` (the brain's `catalog.top_asins`).
 - **Enrichment:** `capture_rate_calibration` (+ `daily_settlement_curve`), `stockouts`, `brand_term_typos`.

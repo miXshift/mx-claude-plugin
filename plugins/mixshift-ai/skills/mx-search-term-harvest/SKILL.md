@@ -116,6 +116,11 @@ Build: `explicit_keywords = {row.KeywordText.lower() for row in STH-01.rows}`
 
 The lifetime/window search-term corpus itself comes from the upstream `mx-search-term-data-pull` artifact at `~/.mixshift/clients/<brand-slug>/runs/mx-search-term-data-pull/<latest-date>/data.json`. If absent, run that skill first.
 
+**Stop on an empty pull** (`shared/skill-runtime-contract.md`, "Empty Prefetch"). Never report an empty harvest as completed.
+
+- **The data-pull artifact is empty** (its prefetch printed `⚠ Prefetch found NO DATA`, or `STDP-03`, the window pull, has 0 rows): stop here. Do not run Phase 1 or any later phase and do not report a harvest. Tell the user in one line that the search-term pull for this brand and window found no data, give the reason line the prefetch printed, and end with `--outcome skipped`.
+- **This skill's own prefetch prints `⚠ Prefetch found NO DATA`** (`STH-01` returned 0 rows, so `all_empty: true`): stop and tell the user the account shows no explicit keyword targeting, with the reason line the prefetch printed. That usually means the wrong brand or account, or data not yet pulled. Continue with an empty mask only if the user confirms the account really has no explicit keywords; otherwise end with `--outcome skipped`.
+
 ---
 
 ## Phase 1 — Tier S Classification (Keyword Stream)
@@ -248,7 +253,7 @@ Compose the input JSON (write to a temp file, then invoke the harness):
 // /tmp/sth-sidecar-input.json
 {
   "skill": "mx-search-term-harvest",
-  "skill_version": "1.1.1",
+  "skill_version": "1.1.2",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",
@@ -294,7 +299,7 @@ Sidecars accumulate read-only for retrospective inspection. Compare the current 
 
 ---
 
-*Skill version: 1.1.1 — focused harvest extraction*
+*Skill version: 1.1.2 — focused harvest extraction*
 *Ported from upstream with full domain logic preserved*
 
 ## Telemetry (required)
