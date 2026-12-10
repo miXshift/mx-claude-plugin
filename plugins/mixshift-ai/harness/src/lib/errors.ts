@@ -39,6 +39,35 @@ export class RegistryInvalidError extends UserFacingError {
 }
 
 /**
+ * A brand argument that is neither a usable slug nor exactly one brand's
+ * display name (mx-ops#214): `brand context resolve "Some Brand"` with no
+ * matching brand, or with several. A usage error the caller fixes by passing
+ * the slug, never an `unhandled_exception`.
+ *
+ * `message` names the input and the slugs to pick from; it is printed to the
+ * user only. `telemetryMessage` carries the match result and counts, never
+ * the input or any brand name or slug, and is the only text the crash event
+ * records.
+ */
+export class BrandArgumentError extends UserFacingError {
+  readonly match: 'none' | 'ambiguous';
+  readonly candidateCount: number;
+
+  constructor(match: 'none' | 'ambiguous', candidateCount: number, message: string) {
+    super(message, 'usage_error');
+    this.name = 'BrandArgumentError';
+    this.match = match;
+    this.candidateCount = candidateCount;
+  }
+
+  get telemetryMessage(): string {
+    return this.match === 'none'
+      ? 'brand argument is not a slug and matches no brand name'
+      : `brand argument matches ${this.candidateCount} brand names`;
+  }
+}
+
+/**
  * The shape of a rejected flag value, recorded in telemetry in place of the
  * value itself. Flag values can be seller-level business data (ids, ASINs,
  * query parameters), so the crash event names the flag and this shape, never

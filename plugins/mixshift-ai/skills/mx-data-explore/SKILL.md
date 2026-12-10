@@ -215,7 +215,7 @@ mixshift brand key clear                   empty the list
 mixshift brand list --key                  same as `key list`
 ```
 
-The harness accepts fuzzy input — display names, acronyms, prefixes, case-insensitive. "Summit" → `summit-labs`, "AOP" → `aspen-outdoor-provisions`, "Hearth IQ" → `hearth-iq-usa`. Ambiguous inputs return a non-zero exit code with candidate slugs in the output; pass that back to the user for disambiguation.
+`brand key` accepts fuzzy input — display names, acronyms, prefixes, case-insensitive. Other brand commands may not: pass the brand's slug to `mixshift brand context resolve` (it takes an exact display name too, but nothing fuzzier). "Summit" → `summit-labs`, "AOP" → `aspen-outdoor-provisions`, "Hearth IQ" → `hearth-iq-usa`. Ambiguous inputs return a non-zero exit code with candidate slugs in the output; pass that back to the user for disambiguation.
 
 **Chat triggers and routings:**
 
