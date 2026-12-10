@@ -83,6 +83,13 @@ queries:
     consumers: [mx-daily-health-check]
     tier: 1
 
+  - id: DHC-13
+    file: DHC-13.sql
+    purpose: Completeness gate. Per CampaignType from campaignmetric, the latest loaded day (MAX DateTime), distinct campaigns on T-3, T-2 and T-1, and a trailing 14-day baseline (T-17 to T-4) of distinct campaigns per day, with short_t1 / short_t2 / short_t3 = 1 when a day reported fewer campaigns than every baseline day and under 90% of the baseline average.
+    consumers: [mx-daily-health-check]
+    tier: 1
+    notes: Missing rows read as 0.00 in DHC-01 and DHC-06, and DHC-10 cannot see them because both of its sides read the same ingest. A short T-1 makes T-1 spend, ACoS and TACoS unavailable, never zero (mx-ops#54).
+
   - id: CS-02
     file: CS-02.sql
     dispatch: named   # Phase 8 S3b: server-side query pack; committed .sql is the contract + repo-fallback until registered

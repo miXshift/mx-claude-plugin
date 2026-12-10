@@ -157,6 +157,18 @@ Parameters:
 
 If gap > 10%, flag in report: "Campaign-level spend ($X) vs. keyword-level ($Y) = Z% gap. Dimensional ACOS figures are directional; full attribution expected within 24–48h."
 
+Parity here does not show the day is complete: both sides read the same ingest. Completeness is the next check.
+
+## Completeness Gate
+
+Run before any T-1 breach is asserted (SKILL.md Step 3b). Per CampaignType: latest loaded day, distinct campaigns on T-1, T-2 and T-3, a T-17 to T-4 baseline, and a short flag per day.
+
+[SQL-LIBRARY: DHC-13]
+
+Parameters:
+- `:seller_id` from `context.yaml::accounts[0].seller_id`
+- `:yesterday` from runtime
+
 ---
 
 ## Diagnostic Follow-Ups (Context-Triggered)

@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-daily-health-check
 display_name: Daily Advertising Performance Health Check
-version: "0.2.4"
+version: "0.3.0"
 description: >
   Comprehensive daily exception-based analysis of advertising account performance across
   campaign types, objectives, and item groups. Uses percentile-based confidence intervals
@@ -30,16 +30,18 @@ sql_ids:
   - DHC-10
   - DHC-11
   - DHC-12
+  - DHC-13      # completeness gate: per-CampaignType MAX(DateTime) and distinct campaigns vs a trailing baseline
   - LIB-PT-01   # conditional: only when context.yaml::structural_events includes an active price_test
 pre_execution:
   enabled: true
   artifact_path: "runs/{brand_slug}/{skill_id}/{run_date}/data.json"
   batch_plan:
     - round: 1
-      parallel: [DHC-01, DHC-02, DHC-03, DHC-04, DHC-05, DHC-06, DHC-07, DHC-08, DHC-09, DHC-10, DHC-11, DHC-12]
+      parallel: [DHC-01, DHC-02, DHC-03, DHC-04, DHC-05, DHC-06, DHC-07, DHC-08, DHC-09, DHC-10, DHC-11, DHC-12, DHC-13]
       notes: >
         DHC-02 applies to SC accounts; DHC-03 applies to VC accounts. Pre-fetch both;
         skill model uses whichever applies. DHC-09 conditional on sub-brand segmentation.
+        DHC-13 is the completeness gate the skill reads before asserting any T-1 breach.
     - round: 2
       parallel: [LIB-PT-01]
       notes: "Conditional: only when structural_events includes an active price_test."
@@ -73,6 +75,9 @@ notes: >
   DHC-02 applies to SC accounts; DHC-03 applies to VC accounts (never both in one run).
   DHC-09 fires only when brand context documents sub-brand segmentation.
   LIB-PT-01 fires only when structural_events includes an active price_test entry.
+  DHC-13 gates completeness: a CampaignType whose T-1 is short (fewer distinct campaigns
+  than every day of its trailing 14-day baseline and under 90% of its average) makes T-1
+  spend, ACoS and TACoS unavailable, not 0.00, and no breach is asserted that day (mx-ops#54).
   CI thresholds are always read dynamically from anomaly_detection_settings (DHC-04/DHC-05);
   never hardcode percentiles.
   Sales targets are not required for TACOS-primary accounts; the daily check evaluates
