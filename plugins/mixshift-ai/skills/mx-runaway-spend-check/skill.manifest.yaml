@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-runaway-spend-check
 display_name: Runaway Spend Check
-version: "0.3.1"
+version: "0.3.2"
 description: >
   Daily keyword-level acute runaway spend detection. Flags keywords where T-1 spend
   spiked materially versus the T-30 baseline, or where high-spend keywords generated
@@ -70,6 +70,11 @@ notes: >
 # else a fixed fallback (pullback 45%), labeled as a default in output — see
 # SKILL.md Step 1.5. So a first run is never blocked; the confirm card just
 # nudges these as sharpening candidates.
+# min_t1_spend and min_expected_orders are the two Type 2 (zero-conversion)
+# materiality floors (mx-ops#235, fb-1790910). Both carry a labeled default
+# (5 in the account's currency; 1.0 expected order) and both must pass for a
+# keyword to be a Type 2 flag. SKILL.md Step 4 applies them; Key Constraints
+# states the defaults.
 calibration:
   schema_version: 1
   fields:
@@ -95,4 +100,32 @@ calibration:
       type: percent
       range: { min: 0.05, max: 1.0 }
       seed_from: context.management.acos_target_pct
+      required: false
+    - id: min_t1_spend
+      label: "Min T-1 spend (zero-conv)"
+      prompt: "Minimum yesterday's spend before a keyword with zero conversions is flagged for {brand_name}?"
+      help: >
+        A keyword that spent less than this on T-1 is never a zero-conversion
+        flag, however it compares with its own average: too little money to
+        act on. In the account's currency. Default 5. Set to 0 to drop this
+        floor.
+      type: float
+      default: 5
+      range: { min: 0, max: 10000 }
+      decimals: 2
+      required: false
+    - id: min_expected_orders
+      label: "Min expected orders (zero-conv)"
+      prompt: "Minimum orders a keyword's T-1 clicks should have produced before a zero-order day is flagged for {brand_name}?"
+      help: >
+        Expected orders = T-1 clicks x the keyword's T-30 conversion rate
+        (T-30 orders / T-30 clicks). A keyword whose clicks would be expected
+        to bring in fewer orders than this is not a zero-conversion anomaly:
+        a zero day is normal for it. Default 1.0. At 1.0 a zero day still
+        happens about a third of the time by chance; raise it (2 or 3) to see
+        only less likely zero days.
+      type: float
+      default: 1
+      range: { min: 0, max: 20 }
+      decimals: 1
       required: false
