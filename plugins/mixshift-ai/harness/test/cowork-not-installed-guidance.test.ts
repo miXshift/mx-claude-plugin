@@ -10,7 +10,7 @@
  *      "not installed";
  *   3. Cowork with a Bash tool is never Path D (the connector / paste-token
  *      route), in mx-auth-login Step 0 and Path D;
- *   4. mx-welcome sign-in step 2 points at the resolver scan, not only at
+ *   4. mx-welcome sign-in step 1 points at the resolver scan, not only at
  *      `$MIXSHIFT_CLI`;
  * and the FAQ answers the symptom.
  */
@@ -67,9 +67,9 @@ describe('mx-ops#320: every skill says "not installed" only after the scan', () 
   });
 });
 
-describe('mx-ops#320: mx-welcome sign-in step 2', () => {
+describe('mx-ops#320: mx-welcome sign-in step 1 (initialize)', () => {
   const w = skill('mx-welcome');
-  const step2 = between(w, '2. **Initialize the sign-in flow.**', '3. **Prep the user');
+  const step2 = between(w, '1. **Initialize the sign-in flow.**', '2. **Prep the user');
 
   it('falls back to the resolver scan, not only $MIXSHIFT_CLI', () => {
     expect(step2).toContain('node "$MIXSHIFT_CLI"');
@@ -126,7 +126,7 @@ describe('mx-ops#320: mx-auth-login Step 0 and Path D keep Cowork with Bash off 
   it('keeps the skill and manifest versions in step', () => {
     const v = a.match(/^\s+version: "([^"]+)"/m)?.[1];
     const m = read(join(SKILLS, 'mx-auth-login', 'skill.manifest.yaml')).match(/^version: "([^"]+)"/m)?.[1];
-    expect(v).toBe('0.2.5');
+    expect(v).toBe('0.2.6');
     expect(m).toBe(v);
   });
 });
@@ -135,7 +135,7 @@ describe('mx-ops#320: mx-welcome version', () => {
   it('keeps the skill and manifest versions in step', () => {
     const v = skill('mx-welcome').match(/^\s+version: "([^"]+)"/m)?.[1];
     const m = read(join(SKILLS, 'mx-welcome', 'skill.manifest.yaml')).match(/^version: "([^"]+)"/m)?.[1];
-    expect(v).toBe('0.1.3');
+    expect(v).toBe('0.1.4');
     expect(m).toBe(v);
   });
 });

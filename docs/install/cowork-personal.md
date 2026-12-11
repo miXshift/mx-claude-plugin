@@ -54,11 +54,10 @@ In any Cowork chat, say one of:
 
 Claude runs the `welcome` skill and walks you through sign-in inline. The full flow takes about 30 seconds:
 
-1. Claude asks for your work email (used to attribute your session — same email you use to log into MixShift is fine).
-2. Claude opens a browser tab at the MixShift sign-in page (`https://mcp.mixshift.io/login`).
-3. You sign in with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login as before. Your credentials stay on the sign-in page; the plugin never sees them.
-4. You return to chat and say "done".
-5. Claude confirms the sign-in, runs a verification query, and shows you the brands you have access to.
+1. Claude gives you a link to the MixShift sign-in page (`https://mcp.mixshift.io/login`). It doesn't ask for your email: the sign-in page decides who you are.
+2. You sign in with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login as before. Your credentials stay on the sign-in page; the plugin never sees them.
+3. You return to chat and say "done".
+4. Claude confirms the sign-in, runs a verification query, and shows you the brands you have access to.
 
 That's it. The plugin stores a short-lived token at `~/.mixshift/auth/credentials` (24h access / 30d refresh). No raw database passwords on disk, no IP whitelist setup — MixShift's auth service holds the single static egress IP that talks to the warehouse server-side.
 

@@ -21,11 +21,10 @@ In one sentence: opens your browser, has you sign in with your MixShift account,
 
 Concretely:
 
-1. **Collects your work email** (`person_label`) — used to attribute your session in MixShift's admin tooling. Same email you use to log into MixShift is fine. Not stored as auth.
-2. **Opens a browser tab** at `https://mcp.mixshift.io/login`.
-3. **You sign in** with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login as before. Your credentials stay between you and the sign-in page: the plugin never sees them.
-4. **The sign-in page returns** a token pair (24h access + 30d refresh) to the plugin's local callback.
-5. **Tokens are written** to `~/.mixshift/auth/credentials` at mode `0600`.
+1. **Opens a browser tab** at `https://mcp.mixshift.io/login`. Nothing is asked first: the sign-in page decides who you are.
+2. **You sign in** with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login and type your own work email on the page, so your session is recorded as you. Your credentials stay between you and the sign-in page: the plugin never sees them.
+3. **The sign-in page returns** a token pair (24h access + 30d refresh) to the plugin's local callback.
+4. **Tokens are written** to `~/.mixshift/auth/credentials` at mode `0600`.
 6. **Profile is updated** — `~/.mixshift/profile.yaml` gets your email so downstream commands (telemetry, feedback) know who you are.
 7. **Brand registry is auto-populated** — `~/.mixshift/clients/index.yaml` is built from the warehouse so every brand you have access to is immediately listable.
 
@@ -55,15 +54,13 @@ In any Cowork or Claude Code chat, say one of:
 - "log me in"
 - "set up my credentials"
 
-The chat-driven path handles sign-in inline: it asks for your work email, opens a browser tab, and confirms when you've finished. Typical flow:
+The chat-driven path handles sign-in inline: it gives you a sign-in link, and confirms when you've finished. It never asks for your email: the sign-in page decides who you are. Typical flow:
 
 ```
 You:    welcome
 Claude: Welcome to the MixShift plugin. You'll need your MixShift
         account (team login, or Sign in with Google or Microsoft if your
         organization uses member sign-in). I'll set up a sign-in link for you in a moment.
-        What's your work email?
-You:    you@yourcompany.com
 Claude: Click this to sign in: https://mcp.mixshift.io/login?device_code=...
         Use your MixShift login. Tell me when you're done.
 You:    [browser opens, you sign in with MixShift credentials, click confirm]
@@ -92,7 +89,9 @@ In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork,
 MixShift device-code login
   1. Open this URL in any browser:
      https://mcp.mixshift.io/login?device_code=...
-  2. If the page asks for a code, type: ABCD-EFGH
+  2. Sign in with Google or Microsoft (or your team login).
+  3. When the page asks for your code, type: ABCD-EFGH
+  4. This terminal continues automatically once you're done.
 ```
 
 If the detection guesses wrong, set `MIXSHIFT_REMOTE_SESSION=1` (always use a code) or `MIXSHIFT_REMOTE_SESSION=0` (always try the browser first).
@@ -176,13 +175,13 @@ If you ever see "Your session expired. Run `mixshift auth login`." in chat or te
 
 ## Switching accounts
 
-To switch which MixShift account the plugin uses, just re-run sign-in with a different `person_label`:
+To switch which MixShift account the plugin uses, sign in again and pick the other account when Google or Microsoft asks which one to use:
 
 ```bash
-mixshift auth login --person-label different@company.com
+mixshift auth login
 ```
 
-In chat: "sign in as different@company.com" or just re-run the welcome.
+In chat: "sign in to mixshift" or just re-run the welcome.
 
 The new sign-in overwrites the `datahub` block in `~/.mixshift/auth/credentials`. The old session is left dangling on the auth service until its 30d refresh expires (or you explicitly run `mixshift auth logout` if/when we ship that).
 

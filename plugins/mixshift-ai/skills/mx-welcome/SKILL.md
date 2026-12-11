@@ -5,7 +5,7 @@ description: >
   "welcome", asks "what is this plugin", asks how to get started, or is new
   and needs orientation on credential retrieval + initial setup steps.
 metadata:
-  version: "0.1.3"
+  version: "0.1.4"
   author: "MixShift"
 trigger_phrases:
   - welcome
@@ -87,22 +87,25 @@ If `mixshift welcome --format chat` fails ("command not found", harness error, e
 
 This section is the most important part of the skill. If the rendered welcome shows `Current state: ✗ not signed in yet`, you MUST continue with these steps in the SAME chat turn. Don't end your reply with just the welcome text — keep going.
 
-The welcome copy already told the user: *"I'll set up a sign-in link for you right after this."* If you stop at the rendered welcome, you broke that promise. Follow through. Two legitimate stops: a network-blocked `device-init` (step 2), and a user with no MixShift account (next paragraph). Handle both explicitly instead of stranding the user.
+The welcome copy already told the user: *"I'll set up a sign-in link for you right after this."* If you stop at the rendered welcome, you broke that promise. Follow through. Two legitimate stops: a network-blocked `device-init` (step 1), and a user with no MixShift account (next paragraph). Handle both explicitly instead of stranding the user.
 
 **If the user says they have no MixShift account** (or asks how to get one), do not drive the sign-in; there is nothing to sign in to yet. The rendered welcome already includes the "No MixShift account yet?" pointer. Reinforce it conversationally: create an account at https://www.mydashapplications.com/auth/registration, then connect Amazon accounts and activate ads + retail data (walkthrough: https://know.mixshift.io/en/articles/9584082-getting-started-with-mixshift). Set the expectation that most accounts are fully populated within 24-48 hours of activation, large catalogs can take longer, and MixShift emails them when data is ready. Invite them back: say "welcome" then and sign-in continues from Step 1 here. Emit `skill.completed --outcome ok` (the registration handoff is the correct outcome for a brand-new user) and end the turn.
 
-1. **Collect their work email.** Ask once, in plain language: *"What's your work email? (It pre-fills the sign-in page. If your organization uses member sign-in, you'll choose Sign in with Google or Sign in with Microsoft on the page and that proves who you are.)"* Skip this prompt if a stored email exists (check `~/.mixshift/auth/credentials` for `datahub.person_label` from a prior login, or `~/.mixshift/profile.yaml::user.email`).
-2. **Initialize the sign-in flow.** Run `mixshift auth device-init --person-label "<email>"` via Bash. If `mixshift` isn't found, run the same args via `node "$MIXSHIFT_CLI"`. If `$MIXSHIFT_CLI` is empty (normal in Cowork), use the path the welcome render already resolved, or resolve it again with the scan in "Fallback if the CLI fails" above. Being off PATH is not "not installed": say the CLI could not be found only after that scan has run to the end and printed no path (a scan that timed out has not finished; run it again). You are signing the user in here, so a "No credentials found" or `not_authenticated` message from any earlier command is expected and is exactly what this step fixes; never report it as the plugin or connector not being installed.
-   - **On success**, the JSON carries `device_code` and `login_url`; capture both and continue to step 3, where you relay both (the code on its own line). Run device-init once per sign-in: if the JSON also carries `superseded_earlier_code: true`, relay its `notice` with the new link (use the new link; say so if sign-in already finished on the earlier one). If the person says they finished on the earlier link, poll the earlier code once before the new one; otherwise poll only the new code.
+Don't ask for their work email first: the sign-in page decides who they are (Sign in with Google or Microsoft, or a shared team login that asks for the work email on the page).
+
+1. **Initialize the sign-in flow.** Run `mixshift auth device-init` via Bash. If `mixshift` isn't found, run the same args via `node "$MIXSHIFT_CLI"`. If `$MIXSHIFT_CLI` is empty (normal in Cowork), use the path the welcome render already resolved, or resolve it again with the scan in "Fallback if the CLI fails" above. Being off PATH is not "not installed": say the CLI could not be found only after that scan has run to the end and printed no path (a scan that timed out has not finished; run it again). You are signing the user in here, so a "No credentials found" or `not_authenticated` message from any earlier command is expected and is exactly what this step fixes; never report it as the plugin or connector not being installed.
+   - **On success**, the JSON carries `device_code` and `login_url`; capture both and continue to step 2, where you relay both (the code on its own line). Run device-init once per sign-in: if the JSON also carries `superseded_earlier_code: true`, relay its `notice` with the new link (use the new link; say so if sign-in already finished on the earlier one). If the person says they finished on the earlier link, poll the earlier code once before the new one; otherwise poll only the new code.
    - **If it returns `{ "ok": false, "error": "<message>" }`** (a network failure, typically the Cowork / Claude Code sandbox egress allowlist not including `mcp.mixshift.io`): **stop here. Do NOT send a sign-in link you can't complete.** Surface the `error` text, have the user run `mixshift doctor` for the full diagnosis, and point them to mx-auth-login's **"If the sandbox is blocking sign-in"** section for remediation plus no-sandbox alternatives. Emit `skill.completed --outcome failed` and end. Don't loop device-init.
-3. **Prep the user + send them the link** in one chat reply:
+2. **Prep the user + send them the link** in one chat reply:
    > *"Click this to sign in: \<login_url\>*
-   > *If the page asks for a code, type: \<device_code\>*
-   > *Use your MixShift login, or Sign in with Google or Sign in with Microsoft if your organization uses member sign-in. Tell me when you're done."*
+   > *Your code: **\<device_code\>** (the page asks for it after you sign in with Google or Microsoft)*
+   > *Choose Sign in with Google or Sign in with Microsoft. If your organization still uses a shared team login, use that and type your own work email on the page. Tell me when you're done."*
+
+   Always send the code in the same message as the link; never wait to be asked. Google and Microsoft sign-in always end on a step that asks for it.
 
    Include one heads-up with the link: after they approve, the page may say "return to your CLI". That just means come back to this chat and say "done"; there is no separate CLI step.
-4. **Poll for approval when they confirm.** When the user says they're done, run `mixshift auth device-poll <device_code> --person-label "<email>"`. On `pending` re-poll politely; on `expired` restart from step 2; on `superseded` poll the newest code from step 2 (or restart step 2 if you no longer have it); on `approved` move to verification.
-5. **Verify + bottom line.** Run `mixshift data query --sql "SELECT 1"` to confirm the warehouse is reachable, then show a concise success message + 1-2 things they can try next.
+3. **Poll for approval when they confirm.** When the user says they're done, run `mixshift auth device-poll <device_code>`. On `pending` re-poll politely; on `expired` restart from step 1; on `superseded` poll the newest code from step 1 (or restart step 1 if you no longer have it); on `approved` move to verification.
+4. **Verify + bottom line.** Run `mixshift data query --sql "SELECT 1"` to confirm the warehouse is reachable, then show a concise success message + 1-2 things they can try next.
 
 For the detailed dispatch logic (Bash path vs MCP path on claude.ai, error envelopes, specific fallbacks), defer to the `mx-auth-login` skill's SKILL.md — those rules apply here verbatim. The welcome's job is just to remove the "say 'sign in to mixshift'" middleman so the new user gets a sign-in link without having to know any magic phrase.
 
