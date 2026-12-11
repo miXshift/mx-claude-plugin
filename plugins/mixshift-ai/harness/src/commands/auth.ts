@@ -315,6 +315,9 @@ function registerLoginSubcommand(auth: Command): void {
         'cannot reach this machine, so it gives you a link and a code ' +
         '(device-code) instead. In chat, say "sign in to MixShift": the agent ' +
         'gets the link and code for you, you open the link and enter the code. ' +
+        'Without a terminal (stdin not a TTY, as in an agent\'s shell call), a ' +
+        'link-and-code sign-in does not wait: it prints the same JSON as ' +
+        '`auth device-init` and exits, and `auth device-poll` finishes it. ' +
         'Recommended over `auth setup` for new installs — no IP whitelist, no ' +
         'raw MySQL credentials.',
     )
@@ -371,7 +374,21 @@ function registerLoginSubcommand(auth: Command): void {
           mode,
           noFallback: opts.noFallback ?? false,
           dataDirOverride: root.dataDir,
+          // mx-ops#96: no TTY means an agent or a script is running this,
+          // and it sees stdout only when the process ends. A device-code
+          // sign-in then prints the device-init JSON and exits 0, and the
+          // wait goes to `auth device-poll`. A terminal keeps today's flow.
+          deviceHandoff: !process.stdin.isTTY,
         });
+
+        if (result.mode === 'device_handoff') {
+          // Always JSON: the reader is a program. Same fields as
+          // `auth device-init`, plus next_step naming device-poll.
+          process.stdout.write(
+            JSON.stringify({ ...result.init, next_step: result.next_step }, null, 2) + '\n',
+          );
+          return;
+        }
 
         // D-032: sign-in shows what the org has vs what's local. Best-effort
         // and budgeted; undefined (offline/timeout) prints nothing org-side.

@@ -16,6 +16,7 @@ import {
   initDeviceFlow,
   pollDeviceFlow,
   browserSignInTimeoutMessage,
+  deviceLoginTimeoutMessage,
   PkceCallbackTimeoutError,
   PKCE_CALLBACK_TIMEOUT_MS,
 } from './login-flow.js';
@@ -804,6 +805,158 @@ describe('runAuthLogin :: auto mode in a remote session (mx-ops#508)', () => {
       }),
     ).rejects.toThrow(/Failed to open browser/);
     expect(detectRemote).not.toHaveBeenCalled();
+  });
+});
+
+describe('runAuthLogin :: deviceHandoff stops after device-init (mx-ops#96)', () => {
+  function stubDeviceService(): ReturnType<typeof vi.fn> {
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/auth/device/init')) {
+        return jsonResponse(200, {
+          ok: true,
+          deviceCode: 'ABCD-EFGH',
+          loginUrl: 'https://mcp.test/login?device_code=ABCD-EFGH',
+          expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        });
+      }
+      if (url.endsWith('/auth/device/poll')) {
+        return jsonResponse(200, { ...validExchangeBody(), state: 'approved' });
+      }
+      if (url.endsWith('/auth/exchange')) {
+        return jsonResponse(200, validExchangeBody());
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', mockFetch);
+    return mockFetch;
+  }
+  const polls = (f: ReturnType<typeof vi.fn>) =>
+    f.mock.calls.filter(([u]) => String(u).endsWith('/auth/device/poll')).length;
+
+  it('auto fallback after the browser fails to open hands off instead of polling', async () => {
+    const mockFetch = stubDeviceService();
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    const result = await runAuthLogin({
+      personLabel: 'alice@acmeco.com',
+      mode: 'auto',
+      detectRemote: LOCAL,
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      openBrowser: async () => {
+        throw new Error('No display');
+      },
+      deviceHandoff: true,
+    });
+
+    expect(result.mode).toBe('device_handoff');
+    if (result.mode !== 'device_handoff') throw new Error('unreachable');
+    expect(result.init.device_code).toBe('ABCD-EFGH');
+    expect(result.init.login_url).toBe('https://mcp.test/login?device_code=ABCD-EFGH');
+    expect(result.next_step).toContain(
+      'mixshift auth device-poll ABCD-EFGH --person-label alice@acmeco.com --api-base https://mcp.test',
+    );
+    expect(polls(mockFetch)).toBe(0);
+    const { credentials } = await loadCredentials(testDir);
+    expect(credentials?.datahub).toBeUndefined();
+    const queue = await readQueue(testDir);
+    expect(queue.find((e) => e.event_name === 'auth.login_completed')).toBeUndefined();
+  });
+
+  it('--mode device hands off; the code goes into the ledger like auth device-init', async () => {
+    let issued = 0;
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.endsWith('/auth/device/init')) {
+        issued += 1;
+        return jsonResponse(200, {
+          ok: true,
+          deviceCode: `CODE-000${issued}`,
+          loginUrl: `https://mcp.test/login?device_code=CODE-000${issued}`,
+          expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const first = await runAuthLogin({
+      personLabel: 'alice@acmeco.com',
+      mode: 'device',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      deviceHandoff: true,
+    });
+    expect(first.mode).toBe('device_handoff');
+    expect(polls(mockFetch)).toBe(0);
+
+    // A second sign-in replaces the waiting code and says so, as device-init does.
+    const second = await runAuthLogin({
+      personLabel: 'alice@acmeco.com',
+      mode: 'device',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      deviceHandoff: true,
+    });
+    if (second.mode !== 'device_handoff') throw new Error('expected a handoff');
+    expect(second.init.device_code).toBe('CODE-0002');
+    expect(second.init.superseded_earlier_code).toBe(true);
+    expect(second.init.notice).toBeTruthy();
+  });
+
+  it('PKCE is unaffected by deviceHandoff', async () => {
+    const mockFetch = stubDeviceService();
+    const openBrowser = async (url: string) => {
+      const redirectUri = new URL(url).searchParams.get('redirect_uri')!;
+      const state = new URL(url).searchParams.get('state')!;
+      setTimeout(() => hitLocalhostCallback(redirectUri, { code: 'test-code', state }), 20);
+    };
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    const result = await runAuthLogin({
+      personLabel: 'alice@acmeco.com',
+      mode: 'auto',
+      detectRemote: LOCAL,
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      openBrowser,
+      deviceHandoff: true,
+    });
+
+    expect(result.mode).toBe('pkce');
+    expect(mockFetch.mock.calls.filter(([u]) => String(u).includes('/auth/device'))).toHaveLength(0);
+  });
+
+  it('without deviceHandoff a remote session still polls in the process', async () => {
+    const mockFetch = stubDeviceService();
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    const result = await runAuthLogin({
+      personLabel: 'alice@acmeco.com',
+      mode: 'auto',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      detectRemote: () => ({ remote: true, signal: 'ssh', reason: 'an SSH session' }),
+      deviceHandoff: false,
+    });
+
+    expect(result.mode).toBe('device');
+    expect(polls(mockFetch)).toBeGreaterThanOrEqual(1);
+  }, 15_000);
+
+  it('the device-code timeout names the two-phase path, not `mixshift auth login`', () => {
+    const msg = deviceLoginTimeoutMessage(10 * 60 * 1000);
+    expect(msg).toContain('timed out after 10 minutes');
+    expect(msg).toContain('mixshift auth device-init');
+    expect(msg).not.toContain('--person-label');
+    expect(msg).toContain('mixshift auth device-poll <device_code>');
+    expect(msg).toContain("say 'sign in to MixShift'");
+    expect(msg).not.toContain('mixshift auth login');
   });
 });
 
