@@ -703,11 +703,11 @@ describe('report_fatal shows which way the report ended (mx-ops#621)', () => {
   const cancelled = {
     ok: false as const,
     kind: 'report_fatal' as const,
-    friendly: 'Amazon cancelled this report. Amazon does that when it has no data for this request and date range.',
+    friendly: 'Amazon cancelled this report without saying why.',
     message: 'Report R1 ended in status CANCELLED.',
     reportId: 'R1',
     status: 'CANCELLED',
-    reason: 'cancelled_no_data',
+    reason: 'report_cancelled',
   };
 
   it('--json carries report_status and reason', async () => {
@@ -716,13 +716,13 @@ describe('report_fatal shows which way the report ended (mx-ops#621)', () => {
     const out = lastJson();
     expect(out.failure_kind).toBe('report_fatal');
     expect(out.report_status).toBe('CANCELLED');
-    expect(out.reason).toBe('cancelled_no_data');
+    expect(out.reason).toBe('report_cancelled');
   });
 
   it('text mode prints a status line under the headline', async () => {
     vi.mocked(pollReport).mockResolvedValue(cancelled);
     await runCli('amazon', 'report', 'poll', RUN_UUID);
-    expect(stderrChunks.join('')).toContain('  status: CANCELLED (cancelled_no_data)\n');
+    expect(stderrChunks.join('')).toContain('  status: CANCELLED (report_cancelled)\n');
   });
 
   it('a FATAL report says FATAL, with no no-data reason', async () => {

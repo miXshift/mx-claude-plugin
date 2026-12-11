@@ -1199,6 +1199,14 @@ function writeJson(obj: unknown): void {
   process.stdout.write(JSON.stringify(obj, null, 2) + '\n');
 }
 
+/** Which way a report ended (mx-ops#621): CANCELLED is usually Amazon having no
+ *  data, FATAL a failed pull, and the headline may not say which. */
+function writeReportStatusLine(failure: ReportFailure): void {
+  if (failure.kind === 'report_fatal' && failure.status) {
+    process.stderr.write(`  status: ${failure.status}${failure.reason ? ` (${failure.reason})` : ''}\n`);
+  }
+}
+
 /** Emit a typed report failure and set the exit code from its kind. */
 function emitFailure(failure: ReportFailure, json: boolean): void {
   if (json) {
@@ -1215,7 +1223,7 @@ function emitFailure(failure: ReportFailure, json: boolean): void {
       // Amazon's own stated reason on a FATAL report (absent when Amazon gave none).
       amazon_error: failure.amazonError,
       // Amazon's processing status on report_fatal (FATAL or CANCELLED), and the
-      // gateway's reason token (cancelled_no_data): the headline alone cannot tell
+      // gateway's reason token (report_cancelled): the headline alone cannot tell
       // a failed pull from Amazon having no data (mx-ops#621).
       report_status: failure.status,
       reason: failure.reason,
@@ -1226,11 +1234,7 @@ function emitFailure(failure: ReportFailure, json: boolean): void {
     });
   } else {
     process.stderr.write(`\n✗ ${failure.friendly}\n`);
-    // Which way the report ended (mx-ops#621): CANCELLED is usually Amazon having
-    // no data, FATAL a failed pull; the headline is the same for both.
-    if (failure.kind === 'report_fatal' && failure.status) {
-      process.stderr.write(`  status: ${failure.status}${failure.reason ? ` (${failure.reason})` : ''}\n`);
-    }
+    writeReportStatusLine(failure);
     if (failure.amazonError) process.stderr.write(renderAmazonReason(failure.amazonError));
     // A refusal's detail says WHAT to change (a route schema miss has no
     // other text); other kinds keep their existing text output.
@@ -1288,6 +1292,8 @@ function emitChunkFailure(
       report_type: failure.reportType,
       retry_after_ms: failure.retryAfterMs,
       amazon_error: failure.amazonError,
+      report_status: failure.status,
+      reason: failure.reason,
       candidates: failure.candidates,
       ...failureContractJson(failure),
       chunk,
@@ -1296,6 +1302,7 @@ function emitChunkFailure(
     });
   } else {
     process.stderr.write(`\n✗ [SQP chunk ${chunk}/${totalChunks}] ${failure.friendly}\n`);
+    writeReportStatusLine(failure);
     if (failure.amazonError) process.stderr.write(renderAmazonReason(failure.amazonError));
     for (const line of failureContractLines(failure)) process.stderr.write(`${line}\n`);
     if (completedRunIds.length > 0) {
