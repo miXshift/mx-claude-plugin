@@ -240,9 +240,9 @@ try {
  *      dataDir. Missing/corrupt -> treated as empty state.
  *   4. "Just updated" notice: state.last_seen_version was a real (validated)
  *      version AND currentVersion is strictly NEWER than it (a downgrade
- *      never fires this notice, though last_seen_version still advances to
- *      currentVersion regardless of direction, so this only ever fires once
- *      per genuine upgrade and we never nag about a downgrade later either).
+ *      never fires this notice, and last_seen_version only ever moves
+ *      forward, so this fires once per genuine upgrade even when two
+ *      co-installed copies alternate: mx-ops#186).
  *      A first-ever run (no prior last_seen_version) never fires this either
  *      — nothing to compare against yet.
  *   5. Staleness: read the harness's version-check.json cache; if fresh
@@ -785,16 +785,19 @@ async function runUpdateNoticeStage() {
     let updatedNotice = null;
     // Only a genuine upgrade (currentVersion strictly newer than what we last
     // recorded) counts as "updated". A downgrade (or a no-op re-run with the
-    // same version) must not emit the "Updated X -> Y" notice, though we
-    // still advance last_seen_version below so we don't nag about it later.
-    if (
+    // same version) must not emit the "Updated X -> Y" notice, and it leaves
+    // last_seen_version where it is: the marker only moves forward. Two
+    // co-installed copies (say 0.8.15 and 0.8.18) alternating used to drag
+    // the marker back and forth and re-fire the notice on every return to
+    // the newer copy (mx-ops#186).
+    const isUpgrade =
       !isFirstRun &&
       prevSeen !== currentVersion &&
-      compareVersions(currentVersion, prevSeen) > 0
-    ) {
+      compareVersions(currentVersion, prevSeen) > 0;
+    if (isUpgrade) {
       updatedNotice = { from: prevSeen, to: currentVersion };
     }
-    if (prevSeen !== currentVersion) {
+    if (isFirstRun || isUpgrade) {
       state.last_seen_version = currentVersion;
       dirty = true;
     }

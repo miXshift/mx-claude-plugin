@@ -6,7 +6,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { integerOption, keyValueOption } from './option-parsers.js';
+import {
+  integerOption,
+  keyValueOption,
+  merchantTokenOption,
+  MERCHANT_TOKEN_SELLER_ID_HELP,
+} from './option-parsers.js';
 import { InvalidOptionValueError, UserFacingError } from '../errors.js';
 
 function thrown(fn: () => unknown): InvalidOptionValueError {
@@ -234,5 +239,45 @@ describe('integerOption', () => {
     expect(err.valueShape).toBe('not_integer');
     expect(err.message).toContain('legacySellerId');
     expect(err.message).not.toContain('not the AmazonSellerID');
+  });
+});
+
+describe('merchantTokenOption (mx-ops#88)', () => {
+  const sellerId = merchantTokenOption('--seller-id');
+
+  it('passes an AmazonSellerID through unchanged', () => {
+    expect(sellerId('A2EUQ1WTGCTBG2')).toBe('A2EUQ1WTGCTBG2');
+    expect(sellerId('A1SYNTHETIC0001')).toBe('A1SYNTHETIC0001');
+  });
+
+  it('an all-digit value is warehouse_id, sends nothing, and names the exact --legacy-seller-id rerun', () => {
+    const err = thrown(() => sellerId('692'));
+    expect(err.errorClass).toBe('invalid_argument');
+    expect(err.flag).toBe('--seller-id');
+    expect(err.valueShape).toBe('warehouse_id');
+    expect(err.message.startsWith('--seller-id takes the AmazonSellerID')).toBe(true);
+    expect(err.message).toContain('not the numeric warehouse SellerID "692"');
+    expect(err.message).toContain('Nothing was sent.');
+    expect(err.message).toContain(
+      'Rerun the same command with --legacy-seller-id 692 in place of --seller-id 692.',
+    );
+    expect(err.telemetryMessage).toBe('invalid value for --seller-id (warehouse_id)');
+    expect(err.telemetryMessage).not.toContain('692');
+  });
+
+  it('trims surrounding whitespace before the check and in the rerun hint', () => {
+    const err = thrown(() => sellerId(' 146 '));
+    expect(err.valueShape).toBe('warehouse_id');
+    expect(err.message).toContain('--legacy-seller-id 146 in place of --seller-id 146');
+  });
+
+  it('a value with any letter is not refused', () => {
+    expect(sellerId('A146')).toBe('A146');
+    expect(sellerId('146A')).toBe('146A');
+  });
+
+  it('the shared help names --legacy-seller-id', () => {
+    expect(MERCHANT_TOKEN_SELLER_ID_HELP).toContain('NOT the numeric warehouse id');
+    expect(MERCHANT_TOKEN_SELLER_ID_HELP).toContain('that goes in --legacy-seller-id');
   });
 });

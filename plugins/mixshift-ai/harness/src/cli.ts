@@ -98,6 +98,12 @@ import { registerContextCommands } from './commands/context.js';
 import { registerTimelineCommands } from './commands/timeline.js';
 import { registerTaskCommands } from './commands/task.js';
 import { applyExitOverride, handleTopLevelError } from './lib/cli/top-level-error.js';
+// The invocation's own data dir (mx-ops#99): see lib/telemetry/effective-data-dir.ts.
+import {
+  dataDirFromArgv,
+  getEffectiveDataDir,
+  resolvesOwnDataDir,
+} from './lib/telemetry/effective-data-dir.js';
 import {
   hasAcknowledgedConsent,
   markConsentAcknowledged,
@@ -109,7 +115,8 @@ import {
 import { loadProfile } from './lib/profile/load.js';
 import { saveProfile } from './lib/profile/save.js';
 import { redactArgs } from './lib/telemetry/redact.js';
-import { commandToken, subcommandToken } from './lib/telemetry/command-names.js';
+import { decidePluginUpdated } from './lib/telemetry/plugin-updated.js';
+import { commandNames } from './lib/telemetry/command-names.js';
 
 const program = new Command();
 
@@ -185,10 +192,27 @@ applyExitOverride(program);
 // of this file flushes whatever's in the queue (including events emitted
 // during this very invocation) before the process exits. One round trip
 // instead of two, and it covers retries from prior failed flushes too.
+//
+// All three steps (the notice, the lifecycle events, the exit flush) use the
+// invocation's own data dir, not the default one (mx-ops#99): the root
+// `--data-dir` read from argv here, because commander has not parsed it yet.
+// A command that finds its dir itself (`task preflight`, which scans a fresh
+// Cowork sandbox for the granted anchor folder) gets the notice and the
+// lifecycle events AFTER it runs, in the dir it hands back. Run first, they
+// would mint a new anonymous install, with its plugin.installed, in the
+// throwaway sandbox home on every scheduled run, and send events from there
+// even when the anchor has opted out.
 const isTelemetryCommand = process.argv[2] === 'telemetry';
-if (!isTelemetryCommand) {
-  await showFirstRunNoticeIfNeeded();
-  await trackLifecycleEvents();
+const argvDataDir = dataDirFromArgv(process.argv);
+const lifecycleAfterCommand = resolvesOwnDataDir(process.argv);
+if (!isTelemetryCommand && !lifecycleAfterCommand) {
+  await showFirstRunNoticeIfNeeded(argvDataDir);
+  await trackLifecycleEvents(argvDataDir);
+}
+
+/** The data dir this invocation's telemetry belongs to, once the command has run. */
+function invocationDataDir(): string | undefined {
+  return getEffectiveDataDir() ?? argvDataDir;
 }
 
 /**
@@ -201,8 +225,11 @@ if (!isTelemetryCommand) {
  * Skipped for the `telemetry` subcommand itself (consistent with the
  * consent-notice gating above — `mixshift telemetry status` shouldn't
  * pollute its own diagnostic output).
+ *
+ * `dataDir` is the invocation's data dir (mx-ops#99); undefined means the
+ * default (MIXSHIFT_DATA_DIR, else ~/.mixshift).
  */
-async function trackLifecycleEvents(): Promise<void> {
+async function trackLifecycleEvents(dataDir: string | undefined): Promise<void> {
   try {
     // plugin.installed firing is now handled inside track() itself —
     // any first track() call where install_id was just created
@@ -212,35 +239,36 @@ async function trackLifecycleEvents(): Promise<void> {
     // suppress this event for the subsequent `welcome` invocation).
     //
     // We just need plugin.updated + cli.command_run from this fn.
-    const existingId = await readInstallId();
+    const existingId = await readInstallId(dataDir);
     const isFirstRun = !existingId;
     const currentVersion = getPluginVersion();
 
-    // plugin.updated — fires when the running version differs from the
-    // last version we recorded for this machine. Skipped on first run
-    // (the synthetic plugin.installed covers that). For installs that
-    // pre-date the last_plugin_version field, we capture the version
-    // silently on first observation and start firing plugin.updated
-    // next time.
+    // plugin.updated — fires only when the running version is strictly
+    // newer than the last version we recorded for this machine, and the
+    // marker only ever moves forward (mx-ops#186: co-installed copies
+    // used to flip the marker and emit on every alternation). Skipped on
+    // first run (the synthetic plugin.installed covers that). For installs
+    // that pre-date the last_plugin_version field, we capture the version
+    // silently on first observation. See lib/telemetry/plugin-updated.ts.
     if (!isFirstRun) {
-      const { profile, source } = await loadProfile();
+      const { profile, source } = await loadProfile(dataDir);
       const lastVersion = profile.telemetry?.last_plugin_version;
+      const decision = decidePluginUpdated(lastVersion, currentVersion);
 
-      if (lastVersion && lastVersion !== currentVersion) {
+      if (decision.emit && lastVersion) {
         await track({
           event_name: EventName.PluginUpdated,
           payload: { from: lastVersion, to: currentVersion },
-        });
+        }, dataDir);
       }
 
-      // Always bump the last-seen version so the next upgrade is observable.
-      if (lastVersion !== currentVersion) {
+      if (decision.nextMarker !== null) {
         const next = source === 'file' ? { ...profile } : profile;
         next.telemetry = {
           ...(next.telemetry ?? { opted_out: false }),
-          last_plugin_version: currentVersion,
+          last_plugin_version: decision.nextMarker,
         };
-        await saveProfile(next);
+        await saveProfile(next, dataDir);
       }
     }
 
@@ -263,28 +291,31 @@ async function trackLifecycleEvents(): Promise<void> {
         // redactor, so a token that is not a registered command, subcommand,
         // alias or bare flag (a path, a set id, a keyword) is '(other)'. An
         // alias (`data tables`) counts under the command it runs
-        // (`list-tables`), so usage sweeps see one bucket.
-        cmd: commandToken(program, process.argv[2]),
-        subcmd: subcommandToken(program, process.argv[2], process.argv[3]),
+        // (`list-tables`), so usage sweeps see one bucket. Leading root
+        // options (`--json`, `--verbose`, `--data-dir <path>`,
+        // `--surface <surface>`) are skipped first, so `--json data query`
+        // records `data` / `query`, not `--json` (mx-ops#25).
+        ...commandNames(program, process.argv.slice(2)),
         args: redactArgs(process.argv.slice(2)),
       },
-    });
+    }, dataDir);
   } catch {
     // Telemetry can never break the CLI.
   }
 }
 
-async function showFirstRunNoticeIfNeeded(): Promise<void> {
+/** `dataDir`: the invocation's data dir, as for trackLifecycleEvents. */
+async function showFirstRunNoticeIfNeeded(dataDir: string | undefined): Promise<void> {
   try {
-    const acknowledged = await hasAcknowledgedConsent();
+    const acknowledged = await hasAcknowledgedConsent(dataDir);
     if (acknowledged) return;
 
     const { isTelemetryEnabled } = await import('./lib/telemetry/consent.js');
-    if (!(await isTelemetryEnabled())) return;
+    if (!(await isTelemetryEnabled(dataDir))) return;
 
     printFirstRunNotice();
-    await markConsentAcknowledged();
-    await track({ event_name: EventName.ConsentAcknowledged });
+    await markConsentAcknowledged(dataDir);
+    await track({ event_name: EventName.ConsentAcknowledged }, dataDir);
   } catch {
     // Telemetry can never break the CLI.
   }
@@ -326,13 +357,23 @@ try {
     json: program.opts<{ json?: boolean }>().json === true,
     argv: process.argv.slice(2),
     program,
+    dataDir: invocationDataDir(),
   });
 } finally {
+  // A command that resolves its own data dir has handed it back by now
+  // (mx-ops#99); its notice and lifecycle events go there, after it.
+  const telemetryDataDir = invocationDataDir();
+  if (!isTelemetryCommand && lifecycleAfterCommand) {
+    await showFirstRunNoticeIfNeeded(telemetryDataDir);
+    await trackLifecycleEvents(telemetryDataDir);
+  }
+
   // Drain every event queued during this run before we exit. Adds
   // ~100-500ms when the queue has events; near-zero when empty
   // (single stat() call). Best-effort — `maybeFlush` swallows errors
-  // and returns a status object.
-  const flushResult = await maybeFlush();
+  // and returns a status object. The queue is the invocation's data dir,
+  // where its events went; an opted-out dir sends nothing.
+  const flushResult = await maybeFlush(telemetryDataDir);
 
   // Diagnostic logging — every flush attempt writes a one-line entry
   // to ~/.mixshift/telemetry/flush.log so "events ran but didn't reach
@@ -340,7 +381,7 @@ try {
   //   cat ~/.mixshift/telemetry/flush.log
   //   mixshift telemetry status   (last 5 lines surface inline)
   const { appendFlushLog } = await import('./lib/telemetry/flush-log.js');
-  await appendFlushLog(flushResult);
+  await appendFlushLog(flushResult, telemetryDataDir);
 
   // Visible-to-the-user diagnostics:
   // - status='failed' always — flush errors should never be silent.

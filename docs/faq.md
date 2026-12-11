@@ -68,7 +68,7 @@ Cowork preserves its internal `marketplace_*` and `plugin_*` IDs across this —
 
 ### How do I sign in?
 
-Say "welcome" or "sign in to mixshift" in chat (Cowork or Claude Code). The plugin walks you through inline: asks for your work email, opens a browser tab at the MixShift sign-in page, you sign in with your MixShift account, and we're done in about 30 seconds.
+Say "welcome" or "sign in to mixshift" in chat (Cowork or Claude Code). The plugin walks you through inline: it gives you a link to the MixShift sign-in page, you sign in with your MixShift account, and we're done in about 30 seconds.
 
 From a terminal: `mixshift auth login --person-label you@yourcompany.com`.
 

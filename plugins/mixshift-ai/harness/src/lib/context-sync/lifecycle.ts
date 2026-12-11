@@ -76,6 +76,36 @@ export function partitionRetired(
   return { active, retired };
 }
 
+/** A brand the org store holds that has no local folder (mx-ops#273). */
+export interface ServerOnlyBrandRef {
+  slug: string;
+  state: BrandLifecycleState;
+  /** The lifecycle record when the brand is retired, else null. */
+  retired: WireBrandLifecycle | null;
+}
+
+/**
+ * The manifest brands with no local folder, in manifest order. A bulk command
+ * only works on local folders, so without this list a brand the server still
+ * holds (retired or simply never pulled here) is never named, and reads as
+ * gone.
+ */
+export function serverOnlyBrands(
+  localSlugs: readonly string[],
+  brands: readonly WireManifestBrand[],
+): ServerOnlyBrandRef[] {
+  const local = new Set(localSlugs);
+  const out: ServerOnlyBrandRef[] = [];
+  const seen = new Set<string>();
+  for (const b of brands) {
+    if (local.has(b.brand_slug) || seen.has(b.brand_slug)) continue;
+    seen.add(b.brand_slug);
+    const lc = retiredLifecycleOf(b);
+    out.push({ slug: b.brand_slug, state: lc ? 'retired' : 'active', retired: lc });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Display helpers
 // ---------------------------------------------------------------------------
@@ -156,6 +186,27 @@ export function retiredSkipSummaryLine(retired: readonly RetiredBrandRef[]): str
     (r) => `${r.slug} (${retiredByClause(r.lifecycle)}; ${restoreCommand(r.slug)} to undo)`,
   );
   return `${n} retired brand${n === 1 ? '' : 's'} skipped: ${items.join(', ')}`;
+}
+
+/**
+ * One line per brand the org store holds with no local folder:
+ *   on the server only: bravo (not pulled; `mixshift context pull --brand bravo` fetches it)
+ *   retired: charlie-cups (retired by X on Sep 29, 2026, kept on the server; mixshift brand restore charlie-cups to undo)
+ */
+export function serverOnlyLine(ref: ServerOnlyBrandRef): string {
+  const slug = safeDisplay(ref.slug, 80) ?? '(unnamed brand)';
+  if (ref.retired) {
+    return (
+      `retired: ${slug} (${retiredByClause(ref.retired)}, kept on the server; ` +
+      `${restoreCommand(slug)} to undo)`
+    );
+  }
+  return `on the server only: ${slug} (not pulled; \`mixshift context pull --brand ${slug}\` fetches it)`;
+}
+
+/** "Brands: 6 local, 7 on the server." */
+export function brandCountsLine(local: number, server: number): string {
+  return `Brands: ${local} local, ${server} on the server.`;
 }
 
 /** The notice an EXPLICIT action on a retired brand prints (stderr, once). */

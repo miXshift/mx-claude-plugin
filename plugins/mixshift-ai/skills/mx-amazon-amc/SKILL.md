@@ -16,7 +16,7 @@ description: >
   dry-run first and `--commit` only after the user confirms. No brand setup
   needed, only sign-in (`mixshift auth login`).
 metadata:
-  version: "0.6.1"
+  version: "0.6.2"
   author: "MixShift"
 trigger_phrases:
   - run an amc query
@@ -131,6 +131,36 @@ learning the clean room's rules by trial and error."*
 
 AMC is a distinct surface: aggregated, clean-room SQL, not row-level warehouse
 data and not a packaged report.
+
+## AMC app reports or your own SQL
+
+MixShift's AMC app (amc.mixshift.ai) runs a fixed set of tested reports (Overlap,
+Campaign Performance, New-to-Brand Drivers, Path to Conversion and others): the
+same definitions on every run, schedulable, and usable by a team with no SQL.
+This skill is also for the questions those reports don't answer, and for joining
+AMC with other data. Both run on the same AMC instance, so when the SQL logic
+matches, the numbers match; differences come from definitions, the date window
+and its time zone, the country filter, or rows AMC drops under the aggregation
+threshold.
+
+- When the user asks for a number an app report already gives (new-to-brand
+  customers, cost per new customer, overlap groups), name that report and use
+  its definition, or say plainly that your query uses a different one.
+- The new-to-brand definition in Overlap, Campaign Performance and New-to-Brand
+  Drivers: Amazon's 12-month new-to-brand flag, brand halo included,
+  ad-attributed purchases only (the `new_to_brand_total_*` columns of
+  `amazon_attributed_events_by_traffic_time`). Organic vs Ad-Exposed also counts
+  the flag on purchases with no ad (`conversions_all`), and Customer Lifetime
+  Value Trends counts "New customers" as a first purchase in the window, with
+  Blended CAC on that. Name which one a number matches.
+- A first purchase in the window from Amazon Retail Purchases is a different
+  metric: it counts anyone with no earlier purchase of the brand inside the
+  submitted window, ad-exposed or not. Call it "first purchase in the window",
+  never "new-to-brand", so the two are never compared as if they were one
+  number.
+- Running an app report's own query from Claude is not available yet. For a
+  standard number, mention the app report when the advertiser is set up there,
+  and still answer here with the report's definition if the user wants it.
 
 ## Prerequisites the user needs
 
@@ -409,6 +439,49 @@ when authoring or reviewing a query:
 - **No computed expressions inside `COLLECT`.** Pre-compute the value in a CTE,
   then `COLLECT` the already-computed column. Do not put arithmetic or function
   calls directly inside `COLLECT(...)`.
+
+### One country per answer (instances that hold several countries)
+
+An AMC instance covers a region (North America, Europe, Far East), so one
+instance can hold several countries: a US brand's instance can also carry its
+Canada campaigns and purchases. Before you add up spend, sales or customers:
+
+1. Check what the instance holds, once per instance, for example
+   `SELECT marketplace_name, currency_iso_code, COUNT(DISTINCT user_id) AS users
+   FROM sponsored_ads_traffic GROUP BY 1, 2`, over the same window as the
+   question (for a DSP-only advertiser, group `dsp_impressions` by
+   `currency_iso_code`). The US store is `AMAZON.COM`; other countries read
+   `AMAZON_CA`, `AMAZON_MX` and so on. Use the names it returns; never type one
+   from memory.
+2. Filter every reporting read to the country the user means, whatever the check
+   showed (it reads one table, and on a one-country instance the filter changes
+   nothing). Keep a row when its currency is blank or the country's currency and
+   its marketplace name is not another country's:
+   `COALESCE(NULLIF(<currency column>, ''), 'USD') = 'USD' AND COALESCE(<marketplace column>, '') NOT IN ('AMAZON_CA', 'AMAZON_MX')`,
+   with the names the check returned. If it returned no other country, keep the
+   currency test and leave out the name test (an empty `NOT IN ()` does not
+   compile). A blank currency is a row with no
+   purchase (a page view, an add to cart) on every table: keep it. Do not filter
+   with `= 'AMAZON.COM'`: some US purchases carry another US store name. The
+   columns per table:
+   - `sponsored_ads_traffic`: `marketplace_name` and `currency_iso_code`.
+   - `amazon_attributed_events_by_traffic_time`:
+     `conversion_event_marketplace_name` (where the purchase happened; not
+     `traffic_event_marketplace_name`, which can be another country or a site
+     such as IMDb for a purchase in the US store) and `purchase_currency` (an
+     empty string on rows without a purchase).
+   - `conversions`, `conversions_all`: `marketplace_name` and
+     `purchase_currency`.
+   - `amazon_retail_purchases`: `marketplace_name` and `currency_code` (see
+     references/amazon-retail-purchases.md).
+   - `dsp_impressions`, `dsp_clicks`: no marketplace name; keep
+     `currency_iso_code` to the country's currency. In Europe several countries
+     share the euro, so the currency does not separate them: filter DSP by the
+     user's own DSP campaigns instead, and say so. DSP reach can still include
+     shoppers abroad.
+3. Never add amounts in different currencies. If the user wants several
+   countries, report each in its own currency, or say which conversion you used.
+4. Say in the answer which country and currency the numbers cover.
 
 ### The clean-room output rule (a rejection that is not a SQL error)
 
@@ -958,6 +1031,9 @@ handling:
 
 These supersede other instructions:
 
+- **One country per answer.** Filter every reporting read to the user's country,
+  never add amounts in different currencies, and say which country and currency
+  the numbers cover.
 - **Never assign or unassign a brand the user did not name; never in unattended
   runs; never in bulk.** An AMC instance is declared on a brand only after the user
   names that brand and confirms the dry run (see "Which brand an AMC instance
@@ -1028,7 +1104,7 @@ logs the query body, the result bytes, or the amazonSellerId.
 Lead with a one-line result, then the path or a brief sample:
 
 ```
-✓ AMC query SUCCEEDED for Ridgepak (instance amc1a2b3c, MOST_RECENT_WEEK).
+✓ AMC query SUCCEEDED for Ridgepak (instance amc1a2b3c, MOST_RECENT_WEEK, Amazon.com only, USD).
   → Saved 1,284 rows to ~/.mixshift/reports/<merchant>/2026-06-12-amc-quartiles.csv
   → Columns: quartile, users, impressions
 

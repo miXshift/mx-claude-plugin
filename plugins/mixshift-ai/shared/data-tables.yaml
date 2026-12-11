@@ -656,3 +656,10 @@ tables:
     time_series: true
     requires_seller_id: true
     date_column: "Posted-date-time"
+    key_columns:
+      date: "Posted-date-time"
+      seller: SellerID
+    gotchas:
+      - "Filter dates on `Posted-date-time` only. `Posted-date` and `Deposit-date` are also date columns here, but they are not indexed: a filter on either is legal SQL, so nothing errors, and it scans the whole table (every seller, every row; a large tenant times out at 60s). Narrowing the date range does not help while the filter is on one of them."
+      - "The fast filter is the integer `SellerID` plus a range on `Posted-date-time` (index MIX_MAX_Record_IDX), for one month: WHERE SellerID = <seller id> AND `Posted-date-time` >= '2026-08-01' AND `Posted-date-time` < '2026-09-01' (the hyphenated names need the backticks in SQL). On a large seller, query one month at a time and combine the months: one SKU-month took about 3 to 10 seconds on the largest seller measured, and a cold run took about 22."
+      - "`Posted-date` is the same day as `Posted-date-time` or one day later, so moving a filter from `Posted-date` to `Posted-date-time` can move rows near a month boundary into the other month. Neither column is the authoritative one; say which column a monthly total is cut on when it is compared with a total from elsewhere."

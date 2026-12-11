@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-auth-login
 display_name: MixShift Auth Login
-version: "0.2.5"
+version: "0.2.6"
 description: >
   Authenticate against the MixShift warehouse via the mx-legacy-auth
   service (token-based). Routes by scenario: interactive sign-in
@@ -10,10 +10,11 @@ description: >
   credentials (OAuth client_credentials via `mixshift auth
   service-setup`) for unattended runs like scheduled Cowork tasks and
   CI, and a paste-token direct mode (/login?mode=direct) on claude.ai
-  web where no shell exists. Collects a self-attested work email
-  (person_label) for per-employee session attribution on interactive
-  paths; service credentials attribute via their admin-chosen svc:
-  label. Replaces the retired legacy chat-driven raw-MySQL flow; the
+  web where no shell exists. Never asks for a work email on
+  interactive paths: the sign-in page decides who the person is
+  (Google or Microsoft sign-in, or a shared team login that asks for
+  the work email on the page); service credentials attribute via
+  their admin-chosen svc: label. Replaces the retired legacy chat-driven raw-MySQL flow; the
   CLI `mixshift auth setup` command exists only for backward
   compatibility and should not be recommended.
 
@@ -28,9 +29,9 @@ review_required: never
 sql_ids: []
 
 harness_commands:
-  - mixshift auth login --person-label <email>
-  - mixshift auth device-init --person-label <email>
-  - mixshift auth device-poll <device_code> --person-label <email>
+  - mixshift auth login
+  - mixshift auth device-init
+  - mixshift auth device-poll <device_code>
   - mixshift auth service-setup --client-id <svc_id> --client-secret-file <path>
   - mixshift data query --sql "SELECT 1"   # post-setup verification
 

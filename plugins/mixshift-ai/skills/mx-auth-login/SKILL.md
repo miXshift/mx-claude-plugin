@@ -6,15 +6,16 @@ description: >
   (device-code or PKCE browser flow) when a human is present, service
   credentials (admin-issued, OAuth client_credentials) for unattended
   runs like scheduled Cowork tasks and CI, and a paste-token direct
-  mode for claude.ai web where no shell exists. Asks for a work email
-  (person_label) as a prefill hint on the interactive paths; members of
-  an organization with member sign-in prove who they are on the sign-in
-  page instead. `mixshift auth status` shows who you are signed in as.
+  mode for claude.ai web where no shell exists. Never asks for a work
+  email: on the interactive paths the sign-in page decides who you are
+  (Sign in with Google or Microsoft, or a shared team login that asks
+  for the work email on the page). `mixshift auth status` shows who you
+  are signed in as.
   Replaces the retired legacy
   raw-MySQL path; the CLI `mixshift auth setup` command exists only
   for backward compatibility and should not be recommended.
 metadata:
-  version: "0.2.5"
+  version: "0.2.6"
   author: "MixShift"
 trigger_phrases:
   - sign in to mixshift
@@ -56,24 +57,14 @@ When in doubt, ask: *"Is this for you to use right now, or for something that ru
 
 One or two sentences, then move. Don't repeat the framing at each step.
 
-- Interactive: *"I'll sign you in to MixShift. You'll click a link, sign in there, and come back — about 30 seconds. Your password stays in your browser; the plugin only stores a short-lived token."*
+- Interactive: *"I'll sign you in to MixShift. You'll click a link, sign in there, and come back — about 30 seconds. Your sign-in stays in your browser; the plugin only stores a short-lived token."*
 - Service: *"Scheduled runs can't click sign-in links, so they use a service credential — a machine key your MixShift admin creates. One-time setup, then the schedule authenticates itself forever."*
 
-## Step 1 — Get the user's work email (person_label) [Paths A and D only]
+## Step 1: don't ask for an email, the sign-in page decides who you are [Paths A and D]
 
-**Why:** on a shared MixShift login, the `person_label` is the work email your admin sees against your actions in the session log. On a shared login it is typed, not proven. It is also a prefill hint for the sign-in page. (Path C skips this: service credentials carry their own `svc:` label, chosen by the admin at creation.)
+Start the sign-in straight away. **Never ask for a work email first, and don't pass `--person-label`.** The person proves who they are on the sign-in page, so the plugin has nothing to collect. An organization still on a shared team login asks for the work email on that page; that typed email is the name admins see against the person's actions. (Path C is different: service credentials carry their own `svc:` label, chosen by the admin at creation.)
 
 **If your organization uses member sign-in,** the sign-in page lets you choose **Sign in with Google** or **Sign in with Microsoft** (whichever your organization uses), or **Continue as \<you\>**. Doing so proves who you are, so your actions are recorded under your verified identity and your organization's role and limits apply to you. `mixshift auth status` shows whether your session is verified, your organization and role, and anything you are not allowed to do. If you are unsure, send people to the page and let them pick; do not guess for them.
-
-**Check first:** if `~/.mixshift/auth/credentials` exists and has a `datahub.person_label` from a prior login, reuse it. Tell the user:
-
-> *"Reusing your stored email (alice@acmeco.com). Say so if that's wrong and I'll switch."*
-
-**Otherwise ask once:**
-
-> *"What's your work email? It pre-fills the sign-in page (e.g. you@yourcompany.com). If your organization uses member sign-in, you'll confirm who you are on the page."*
-
-Accept anything that parses as `<local>@<domain>.<tld>`. If the user gives something that doesn't look like an email, push back gently and ask again. Don't accept partial values.
 
 ## Path A — Interactive sign-in (Cowork, Claude Code, the claude.ai app, terminal)
 
@@ -86,7 +77,7 @@ In plain words, for the person in any session, remote or not: they say "sign in 
 **Step A1 — Initialize the sign-in:**
 
 ```bash
-mixshift auth device-init --person-label "<email-from-step-1>"
+mixshift auth device-init
 ```
 
 The CLI returns JSON immediately and exits:
@@ -97,13 +88,12 @@ The CLI returns JSON immediately and exits:
   "login_url": "https://mcp.mixshift.io/login?device_code=DY57-6CJD&...",
   "expires_at": "<ISO timestamp>",
   "api_base": "https://mcp.mixshift.io",
-  "person_label": "<email>",
   "device_label": "<hostname>",
   "client_id": "mx-claude-plugin"
 }
 ```
 
-Capture `device_code` and `login_url`. The other fields don't need to be passed again; `device-poll` only needs `device_code` + `person_label`.
+Capture `device_code` and `login_url`. The other fields don't need to be passed again; `device-poll` only needs `device_code`.
 
 If the JSON also carries `"superseded_earlier_code": true` and a `notice`, this run replaced a code that was still waiting (you sent a link earlier in the conversation). Relay the `notice` with the new link: *"Use the new link. If you already finished signing in on the earlier one, say so."* Keep the earlier `device_code`. If the person says they already finished on the earlier link, run `device-poll` on the earlier code once before the new one (the service still accepts it until it expires, so that sign-in is collected); otherwise poll only the new `device_code`.
 
@@ -114,11 +104,11 @@ If the JSON also carries `"superseded_earlier_code": true` and a `notice`, this 
 **Step A2 — Send the user to the URL:**
 
 > *"Open this link to sign in: \<login_url\>*
-> *If the page asks for a code, type: \<device_code\>*
-> *Use your MixShift login, or "Sign in with Google" or "Sign in with Microsoft" if your organization uses member sign-in. Your credentials stay on the sign-in page; the plugin only holds a token after.*
+> *Your code: **\<device_code\>** (the page asks for it after you sign in with Google or Microsoft)*
+> *Choose "Sign in with Google" or "Sign in with Microsoft". If your organization still uses a shared team login, use that and type your own work email on the page. Your sign-in stays on that page; the plugin only keeps a token after.*
 > *Tell me when you're done."*
 
-Always relay BOTH the link and the `device_code`, the code on its own line, in Cowork and in Claude Code chat. The URL already carries the code, so the password sign-in works exactly as before and never asks for it. But members who choose "Continue as \<you\>" must TYPE the code shown on their device, so they need to see it. The code is the `device_code` value from `device-init` (a short code like `ABCD-EFGH`); there is no separate user code.
+Always relay BOTH the link and the `device_code`, the code on its own line, in the SAME message, in Cowork and in Claude Code chat. Never wait for the person to ask for the code. Signing in with Google or Microsoft always ends on a "Continue as \<you\>" step that asks them to TYPE the code shown on their device (so a forwarded link cannot sign someone in), so they will need it every time. Only the team-login password form reads the code from the URL and never asks. The code is the `device_code` value from `device-init` (a short code like `ABCD-EFGH`); there is no separate user code.
 
 Include one heads-up with the link: after they approve, the page may say "return to your CLI". That just means come back to this chat and say "done"; there is no separate CLI step.
 
@@ -127,7 +117,7 @@ Include one heads-up with the link: after they approve, the page may say "return
 When the user confirms they signed in (says "done", "ready", etc.), run:
 
 ```bash
-mixshift auth device-poll <device_code> --person-label "<email-from-step-1>"
+mixshift auth device-poll <device_code>
 ```
 
 Default max-wait is 30s (fits comfortably under Cowork's Bash timeout). The CLI returns JSON:
@@ -245,9 +235,11 @@ If the user gets stuck mid-flow:
 
 - **User already logged in and wants to switch accounts:** Just re-run the flow. The new login overwrites the old session.
 
+- **The MixShift connector stops working (for example a 403) but the plugin is fine, or the other way round:** they are separate sign-ins, and signing in here does not reconnect the connector. The plugin does not need the MixShift connector. If someone also uses the connector and it stops working after their organization switches to personal sign-in, they reconnect it in their Claude settings (Connectors) and choose Sign in with Google or Microsoft.
+
 ## Hard rules
 
-- **`person_label` is required on interactive paths.** Never skip or default it. The login won't proceed without it. It is a prefill hint, not the identity: for a member, the sign-in page decides who they are.
+- **Never ask for a work email to start a sign-in.** The sign-in page decides who the person is: Sign in with Google or Microsoft proves it, and an organization still on a shared team login asks for the work email on that page.
 - **Never ask the user to paste credentials in chat.** Passwords belong in the browser; service-credential secrets belong in a file or env var. If a secret lands in chat anyway, finish the job and then recommend rotation.
 - **Never echo tokens or secrets.** Refer to the user by email or label, never by token value. Never cat the credentials file or the secret file into chat output.
 - **Credentials stay local.** Use the storage-anchor phrasings above. Never imply they leave the machine.

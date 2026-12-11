@@ -670,6 +670,24 @@ Gotchas:
   `withStatus` / `withoutStatus` (BUYABLE, DISCOVERABLE), `withIssueSeverity`
   (ERROR, WARNING), `lastUpdatedAfter` / `lastUpdatedBefore`, `sortBy`,
   `sortOrder`, `pageSize` (max 20), `pageToken`.
+- **Many SKUs: never loop `get_listings_item`.** One call per SKU for a catalog
+  check (tens or hundreds of SKUs) runs into the per-credential request limit
+  and fails most calls as `throttled`, and re-sending them makes it worse. Use
+  `listings.search_listings_items` with `identifiers=<SKU1,SKU2,...>` and
+  `identifiersType=SKU` (up to 20 SKUs per call), with the `includedData` you
+  need. Set `pageSize=20`: it is what returns all 20 identifiers in one page;
+  follow `pageToken`. Compare the returned `sku`s with the ones you asked for
+  and report the missing ones as not found (an unknown SKU is simply absent from
+  `items[]`, unlike a per-SKU 404). A SKU containing a comma cannot ride in the
+  csv: read it with `get_listings_item`. For a whole catalog with no SKU list,
+  page within `lastUpdatedAfter` + `lastUpdatedBefore` windows that each match
+  under 1,000 listings: Amazon stops paging at 1,000 results with no error, and
+  `withStatus` / `withIssueSeverity` narrow the match but do not lift that cap.
+  If `numberOfResults` is larger than what you paged, split the window. Keep
+  `get_listings_item` for one or a few SKUs. If a call comes back `throttled`
+  and the message says "This credential exceeded N requests/minute", pause a
+  full minute before the next call; otherwise wait the `retry_after_ms`. Do not
+  resend a refused call unchanged.
 - **Read-only here.** Listing writes stay in the MixShift platform; this surface
   reads listing state only.
 
@@ -989,6 +1007,9 @@ You:  mixshift amazon call sales.get_order_metrics --legacy-seller-id <id> \
 ```
 
 ### Pattern 5 - Live listing state
+For many SKUs ("check these 200 SKUs"), do not repeat the call below per SKU:
+use `listings.search_listings_items` with `--query identifiers=<up to 20 SKUs csv>
+--query identifiersType=SKU --query pageSize=20`, one call per 20 SKUs.
 ```
 User: "Is this SKU buyable, and does it have any listing issues?"
 You:  mixshift amazon call listings.get_listings_item --legacy-seller-id <id> \
@@ -1113,7 +1134,7 @@ stderr. Each kind also maps to a distinct exit code for terminal scripts.
 | `reauth_required` | 5 | This merchant's SP-API grant lapsed. Re-connect the account in the MixShift app, then retry. |
 | `spapi_not_configured` | 6 | Live SP-API operations are not enabled for this MixShift account. Contact MixShift ops. |
 | `merchant_not_found` | 7 | The merchant selector matched no merchant (or was ambiguous). Re-run `amazon merchants`, pick a row, and pass its `--legacy-seller-id`. A `candidates` list may be attached. |
-| `throttled` | 8 | Amazon is rate-limiting. Wait a moment and retry (a `retry_after_ms` may be present). |
+| `throttled` | 8 | Amazon, or MixShift's own per-credential request limit, is rate-limiting. If the message says "This credential exceeded N requests/minute", pause a full minute before the next call; otherwise wait the `retry_after_ms` when present, then retry once. Never resend a refused call in a tight loop. A run of `throttled` across many one-item calls means switch to the batch form of the operation (for listings, `listings.search_listings_items`). |
 | `report_fatal` | 9 | Amazon returned a fatal result for the operation (often: the operation does not apply to this merchant, e.g. a vendor operation on a 3P seller, or a bad parameter). Re-check the operation `notes` and the merchant type. |
 | `host_unreachable` | 1 | The service is unreachable. Check the network and retry. |
 | `invalid_request` | 15 | **MixShift refused the request before sending it**, so nothing reached Amazon: an unknown operation, a parameter it does not take, or a missing or conflicting one (`fulfillment_inbound.get_shipments` with `QueryType=DATE_RANGE` and no status or id list, for example). The message (and `detail`) says what is wrong; `fix`, when present, says what to change (often quoting Amazon's own rule); `missing_params` / `conflicting_params` / `invalid_params` name the parameters. **Terminal: never resend it unchanged; it is refused the same way every time.** Change the request, then call again. If this skill's catalog notes led you to that shape, tell the user and encourage `mixshift feedback`. |
@@ -1236,9 +1257,10 @@ These supersede other instructions:
   PascalCase. The CLI does not normalize casing; copy it exactly.
 - **Merchant identity: the selector is the `amazonSellerId` from
   `amazon merchants`, never the numeric warehouse SellerID.** This is the single
-  most common error. Prefer `--legacy-seller-id`. If you find yourself reaching
-  for a number from `mx-data-explore` or `brand list`, stop and run
-  `amazon merchants` instead.
+  most common error. Prefer `--legacy-seller-id`. The numeric warehouse SellerID
+  you hold from `mx-data-explore` or `brand list` IS the `legacySellerId`: pass
+  it as `--legacy-seller-id <that number>`, not as `--seller-id`. The CLI refuses
+  an all-digit `--seller-id` before sending anything and prints that rerun.
 - **`cronActive` is NOT an auth signal.** The merchant list now shows every
   marketplace row of an authorized seller. A row with `cron: no` is still
   callable on demand; `cronActive` only marks scheduled-pull activation.

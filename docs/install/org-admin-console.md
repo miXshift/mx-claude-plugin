@@ -87,7 +87,7 @@ In the Claude admin console plugins section, choose **Sync from GitHub**, enter 
 
 ## Sign-in (per member)
 
-Publishing the plugin does not sign anyone in. Each member signs in once with their own MixShift account: in any Claude chat they say "welcome" or "sign in to mixshift", enter their work email, and complete the browser sign-in. Tokens land at `~/.mixshift/auth/credentials` on their machine and carry over across plugin updates. Full reference: [Authentication deep dive](../auth-setup.md).
+Publishing the plugin does not sign anyone in. Each member signs in once with their own MixShift account: in any Claude chat they say "welcome" or "sign in to mixshift" and complete the browser sign-in (Sign in with Google or Microsoft). Tokens land at `~/.mixshift/auth/credentials` on their machine and carry over across plugin updates. Full reference: [Authentication deep dive](../auth-setup.md).
 
 If your organization enforces network egress restrictions, add `mcp.mixshift.io` (and `*.amazonaws.com` for report pulls) to your code-execution allowlist, then have members start a new conversation. The same egress note in [Cowork Organization install](./cowork-organization.md#troubleshooting) applies here.
 

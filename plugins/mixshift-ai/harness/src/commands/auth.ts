@@ -10,7 +10,6 @@ import {
   initDeviceFlow,
   pollDeviceFlow,
   PkceCallbackTimeoutError,
-  TWO_PHASE_SIGN_IN_HINT,
   type AuthLoginResult,
 } from '../lib/auth/login-flow.js';
 import { formatZodError } from '../lib/profile/format-error.js';
@@ -324,11 +323,9 @@ function registerLoginSubcommand(auth: Command): void {
     )
     .option(
       '--person-label <email>',
-      'Your work email. A prefill hint for the sign-in page, not your identity: ' +
-        'if your organization uses member sign-in, you choose "Sign in with Google" ' +
-        'or "Sign in with Microsoft" there and the sign-in itself proves who you are. ' +
-        'On a shared login it is the typed name admins see against your actions. ' +
-        'Still required here.',
+      'Optional. Your work email, to pre-fill the sign-in page. Not needed: on the page ' +
+        'you choose "Sign in with Google" or "Sign in with Microsoft" and the sign-in ' +
+        'itself proves who you are; a shared team login asks for your work email there.',
     )
     .option(
       '--device-label <label>',
@@ -368,13 +365,9 @@ function registerLoginSubcommand(auth: Command): void {
       await track({ event_name: EventName.AuthStarted }, root.dataDir);
 
       try {
-        const personLabel =
-          opts.personLabel ??
-          (await promptPersonLabel());
-
         const mode = parseLoginMode(opts.mode);
         const result = await runAuthLogin({
-          personLabel,
+          personLabel: opts.personLabel,
           deviceLabel: opts.deviceLabel,
           clientId: opts.clientId,
           apiBase: opts.apiBase,
@@ -433,32 +426,6 @@ function registerLoginSubcommand(auth: Command): void {
         return;
       }
     });
-}
-
-/**
- * Prompt for person_label when not supplied via flag. TTY-required.
- * Chat-driven invocations should pass --person-label so we don't reach
- * this path (Bash tool can't satisfy interactive prompts).
- */
-async function promptPersonLabel(): Promise<string> {
-  if (!process.stdin.isTTY) {
-    // mx-ops#96: an agent hitting this should take the two-phase path,
-    // which never waits in one process.
-    throw new Error(
-      'Missing --person-label and stdin is not a TTY, so there is nobody to ask. ' +
-        `To sign in from an agent or a script: ${TWO_PHASE_SIGN_IN_HINT}. ` +
-        'Or pass --person-label <your.email@domain.com> to `mixshift auth login`.',
-    );
-  }
-  return input({
-    message:
-      'Your work email (a prefill hint; on a shared login it is the name your actions are recorded under):',
-    required: true,
-    validate: (v: string) =>
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
-        ? true
-        : 'Use email format (e.g. alice@acmeco.com)',
-  });
 }
 
 function parseLoginMode(raw: string | undefined): 'pkce' | 'device' | 'auto' {
@@ -760,8 +727,8 @@ function registerServiceSetupSubcommand(auth: Command): void {
 
 /** How to sign in when an agent is driving: two phases, never a blocking login. */
 const SIGN_IN_HINT_AGENT =
-  "say 'sign in to MixShift', or run `mixshift auth device-init --person-label <work email>`, " +
-  'open the login_url it returns, then run `mixshift auth device-poll <device_code> --person-label <work email>`';
+  "say 'sign in to MixShift', or run `mixshift auth device-init`, " +
+  'open the login_url it returns, then run `mixshift auth device-poll <device_code>`';
 
 export interface AuthStatusReport {
   signed_in: boolean;
@@ -922,7 +889,7 @@ function registerDeviceInitSubcommand(auth: Command): void {
     )
     .option(
       '--person-label <email>',
-      'Your work email. A prefill hint for the sign-in page (required); a member sign-in proves identity on the page itself.',
+      'Optional. Your work email, to pre-fill the sign-in page. Not needed: a Google or Microsoft sign-in proves who you are on the page, and a shared team login asks for your work email there.',
     )
     .option('--device-label <label>', 'Device hostname-style label.')
     .option('--client-id <slug>', 'Surface-attribution client_id.')
@@ -930,12 +897,6 @@ function registerDeviceInitSubcommand(auth: Command): void {
     .action(async (opts: DeviceInitCliOptions, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
       try {
-        if (!opts.personLabel) {
-          throw new Error(
-            '--person-label is required for device-init. ' +
-              'Pass --person-label <your.email@domain.com>.',
-          );
-        }
         const result = await initDeviceFlow({
           personLabel: opts.personLabel,
           deviceLabel: opts.deviceLabel,
@@ -981,7 +942,7 @@ function registerDevicePollSubcommand(auth: Command): void {
     )
     .option(
       '--person-label <email>',
-      'Your work email, as given to device-init (a prefill hint, must match).',
+      'Optional; the same value given to device-init, if any. Who you are comes from the sign-in itself.',
     )
     .option('--device-label <label>', 'Device label (match device-init).')
     .option('--client-id <slug>', 'client_id (match device-init).')
@@ -999,12 +960,6 @@ function registerDevicePollSubcommand(auth: Command): void {
       ) => {
         const root = cmd.optsWithGlobals<RootOptions>();
         try {
-          if (!opts.personLabel) {
-            throw new Error(
-              '--person-label is required for device-poll. ' +
-                'Pass the same value used in device-init.',
-            );
-          }
           const maxWaitMs = Number.parseInt(opts.maxWaitMs ?? '30000', 10);
           if (!Number.isFinite(maxWaitMs) || maxWaitMs < 1_000) {
             throw new Error(

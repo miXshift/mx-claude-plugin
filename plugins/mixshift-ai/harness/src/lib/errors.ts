@@ -39,6 +39,43 @@ export class RegistryInvalidError extends UserFacingError {
 }
 
 /**
+ * A brand argument that is neither a usable slug nor exactly one brand's
+ * display name (mx-ops#214): `brand context resolve "Some Brand"` with no
+ * matching brand, or with several. A usage error the caller fixes by passing
+ * the slug, never an `unhandled_exception`.
+ *
+ * `message` names the input and the slugs to pick from; it is printed to the
+ * user only. `telemetryMessage` carries the match result and counts, never
+ * the input or any brand name or slug, and is the only text the crash event
+ * records.
+ *
+ * `unregistered` (mx-ops#119): a write (`context push --brand`, `timeline
+ * add`) named a slug the team has not registered; candidateCount is how many
+ * close registered slugs the message names.
+ */
+export type BrandArgumentMatch = 'none' | 'ambiguous' | 'unregistered';
+
+export class BrandArgumentError extends UserFacingError {
+  readonly match: BrandArgumentMatch;
+  readonly candidateCount: number;
+
+  constructor(match: BrandArgumentMatch, candidateCount: number, message: string) {
+    super(message, 'usage_error');
+    this.name = 'BrandArgumentError';
+    this.match = match;
+    this.candidateCount = candidateCount;
+  }
+
+  get telemetryMessage(): string {
+    if (this.match === 'none') return 'brand argument is not a slug and matches no brand name';
+    if (this.match === 'unregistered') {
+      return `brand slug is not registered; ${this.candidateCount} close registered slugs named`;
+    }
+    return `brand argument matches ${this.candidateCount} brand names`;
+  }
+}
+
+/**
  * The shape of a rejected flag value, recorded in telemetry in place of the
  * value itself. Flag values can be seller-level business data (ids, ASINs,
  * query parameters), so the crash event names the flag and this shape, never
@@ -48,11 +85,13 @@ export type OptionValueShape =
   | 'json_object'
   | 'json_array'
   | 'merchant_token'
+  | 'warehouse_id'
   | 'missing_equals'
   | 'empty_key'
   | 'ampersand_joined'
   | 'not_integer'
-  | 'below_minimum';
+  | 'below_minimum'
+  | 'not_uuid';
 
 /**
  * A flag was given a value in the wrong shape: JSON to a `key=value` flag, an

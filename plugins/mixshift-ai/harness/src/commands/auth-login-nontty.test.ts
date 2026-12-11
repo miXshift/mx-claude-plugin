@@ -186,18 +186,22 @@ describe('auth login without a TTY hands the device-code wait to device-poll (mx
     expect(calls('/auth/device/poll')).toBe(0);
   });
 
-  it('3. non-TTY without --person-label: fails fast and names the two-phase path', async () => {
+  it('3. non-TTY without --person-label (optional since 15f0b26): same handoff, no label in next_step', async () => {
     setStdinTTY(false);
     setRemote(true);
 
     await runLogin([]);
 
-    expect(process.exitCode).toBe(1);
-    expect(stderr).toContain('Missing --person-label');
-    expect(stderr).toContain('device-init');
-    expect(stderr).toContain('device-poll');
-    expect(stderr).toContain('sign in to MixShift');
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(process.exitCode ?? 0).toBe(0);
+    const doc = handoffDoc();
+    expect(doc.device_code).toBe('ABCD-EFGH');
+    expect(doc.person_label).toBeUndefined();
+    expect(String(doc.next_step)).toContain(
+      'mixshift auth device-poll ABCD-EFGH --api-base https://mcp.test',
+    );
+    expect(String(doc.next_step)).not.toContain('--person-label');
+    expect(calls('/auth/device/init')).toBe(1);
+    expect(calls('/auth/device/poll')).toBe(0);
   });
 
   it('4. a TTY in a remote session still polls in the process (no regression)', async () => {

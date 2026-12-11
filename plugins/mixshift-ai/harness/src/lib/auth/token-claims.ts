@@ -8,7 +8,7 @@
  * the source of truth. The plugin previously attributed from separately-passed
  * / mirrored LOCAL values (`datahub.person_label`, `profile.user.email`), which
  * can diverge from the token:
- *   - the two-phase device flow passes `--person-label` to init AND poll
+ *   - the two-phase device flow could pass `--person-label` to init AND poll
  *     independently, so the value saved locally can differ from the `actor`
  *     the service actually stamped into the token (observed: a session whose
  *     token carried the correct individual actor while the local copy held the

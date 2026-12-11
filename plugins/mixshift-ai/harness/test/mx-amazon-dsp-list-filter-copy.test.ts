@@ -97,7 +97,7 @@ describe('mx-amazon-dsp: id filters on the DSP v1 list reads', () => {
   it('keeps the skill and manifest versions in step', () => {
     const skillVersion = skill.match(/^\s+version: "([^"]+)"/m)?.[1];
     const manifestVersion = manifest.match(/^version: "([^"]+)"/m)?.[1];
-    expect(skillVersion).toBe('0.8.1');
+    expect(skillVersion).toBe('0.8.2');
     expect(manifestVersion).toBe(skillVersion);
   });
 });

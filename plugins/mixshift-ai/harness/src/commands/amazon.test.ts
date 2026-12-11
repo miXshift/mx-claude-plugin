@@ -33,7 +33,9 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { registerAmazonCommands } from './amazon.js';
+import { registerAmazonCommands, reportRunIdArgument } from './amazon.js';
+import { InvalidOptionValueError } from '../lib/errors.js';
+import { handleTopLevelError } from '../lib/cli/top-level-error.js';
 import {
   startReport,
   pollReport,
@@ -64,6 +66,9 @@ function reportFailedPayloads(): any[] {
 }
 
 const SQP_TYPE = 'GET_BRAND_ANALYTICS_SEARCH_QUERY_PERFORMANCE_REPORT';
+
+/** A run id in the gateway's shape (a UUID): `report poll|get` refuse anything else. */
+const RUN_UUID = '0b6f4c1e-7d2a-4f3b-9c8e-5a1d2e3f4a5b';
 
 vi.mock('../lib/amazon/reports.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/amazon/reports.js')>();
@@ -179,6 +184,42 @@ describe('report start — SQP asin preflight', () => {
 
     expect(startReport).toHaveBeenCalledTimes(1);
     expect(process.exitCode).toBe(exitCodeBefore);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// report start|run — an all-digit --seller-id is a warehouse id (mx-ops#88)
+// ---------------------------------------------------------------------------
+
+describe('report start|run — all-digit --seller-id', () => {
+  it('report start with --seller-id 692 sends nothing and names the --legacy-seller-id rerun', async () => {
+    await expect(
+      runCli('amazon', 'report', 'start', '--type', 'GET_SALES_AND_TRAFFIC_REPORT', '--seller-id', '692', '--json'),
+    ).rejects.toThrow('Rerun the same command with --legacy-seller-id 692 in place of --seller-id 692.');
+    expect(startReport).not.toHaveBeenCalled();
+  });
+
+  it('report run with --seller-id 692 sends nothing', async () => {
+    await expect(
+      runCli('amazon', 'report', 'run', '--type', 'GET_SALES_AND_TRAFFIC_REPORT', '--seller-id', '692', '--out', join(tmpDir, 'x.json'), '--json'),
+    ).rejects.toMatchObject({ errorClass: 'invalid_argument', valueShape: 'warehouse_id' });
+    expect(startReport).not.toHaveBeenCalled();
+  });
+
+  it('report start with an AmazonSellerID still sends it as amazonSellerId', async () => {
+    vi.mocked(startReport).mockResolvedValue({ ok: true, runId: 'run-1', status: 'IN_QUEUE' });
+    await runCli('amazon', 'report', 'start', '--type', 'GET_SALES_AND_TRAFFIC_REPORT', '--seller-id', 'A2EUQ1WTGCTBG2', '--json');
+    expect(startReport).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(startReport).mock.calls[0]![0].amazonSellerId).toBe('A2EUQ1WTGCTBG2');
+  });
+
+  it('report start with --legacy-seller-id 692 sends it as legacySellerId', async () => {
+    vi.mocked(startReport).mockResolvedValue({ ok: true, runId: 'run-1', status: 'IN_QUEUE' });
+    await runCli('amazon', 'report', 'start', '--type', 'GET_SALES_AND_TRAFFIC_REPORT', '--legacy-seller-id', '692', '--json');
+    expect(startReport).toHaveBeenCalledTimes(1);
+    const input = vi.mocked(startReport).mock.calls[0]![0];
+    expect(input.amazonSellerId).toBeUndefined();
+    expect(String(input.legacySellerId)).toBe('692');
   });
 });
 
@@ -648,13 +689,147 @@ describe('report.failed carries run_id for started<->failed correlation', () => 
       friendly: 'Amazon could not generate this report.',
     });
 
-    await runCli('amazon', 'report', 'poll', 'run-xyz', '--json');
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
 
     const failed = reportFailedPayloads();
     expect(failed).toHaveLength(1);
-    expect(failed[0].run_id).toBe('run-xyz');
+    expect(failed[0].run_id).toBe(RUN_UUID);
     // No report_type on the poll/get path (not in scope there).
     expect(failed[0].report_type).toBeUndefined();
+  });
+});
+
+describe('report_fatal shows which way the report ended (mx-ops#621)', () => {
+  const cancelled = {
+    ok: false as const,
+    kind: 'report_fatal' as const,
+    friendly: 'Amazon cancelled this report without saying why.',
+    message: 'Report R1 ended in status CANCELLED.',
+    reportId: 'R1',
+    status: 'CANCELLED',
+    reason: 'report_cancelled',
+  };
+
+  it('--json carries report_status and reason', async () => {
+    vi.mocked(pollReport).mockResolvedValue(cancelled);
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
+    const out = lastJson();
+    expect(out.failure_kind).toBe('report_fatal');
+    expect(out.report_status).toBe('CANCELLED');
+    expect(out.reason).toBe('report_cancelled');
+  });
+
+  it('text mode prints a status line under the headline', async () => {
+    vi.mocked(pollReport).mockResolvedValue(cancelled);
+    await runCli('amazon', 'report', 'poll', RUN_UUID);
+    expect(stderrChunks.join('')).toContain('  status: CANCELLED (report_cancelled)\n');
+  });
+
+  it('a FATAL report says FATAL, with no no-data reason', async () => {
+    vi.mocked(pollReport).mockResolvedValue({ ...cancelled, status: 'FATAL', reason: undefined, friendly: 'Amazon could not generate this report (FATAL).' });
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
+    const out = lastJson();
+    expect(out.report_status).toBe('FATAL');
+    expect(out.reason).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// report poll|get refuse a run id that is not a UUID, before any gateway call
+// (mx-ops#184, #238). The ids below are the ones telemetry caught agents
+// polling after a failed `report start`.
+// ---------------------------------------------------------------------------
+
+describe('report poll|get refuse a non-UUID run id (mx-ops#184)', () => {
+  const NOT_RUN_IDS = ['None', 'IN_QUEUE', 'failure_kind":', '"QuotaExceeded",'];
+  const VARIANTS: Array<[string, string[]]> = [
+    ['poll', []],
+    ['get', []],
+    ['get --out', ['--out', 'x.json']],
+  ];
+
+  async function refusal(args: string[]): Promise<InvalidOptionValueError> {
+    const err = await runCli(...args).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(InvalidOptionValueError);
+    return err as InvalidOptionValueError;
+  }
+
+  for (const bad of NOT_RUN_IDS) {
+    for (const [name, extra] of VARIANTS) {
+      it(`${name} ${JSON.stringify(bad)}: refused before any call, with the hint`, async () => {
+        const sub = name.split(' ')[0]!;
+        const err = await refusal(['amazon', 'report', sub, bad, ...extra, '--json']);
+        expect(err.errorClass).toBe('invalid_argument');
+        expect(err.flag).toBe('<runId>');
+        expect(err.valueShape).toBe('not_uuid');
+        expect(err.message).toContain(`"${bad}" is not a report run id`);
+        expect(err.message).toContain('`mixshift amazon report start --json`');
+        expect(err.message).toContain('If report start returned no run_id, it failed: read its error');
+        expect(err.message).toContain('Never retry this id');
+        // The value never reaches telemetry.
+        expect(err.telemetryMessage).toBe('invalid value for <runId> (not_uuid)');
+        expect(err.telemetryMessage).not.toContain(bad);
+        // Nothing went to the gateway and no report event was recorded.
+        expect(vi.mocked(pollReport)).not.toHaveBeenCalled();
+        expect(vi.mocked(getReportDocument)).not.toHaveBeenCalled();
+        expect(vi.mocked(getReportDocumentMeta)).not.toHaveBeenCalled();
+        expect(vi.mocked(track)).not.toHaveBeenCalled();
+      });
+    }
+  }
+
+  it('the top-level catch files it as a user-facing usage error (D-077)', async () => {
+    const err = await refusal(['amazon', 'report', 'poll', 'None', '--json']);
+    const out: string[] = [];
+    const tracked: any[] = [];
+    const code = await handleTopLevelError(
+      err,
+      { json: true, argv: ['amazon', 'report', 'poll', 'None', '--json'] },
+      {
+        stdout: (t) => void out.push(t),
+        stderr: () => {},
+        track: (async (e: unknown) => void tracked.push(e)) as any,
+      },
+    );
+    expect(code).toBe(1);
+    const envelope = JSON.parse(out.join(''));
+    expect(envelope.status).toBe('error');
+    expect(envelope.error_class).toBe('invalid_argument');
+    expect(envelope.message).toContain('Never retry this id');
+    expect(tracked).toHaveLength(1);
+    expect(tracked[0].event_name).toBe(EventName.PluginCrashed);
+    expect(tracked[0].error_class).toBe('invalid_argument');
+    expect(tracked[0].payload).toMatchObject({
+      user_facing: true,
+      flag: '<runId>',
+      value_shape: 'not_uuid',
+      message: 'invalid value for <runId> (not_uuid)',
+    });
+  });
+
+  it('poll: a valid UUID reaches the gateway unchanged', async () => {
+    vi.mocked(pollReport).mockResolvedValue({ ok: true, ready: false, status: 'IN_QUEUE' });
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
+    expect(vi.mocked(pollReport)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(pollReport).mock.calls[0]![0]).toBe(RUN_UUID);
+    expect(lastJson()).toMatchObject({ status: 'ok', ready: false, report_status: 'IN_QUEUE' });
+  });
+
+  it('get: a valid UUID (any case, stray whitespace trimmed) reaches the gateway', async () => {
+    vi.mocked(getReportDocument).mockResolvedValue({ ok: true, ready: false, status: 'IN_PROGRESS' });
+    await runCli('amazon', 'report', 'get', ` ${RUN_UUID.toUpperCase()} `, '--json');
+    expect(vi.mocked(getReportDocument)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(getReportDocument).mock.calls[0]![0]).toBe(RUN_UUID.toUpperCase());
+  });
+
+  it('reportRunIdArgument accepts a UUID and refuses a near miss', () => {
+    expect(reportRunIdArgument(RUN_UUID)).toBe(RUN_UUID);
+    expect(() => reportRunIdArgument(RUN_UUID.slice(0, -1))).toThrow(InvalidOptionValueError);
+    expect(() => reportRunIdArgument(RUN_UUID.replace(/-/g, ''))).toThrow(InvalidOptionValueError);
+    expect(() => reportRunIdArgument('')).toThrow(InvalidOptionValueError);
   });
 });
 
@@ -695,7 +870,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
 
   it('--json carries amazon_error and keeps the existing fields', async () => {
     vi.mocked(pollReport).mockResolvedValue(withReason);
-    await runCli('amazon', 'report', 'poll', 'SYNTH-RUN-1', '--json');
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
     const out = lastJson();
     expect(out.status).toBe('error');
     expect(out.failure_kind).toBe('report_fatal');
@@ -707,7 +882,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
 
   it('--json without a reason has no amazon_error key (shape unchanged)', async () => {
     vi.mocked(pollReport).mockResolvedValue(withoutReason);
-    await runCli('amazon', 'report', 'poll', 'SYNTH-RUN-1', '--json');
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
     const out = lastJson();
     expect(out.failure_kind).toBe('report_fatal');
     expect('amazon_error' in out).toBe(false);
@@ -715,7 +890,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
 
   it('text mode prints the reason under the friendly line', async () => {
     vi.mocked(pollReport).mockResolvedValue(withReason);
-    await runCli('amazon', 'report', 'poll', 'SYNTH-RUN-1');
+    await runCli('amazon', 'report', 'poll', RUN_UUID);
     const err = stderrChunks.join('');
     expect(err).toContain(FRIENDLY_WITH);
     expect(err).toContain(`Amazon's reason: ${REASON}`);
@@ -726,7 +901,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
 
   it('text mode without a reason prints no reason line', async () => {
     vi.mocked(pollReport).mockResolvedValue(withoutReason);
-    await runCli('amazon', 'report', 'poll', 'SYNTH-RUN-1');
+    await runCli('amazon', 'report', 'poll', RUN_UUID);
     const err = stderrChunks.join('');
     expect(err).toContain(FRIENDLY_WITHOUT);
     expect(err).not.toContain("Amazon's reason");
@@ -737,7 +912,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
       ...withReason,
       amazonError: 'A client error occurred. Please double check that your parameters are valid.',
     });
-    await runCli('amazon', 'report', 'poll', 'SYNTH-RUN-1');
+    await runCli('amazon', 'report', 'poll', RUN_UUID);
     const err = stderrChunks.join('');
     expect(err).toMatch(/generic text and names no parameter/);
     expect(err).toContain('describe-report');
@@ -749,7 +924,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
       amazonError:
         'A client error occurred. This API is not available to vendors. Please double check that your parameters are valid.',
     });
-    await runCli('amazon', 'report', 'poll', 'SYNTH-RUN-1');
+    await runCli('amazon', 'report', 'poll', RUN_UUID);
     const err = stderrChunks.join('');
     expect(err).toMatch(/not available for this type of account/);
     expect(err).not.toMatch(/names no parameter/);
@@ -758,7 +933,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
   it('report get surfaces the reason too (all FATAL paths share the emitter)', async () => {
     vi.mocked(getReportDocumentMeta).mockResolvedValue(withReason);
     vi.mocked(getReportDocument).mockResolvedValue(withReason);
-    await runCli('amazon', 'report', 'get', 'SYNTH-RUN-1', '--json');
+    await runCli('amazon', 'report', 'get', RUN_UUID, '--json');
     expect(lastJson().amazon_error).toBe(REASON);
   });
 
@@ -815,7 +990,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
 
   it('report.failed telemetry carries a reason_class, never the reason text', async () => {
     vi.mocked(pollReport).mockResolvedValue(withReason);
-    await runCli('amazon', 'report', 'poll', 'SYNTH-RUN-1', '--json');
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
     const failed = reportFailedPayloads();
     expect(failed).toHaveLength(1);
     expect(failed[0].reason_class).toBe('period_alignment');
@@ -825,7 +1000,7 @@ describe('report FATAL surfaces amazon_error (mx-ops#93)', () => {
 
   it('report.failed telemetry has no reason_class when Amazon gave no reason', async () => {
     vi.mocked(pollReport).mockResolvedValue(withoutReason);
-    await runCli('amazon', 'report', 'poll', 'SYNTH-RUN-1', '--json');
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
     expect('reason_class' in reportFailedPayloads()[0]).toBe(false);
   });
 });
@@ -884,7 +1059,7 @@ describe('report get — inline context ceiling', () => {
       bytes,
     });
 
-    await runCli('amazon', 'report', 'get', 'run-big', '--json', '--data-dir', tmpDir);
+    await runCli('amazon', 'report', 'get', RUN_UUID, '--json', '--data-dir', tmpDir);
 
     const result = lastJson();
     expect(result.status).toBe('ok');
@@ -910,7 +1085,7 @@ describe('report get — inline context ceiling', () => {
       bytes: Buffer.byteLength(doc, 'utf-8'),
     });
 
-    await runCli('amazon', 'report', 'get', 'run-small', '--json', '--data-dir', tmpDir);
+    await runCli('amazon', 'report', 'get', RUN_UUID, '--json', '--data-dir', tmpDir);
 
     const result = lastJson();
     expect(result.status).toBe('ok');
@@ -929,7 +1104,7 @@ describe('report get — inline context ceiling', () => {
       bytes: Buffer.byteLength(doc, 'utf-8'),
     });
 
-    await runCli('amazon', 'report', 'get', 'run-big', '--inline', '--json', '--data-dir', tmpDir);
+    await runCli('amazon', 'report', 'get', RUN_UUID, '--inline', '--json', '--data-dir', tmpDir);
 
     const result = lastJson();
     expect(result.status).toBe('ok');

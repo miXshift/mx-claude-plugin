@@ -779,7 +779,7 @@ describe('session-start hook: FIX 3 — no stale notice on a genuinely fresh fir
 });
 
 describe('session-start hook: FIX 4 — downgrades never emit an "updated" notice', () => {
-  it('emits no notice on a downgrade, but still advances last_seen_version', async () => {
+  it('emits no notice on a downgrade, and leaves last_seen_version where it was', async () => {
     const pluginRoot = await makePluginRoot('0.8.5'); // this install is OLDER than last seen
     const dataDir = join(workDir, 'data');
     await mkdir(dataDir, { recursive: true });
@@ -802,7 +802,45 @@ describe('session-start hook: FIX 4 — downgrades never emit an "updated" notic
     expect(res.status).toBe(0);
     expect(res.stdout.trim()).toBe(''); // no "Updated 0.9.0 -> 0.8.5"
     const state = await readStateFile(dataDir);
-    expect(state?.last_seen_version).toBe('0.8.5');
+    // mx-ops#186: the marker only moves forward.
+    expect(state?.last_seen_version).toBe('0.9.0');
+  });
+
+  it('two co-installed copies alternating 0.8.15, 0.8.18, 0.8.15, 0.8.18 give one notice (mx-ops#186)', async () => {
+    const oldRoot = await makePluginRoot('0.8.15');
+    const newRoot = await makePluginRoot('0.8.18');
+    const dataDir = join(workDir, 'data');
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(
+      join(dataDir, 'update-notice-state.json'),
+      JSON.stringify({
+        last_seen_version: '0.8.15',
+        stale_notice: null,
+        dismissed_version: null,
+        last_fetch_attempt_at: new Date().toISOString(), // throttled: no fetch
+      }),
+    );
+    const run = (root: string) =>
+      runHook({
+        CLAUDE_PLUGIN_ROOT: root,
+        MIXSHIFT_DATA_DIR: dataDir,
+        MIXSHIFT_VERSION_CHECK_URL: DEAD_PORT_URL,
+      });
+
+    const outputs: string[] = [];
+    const marks: unknown[] = [];
+    for (const root of [oldRoot, newRoot, oldRoot, newRoot]) {
+      const res = run(root);
+      expect(res.status).toBe(0);
+      outputs.push(res.stdout.trim());
+      marks.push((await readStateFile(dataDir))?.last_seen_version);
+    }
+
+    const notices = outputs.filter((o) => o !== '');
+    expect(notices).toHaveLength(1);
+    expect(JSON.parse(notices[0]).systemMessage).toContain('Updated 0.8.15 -> 0.8.18');
+    expect(outputs[1]).toBe(notices[0]); // it was the first move to 0.8.18
+    expect(marks).toEqual(['0.8.15', '0.8.18', '0.8.18', '0.8.18']);
   });
 
   it('a downgrade can still surface a legitimate stale notice', async () => {

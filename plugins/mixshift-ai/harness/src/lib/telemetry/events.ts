@@ -10,7 +10,12 @@
  * `query.executed`, etc. New events: add to the union and document below.
  */
 
-export type Outcome = 'ok' | 'failed' | 'timeout' | 'deferred' | 'skipped';
+/**
+ * `empty` (mx-ops#44): the operation ran without error but found no data,
+ * e.g. a prefetch whose every query returned 0 rows. Kept distinct from `ok`
+ * so a sweep can count zero-row runs instead of reading them as success.
+ */
+export type Outcome = 'ok' | 'failed' | 'timeout' | 'deferred' | 'skipped' | 'empty';
 
 /**
  * Server-side representation. The client adds install_id, plugin_version,
@@ -173,6 +178,14 @@ export const EventName = {
   // bytes go to the dedicated skill_submissions table, never this event (which
   // fans out to Discord, where embed fields cap at 1024 chars).
   SkillShared: 'skill.shared',
+  // The share paths that send nothing (mx-ops#105). Counts and classes only,
+  // NEVER file names, skill names or bytes.
+  // payloads: share_previewed {kind, file_count, skipped_count, skip_reasons,
+  // total_bytes, truncated}; share_failed {error_kind, file_count,
+  // skipped_count, skip_reasons}. error_kind: archive | not_found | empty |
+  // invalid_kind | missing_base_skill | not_signed_in | send_failed | other.
+  SkillSharePreviewed: 'skill.share_previewed',
+  SkillShareFailed: 'skill.share_failed',
 
   // Amazon SP-API on-demand reports (lib/amazon/reports.ts + `mixshift amazon`).
   // Privacy: these capture report_type + duration + outcome only — NEVER the
@@ -313,8 +326,10 @@ export const EventName = {
   // the call was for, entity, how many rows, pages and ids, the service state,
   // outcome and duration. A write adds the change set id (MixShift's own id), whether
   // it was committed or a dry run, and counts (applied, unchanged, stale, refused).
-  // Never a label value, a filter value, an item or campaign id, the approval hash
-  // or the answer.
+  // A failed call adds the service's reason token (for example cursor_invalid) and,
+  // for a refused cursor only, the service's fixed sentence (mx-ops#604).
+  // Never a label value, a filter value, an item or campaign id, the approval hash,
+  // a cursor or the answer.
   LabelsCalled: 'labels.called',
 
   // MixShift Intelligence service consumption (lib/intelligence/ +

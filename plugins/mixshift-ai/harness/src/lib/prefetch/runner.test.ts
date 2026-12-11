@@ -42,12 +42,14 @@ import { loadSkillManifest, resolveBatchPlan } from './manifest.js';
 import { loadBrandContext } from '../context/load.js';
 import { writePrefetchArtifacts } from './artifacts.js';
 import { LENS_CONTRACT_VERSION } from '../binding/lens.js';
+import { track, EventName } from '../telemetry/index.js';
 
 const runDispatchedMock = vi.mocked(runDispatched);
 const loadSkillManifestMock = vi.mocked(loadSkillManifest);
 const resolveBatchPlanMock = vi.mocked(resolveBatchPlan);
 const loadBrandContextMock = vi.mocked(loadBrandContext);
 const writeArtifactsMock = vi.mocked(writePrefetchArtifacts);
+const trackMock = vi.mocked(track);
 
 const BASE_CONTEXT = {
   schema_version: 1,
@@ -380,5 +382,152 @@ describe('runPrefetch — sub-brand label lens', () => {
     });
 
     expect(result.lens_warnings).toEqual([]);
+  });
+});
+
+// mx-ops#44: a zero-row pull used to report "complete / ok" and the skill
+// carried on as if it had data.
+describe('runPrefetch — all-empty pulls (mx-ops#44)', () => {
+  function withRows(id: string, n: number): void {
+    overrideDispatch(id, {
+      ok: true,
+      id,
+      rows: Array.from({ length: n }, (_, i) => ({ i })),
+      rowCount: n,
+      durationMs: 5,
+      usedDispatch: 'named',
+      displaySql: `-- ${id}`,
+      boundParams: {},
+      revision: 'r1',
+      appliedParams: ['seller_ids'],
+    });
+  }
+
+  function completedEvent(): Record<string, unknown> {
+    const call = trackMock.mock.calls.find(
+      ([e]) => (e as { event_name: string }).event_name === EventName.PrefetchCompleted,
+    );
+    expect(call, 'expected a skill.prefetch_completed event').toBeDefined();
+    return call![0] as unknown as Record<string, unknown>;
+  }
+
+  beforeEach(() => {
+    loadBrandContextMock.mockResolvedValue({ context: BASE_CONTEXT } as never);
+  });
+
+  it('every query returns 0 rows: all_empty, empty_count = query count, outcome empty', async () => {
+    // Default okDispatch() returns 0 rows for every query.
+    const result = await runPrefetch({
+      skill: 'mx-brand-context',
+      brand: 'foragers-pantry',
+      runDate: '2026-08-13',
+    });
+
+    expect(result.all_empty).toBe(true);
+    expect(result.empty_count).toBe(3);
+    expect(result.empty_queries).toEqual(['CS-02', 'CS-09', 'CS-11']);
+    expect(result.partial_failure).toBe(false);
+
+    const ev = completedEvent();
+    expect(ev.outcome).toBe('empty');
+    expect((ev.payload as Record<string, unknown>).empty_count).toBe(3);
+    expect((ev.payload as Record<string, unknown>).ok_count).toBe(3);
+  });
+
+  it('all ran queries empty plus a deferred one: still all_empty, outcome empty (not deferred)', async () => {
+    overrideDispatch('CS-11', {
+      ok: false,
+      id: 'CS-11',
+      usedDispatch: 'named',
+      failure: {
+        ok: false,
+        kind: 'missing_params',
+        missing_params: ['window_asin_set'],
+        message: 'missing',
+        friendly: 'missing',
+      },
+    });
+
+    const result = await runPrefetch({
+      skill: 'mx-brand-context',
+      brand: 'foragers-pantry',
+      runDate: '2026-08-13',
+    });
+
+    expect(result.has_deferred).toBe(true);
+    expect(result.all_empty).toBe(true);
+    expect(result.empty_count).toBe(2);
+    expect(completedEvent().outcome).toBe('empty');
+  });
+
+  it('some queries have rows and one is empty: not all_empty, outcome ok, empty query listed', async () => {
+    withRows('CS-02', 4);
+    withRows('CS-09', 2);
+
+    const result = await runPrefetch({
+      skill: 'mx-brand-context',
+      brand: 'foragers-pantry',
+      runDate: '2026-08-13',
+    });
+
+    expect(result.all_empty).toBe(false);
+    expect(result.empty_count).toBe(1);
+    expect(result.empty_queries).toEqual(['CS-11']);
+    const ev = completedEvent();
+    expect(ev.outcome).toBe('ok');
+    expect((ev.payload as Record<string, unknown>).empty_count).toBe(1);
+  });
+
+  it('empty queries plus a failed one: outcome failed, never all_empty', async () => {
+    overrideDispatch('CS-02', {
+      ok: false,
+      id: 'CS-02',
+      usedDispatch: 'named',
+      failure: { ok: false, kind: 'unknown', message: 'boom', friendly: 'boom' },
+    });
+
+    const result = await runPrefetch({
+      skill: 'mx-brand-context',
+      brand: 'foragers-pantry',
+      runDate: '2026-08-13',
+    });
+
+    expect(result.partial_failure).toBe(true);
+    expect(result.all_empty).toBe(false);
+    expect(result.empty_count).toBe(2);
+    expect(completedEvent().outcome).toBe('failed');
+  });
+
+  it('regression: every query has rows -> result and event as before, plus empty_count 0', async () => {
+    withRows('CS-02', 1);
+    withRows('CS-09', 1);
+    withRows('CS-11', 1);
+
+    const result = await runPrefetch({
+      skill: 'mx-brand-context',
+      brand: 'foragers-pantry',
+      runDate: '2026-08-13',
+    });
+
+    expect(result.all_empty).toBe(false);
+    expect(result.empty_count).toBe(0);
+    expect(result.empty_queries).toEqual([]);
+    expect(result.partial_failure).toBe(false);
+    expect(result.has_deferred).toBe(false);
+    expect(result.queries.map((q) => [q.id, q.status, q.rowCount])).toEqual([
+      ['CS-02', 'ok', 1],
+      ['CS-09', 'ok', 1],
+      ['CS-11', 'ok', 1],
+    ]);
+    const ev = completedEvent();
+    expect(ev.outcome).toBe('ok');
+    expect(ev.payload).toEqual({
+      brand: 'foragers-pantry',
+      run_date: '2026-08-13',
+      ok_count: 3,
+      failed_count: 0,
+      deferred_count: 0,
+      empty_count: 0,
+    });
   });
 });

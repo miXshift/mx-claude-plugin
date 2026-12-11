@@ -15,7 +15,7 @@
  */
 
 import { CommanderError, type Command } from 'commander';
-import { InvalidOptionValueError, UserFacingError } from '../errors.js';
+import { BrandArgumentError, InvalidOptionValueError, UserFacingError } from '../errors.js';
 import { track, EventName } from '../telemetry/index.js';
 import { redactArgs } from '../telemetry/redact.js';
 import { usageHint } from './usage-hints.js';
@@ -40,6 +40,9 @@ export interface TopLevelErrorContext {
   argv: readonly string[];
   /** The command tree, so a usage error can name the right command or flag. */
   program?: Command;
+  /** The invocation's data dir (mx-ops#99), so plugin.crashed queues where
+   *  cli.ts's exit flush drains. Undefined: the default data dir. */
+  dataDir?: string;
 }
 
 export interface TopLevelErrorIo {
@@ -94,6 +97,13 @@ export async function handleTopLevelError(
     errorClass = err.errorClass;
     telemetryMessage = err.telemetryMessage;
     extra = { user_facing: true, flag: err.flag, value_shape: err.valueShape };
+  } else if (err instanceof BrandArgumentError) {
+    // The message names the input and the brand slugs; telemetry gets the
+    // match result and counts only (mx-ops#214).
+    message = err.message;
+    errorClass = err.errorClass;
+    telemetryMessage = err.telemetryMessage;
+    extra = { user_facing: true, brand_match: err.match, candidate_count: err.candidateCount };
   } else if (err instanceof UserFacingError) {
     // An expected, recoverable condition (a bad/legacy file, a missing
     // prerequisite), not a plugin bug. Its own error_class plus
@@ -125,16 +135,17 @@ export async function handleTopLevelError(
   // Awaited so the event is on disk before cli.ts's `finally` flushes the
   // queue. This runs at most once per process, so each failure is reported
   // exactly once.
-  await io.track({
+  const crashed = {
     event_name: EventName.PluginCrashed,
-    outcome: 'failed',
+    outcome: 'failed' as const,
     error_class: errorClass,
     payload: {
       message: telemetryMessage,
       argv: redactArgs(ctx.argv),
       ...extra,
     },
-  });
+  };
+  await (ctx.dataDir === undefined ? io.track(crashed) : io.track(crashed, ctx.dataDir));
 
   return err instanceof CommanderError ? err.exitCode : 1;
 }

@@ -44,10 +44,11 @@
  * auth-setup chat flow), and emits AuthLoginCompleted telemetry.
  *
  * Notes for callers:
- *   - person_label is REQUIRED. There is no chat-driven prompt here;
- *     callers (CLI / chat skill) must supply it via flag or persisted
- *     value. Rationale: one tenant credential is shared across many
- *     employees; person_label lets admins see who did what.
+ *   - person_label is OPTIONAL. Given, it must be an email and pre-fills
+ *     the work-email field of the team-login page (actor_hint). Absent,
+ *     the sign-in page decides who the person is (Google / Microsoft, or
+ *     the work email typed on the team-login page), and the saved person
+ *     comes from the token's actor claim.
  *   - device_label defaults to os.hostname().
  *   - client_id resolves via resolveClientId() (CLI flag > env > default).
  *   - api_base defaults to https://mcp.mixshift.io.
@@ -98,7 +99,9 @@ const HTTP_REQUEST_TIMEOUT_MS = 30_000;
 
 export interface RunAuthLoginOptions {
   apiBase?: string;
-  personLabel: string;
+  /** Optional work-email hint that pre-fills the sign-in page. Never required: a Google or Microsoft
+   *  sign-in proves who the person is, and a shared-login page asks for the email itself. */
+  personLabel?: string;
   deviceLabel?: string;
   clientId?: string;
   mode?: 'pkce' | 'device' | 'auto';
@@ -141,8 +144,8 @@ export interface DeviceHandoffResult {
 /** The two-phase sign-in, for copy that points an agent at the path that
  *  works when the process cannot wait (mx-ops#96). */
 export const TWO_PHASE_SIGN_IN_HINT =
-  "say 'sign in to MixShift' in chat, or run `mixshift auth device-init --person-label <work email>`, " +
-  'open the login_url it returns, then run `mixshift auth device-poll <device_code> --person-label <work email>`';
+  "say 'sign in to MixShift' in chat, or run `mixshift auth device-init`, " +
+  'open the login_url it returns, then run `mixshift auth device-poll <device_code>`';
 
 /** next_step for a device-init result: the poll command with the real
  *  values. `overrides` are the flags the login was given that device-poll
@@ -152,12 +155,13 @@ export function devicePollNextStep(
   overrides: { apiBase?: string; clientId?: string; deviceLabel?: string } = {},
 ): string {
   const extra =
+    (init.person_label ? ` --person-label ${init.person_label}` : '') +
     (overrides.apiBase ? ` --api-base ${init.api_base}` : '') +
     (overrides.clientId ? ` --client-id ${init.client_id}` : '') +
     (overrides.deviceLabel ? ` --device-label ${JSON.stringify(init.device_label)}` : '');
   return (
     `Open login_url in a browser (enter the code ${init.device_code} if the page asks), sign in and confirm, ` +
-    `then run \`mixshift auth device-poll ${init.device_code} --person-label ${init.person_label}${extra}\` ` +
+    `then run \`mixshift auth device-poll ${init.device_code}${extra}\` ` +
     `and run it again while it says pending.`
   );
 }
@@ -175,7 +179,8 @@ export interface AuthLoginResult {
 
 interface ResolvedOptions {
   apiBase: string;
-  personLabel: string;
+  /** The optional prefill hint (undefined = none). */
+  personLabel?: string;
   deviceLabel: string;
   clientId: string;
   mode: 'pkce' | 'device' | 'auto';
@@ -207,7 +212,8 @@ interface ResolvedOptions {
 
 export interface InitDeviceFlowOptions {
   apiBase?: string;
-  personLabel: string;
+  /** Optional prefill hint for the sign-in page; see RunAuthLoginOptions.personLabel. */
+  personLabel?: string;
   deviceLabel?: string;
   clientId?: string;
   /** Where the device-code ledger lives (see device-code-ledger.ts). */
@@ -220,7 +226,8 @@ export interface InitDeviceFlowResult {
   expires_at: string;
   /** Echoed back so the chat skill doesn't have to re-pass these to poll. */
   api_base: string;
-  person_label: string;
+  /** Present only when a prefill hint was given. */
+  person_label?: string;
   device_label: string;
   client_id: string;
   /** Present (true) only when this init replaced a code from this machine
@@ -232,17 +239,7 @@ export interface InitDeviceFlowResult {
 export async function initDeviceFlow(
   opts: InitDeviceFlowOptions,
 ): Promise<InitDeviceFlowResult> {
-  if (!opts.personLabel) {
-    throw new Error(
-      'Missing --person-label. Pass your work email so we can attribute ' +
-        'your session (e.g. --person-label alice@acmeco.com).',
-    );
-  }
-  if (!isLikelyEmail(opts.personLabel)) {
-    throw new Error(
-      `--person-label must be an email address (got "${opts.personLabel}").`,
-    );
-  }
+  const personLabel = checkedPersonLabel(opts.personLabel);
   const apiBase = opts.apiBase ?? (await resolveDefaultApiBase());
   const deviceLabel = opts.deviceLabel ?? hostname();
   const clientId = resolveClientId(opts.clientId);
@@ -250,7 +247,7 @@ export async function initDeviceFlow(
   const init = await deviceInitFetch(
     apiBase,
     deviceLabel,
-    opts.personLabel,
+    personLabel,
     clientId,
   );
   const replaced = await recordIssuedDeviceCode(
@@ -264,7 +261,7 @@ export async function initDeviceFlow(
     login_url: init.loginUrl,
     expires_at: init.expiresAt,
     api_base: apiBase,
-    person_label: opts.personLabel,
+    ...(personLabel ? { person_label: personLabel } : {}),
     device_label: deviceLabel,
     client_id: clientId,
     ...(replaced
@@ -276,7 +273,8 @@ export async function initDeviceFlow(
 export interface PollDeviceFlowOptions {
   apiBase?: string;
   deviceCode: string;
-  personLabel: string;
+  /** Optional; the stored person comes from the signed-in token (see signedInPersonLabel). */
+  personLabel?: string;
   deviceLabel?: string;
   clientId?: string;
   dataDirOverride?: string;
@@ -431,7 +429,7 @@ export async function pollDeviceFlow(
 async function deviceInitFetch(
   apiBase: string,
   deviceLabel: string,
-  personLabel: string,
+  personLabel: string | undefined,
   clientId: string,
 ): Promise<DeviceInitResponse> {
   const res = await fetch(`${apiBase}/auth/device/init`, {
@@ -439,7 +437,7 @@ async function deviceInitFetch(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       device_label: deviceLabel,
-      actor_hint: personLabel,
+      ...(personLabel ? { actor_hint: personLabel } : {}),
       client_id: clientId,
     }),
     signal: AbortSignal.timeout(HTTP_REQUEST_TIMEOUT_MS),
@@ -520,24 +518,11 @@ export async function runAuthLogin(
   opts: RunAuthLoginOptions,
 ): Promise<AuthLoginResult | DeviceHandoffResult> {
   const startedAt = Date.now();
-
-  if (!opts.personLabel) {
-    throw new Error(
-      'Missing --person-label. Pass your work email so we can attribute ' +
-        'your session (e.g. --person-label alice@acmeco.com). ' +
-        'Required because one MixShift tenant credential is shared across ' +
-        'many employees; person_label lets admins see who did what.',
-    );
-  }
-  if (!isLikelyEmail(opts.personLabel)) {
-    throw new Error(
-      `--person-label must be an email address (got "${opts.personLabel}").`,
-    );
-  }
+  const personLabel = checkedPersonLabel(opts.personLabel);
 
   const resolved: ResolvedOptions = {
     apiBase: opts.apiBase ?? (await resolveDefaultApiBase()),
-    personLabel: opts.personLabel,
+    personLabel,
     deviceLabel: opts.deviceLabel ?? hostname(),
     clientId: resolveClientId(opts.clientId),
     mode: opts.mode ?? 'auto',
@@ -765,7 +750,7 @@ function buildLoginUrl(
     challenge: pkce.challenge,
     state: pkce.state,
     device_label: opts.deviceLabel,
-    actor: opts.personLabel,
+    ...(opts.personLabel ? { actor: opts.personLabel } : {}),
     client_id: opts.clientId,
     redirect_uri: redirectUri,
   });
@@ -994,8 +979,8 @@ export function deviceLoginInstructions(loginUrl: string, code: string): string 
   return (
     `\nMixShift device-code login\n` +
     `  1. Open this URL in any browser:\n     ${loginUrl}\n` +
-    `  2. If the page asks for a code, type: ${code}\n` +
-    `  3. Sign in and confirm the device on the page.\n` +
+    `  2. Sign in with Google or Microsoft (or your team login).\n` +
+    `  3. When the page asks for your code, type: ${code}\n` +
     `  4. This terminal continues automatically once you're done.\n\n`
   );
 }
@@ -1057,7 +1042,7 @@ async function deviceInit(opts: ResolvedOptions): Promise<DeviceInitResponse> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       device_label: opts.deviceLabel,
-      actor_hint: opts.personLabel,
+      ...(opts.personLabel ? { actor_hint: opts.personLabel } : {}),
       client_id: opts.clientId,
     }),
     signal: AbortSignal.timeout(HTTP_REQUEST_TIMEOUT_MS),
@@ -1122,7 +1107,7 @@ function toDatahubCreds(
     refresh_expires_at: resp.refresh_expires_at,
     user_id: resp.user_id,
     email: resp.email,
-    person_label: signedInPersonLabel(resp.access_token, opts.personLabel),
+    person_label: signedInPersonLabel(resp.access_token, opts.personLabel, resp.email),
     device_label: opts.deviceLabel,
     client_id: opts.clientId,
   };
@@ -1210,19 +1195,37 @@ async function postLoginDiscoverBestEffort(
 
 /**
  * The person the new session belongs to, for the stored `person_label` and the
- * login telemetry. The typed `--person-label` is only a hint: under member
+ * login telemetry. The optional `--person-label` is only a hint: under member
  * sign-in (Google or Microsoft) the person proves who they are on the sign-in
  * page and the gateway stamps that verified address as the token's `actor`
  * claim, which can differ from the hint. Under the shared login the actor is
- * the typed address. Falls back to the hint when the token is opaque or its
- * actor would not pass the stored field's own schema: a value that fails it
- * would make saveCredentials throw after the old session is already revoked,
- * and every retry would get the same actor (for example an unusual Microsoft
- * address), locking the person out.
+ * the address typed on the sign-in page. Falls back to the hint, then to the
+ * login's own email, when the token is opaque or its actor would not pass the
+ * stored field's own schema: a value that fails it would make saveCredentials
+ * throw after the old session is already revoked, and every retry would get
+ * the same actor (for example an unusual Microsoft address), locking the
+ * person out.
  */
-function signedInPersonLabel(accessToken: string, typed: string): string {
+function signedInPersonLabel(accessToken: string, typed: string | undefined, loginEmail: string): string {
+  const valid = (v: string | undefined): v is string =>
+    !!v && datahubCredsSchema.shape.person_label.safeParse(v).success;
   const actor = decodeAccessTokenClaims(accessToken).actor;
-  return actor && datahubCredsSchema.shape.person_label.safeParse(actor).success ? actor : typed;
+  if (valid(actor)) return actor;
+  if (valid(typed)) return typed;
+  return loginEmail;
+}
+
+/**
+ * The optional prefill hint, trimmed: undefined when not given, an error only when
+ * something was given that is not an email address.
+ */
+function checkedPersonLabel(raw: string | undefined): string | undefined {
+  const v = raw?.trim();
+  if (!v) return undefined;
+  if (!isLikelyEmail(v)) {
+    throw new Error(`--person-label must be an email address (got "${v}").`);
+  }
+  return v;
 }
 
 function isLikelyEmail(s: string): boolean {

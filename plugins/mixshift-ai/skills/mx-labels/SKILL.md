@@ -17,7 +17,7 @@ description: >
   mx-amazon-inbound.
   Uses the MixShift plugin sign-in; no brand setup needed.
 metadata:
-  version: "0.2.0"
+  version: "0.2.1"
   author: "MixShift"
 trigger_phrases:
   - item labels
@@ -81,6 +81,8 @@ One merchant in one marketplace is one account. If there are several, ask which 
 | Where do the Data Manager rows disagree | `mixshift labels drift --account <id> [--entity ...] [--all]` |
 | What changed lately | `mixshift labels changes --account <id> --since <UTC time> [--all]` (always give `--since`; without it the feed starts at the oldest change) |
 | Past and pending change sets, who made them | `mixshift labels sets --account <id>`, then `mixshift labels set <change-set-id>` |
+
+Paging: to read everything, use `--all` (one command, it follows every page for you, up to 2,000 rows). Do not write your own paging loop or run one in the background. To go past 2,000 rows, run `--all --cursor <next_cursor>` once per step and stop when `has_more` is false or `next_cursor` is null; never pass `null`, `None` or an empty value as `--cursor`. Pass a cursor exactly as printed, with the same account, entity, field and value as the command that printed it, and never reuse one across accounts or searches. Stop at the first failure (a non-zero exit, or `status: "error"` in `--json`) and read its message: a `bad_params` failure fails the same way every time, so never retry it unchanged. If the message says the cursor is not valid, start over without `--cursor` (for `labels changes`, start again with `--since`). If it says there is no next page, you already have every row.
 
 Add `--json` to any of them when you need to read the answer. Take field keys from `labels fields`; never guess one. An id shown as never seen has not been read by MixShift yet, which is different from an item with no label.
 

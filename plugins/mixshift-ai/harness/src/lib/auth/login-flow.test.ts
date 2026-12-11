@@ -77,16 +77,122 @@ afterEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe('runAuthLogin :: person_label validation', () => {
-  it('throws when person_label is missing', async () => {
-    // @ts-expect-error — verify runtime guard
-    await expect(runAuthLogin({})).rejects.toThrow(/Missing --person-label/);
-  });
-
-  it('throws when person_label is not an email', async () => {
+  it('throws when a person_label is given that is not an email', async () => {
     await expect(
       runAuthLogin({ personLabel: 'sam' }),
     ).rejects.toThrow(/must be an email/);
   });
+});
+
+// ---------------------------------------------------------------------------
+// Sign-in without a work email (the page decides who you are)
+// ---------------------------------------------------------------------------
+
+describe('sign-in without --person-label', () => {
+  const seg = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+  it('device-init sends no actor hint and echoes no person_label; device-poll stores the person from the token', async () => {
+    const memberToken = `${seg({ alg: 'HS256' })}.${seg({
+      sub: 'user-777',
+      email: 'amazon+clients@example.com',
+      actor: 'jordan.lee@acmeco.com',
+      idv: 'member',
+      org: 'org_42',
+    })}.sig`;
+    const initBodies: unknown[] = [];
+    const mockFetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/auth/device/init')) {
+        initBodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse(200, {
+          ok: true,
+          deviceCode: 'NOEM-AIL1',
+          loginUrl: 'https://mcp.test/login?device_code=NOEM-AIL1',
+          expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        });
+      }
+      if (url.endsWith('/auth/device/poll')) {
+        return jsonResponse(200, { ...validExchangeBody(), access_token: memberToken, state: 'approved' });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const started = await initDeviceFlow({ apiBase: 'https://mcp.test', dataDirOverride: testDir });
+    expect(initBodies).toHaveLength(1);
+    expect(initBodies[0]).not.toHaveProperty('actor_hint');
+    expect(started).not.toHaveProperty('person_label');
+
+    const polled = await pollDeviceFlow({
+      deviceCode: started.device_code,
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      maxWaitMs: 1_000,
+      pollIntervalMs: 10,
+      postLoginDiscovery: false,
+    });
+    expect(polled.state).toBe('approved');
+    expect(polled.result?.personLabel).toBe('jordan.lee@acmeco.com');
+    const { credentials } = await loadCredentials(testDir);
+    expect(credentials?.datahub?.person_label).toBe('jordan.lee@acmeco.com');
+  }, 15_000);
+
+  it('a token without an actor falls back to the login email, so the sign-in still saves', async () => {
+    const mockFetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/auth/device/init')) {
+        expect(JSON.parse(String(init?.body))).not.toHaveProperty('actor_hint');
+        return jsonResponse(200, {
+          ok: true,
+          deviceCode: 'NOEM-AIL2',
+          loginUrl: 'https://mcp.test/login?device_code=NOEM-AIL2',
+          expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        });
+      }
+      if (url.endsWith('/auth/device/poll')) {
+        return jsonResponse(200, { ...validExchangeBody(), state: 'approved' });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const result = await runAuthLogin({
+      mode: 'device',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+    });
+    expect(result.personLabel).toBe('amazon+clients@example.com');
+    const { credentials } = await loadCredentials(testDir);
+    expect(credentials?.datahub?.person_label).toBe('amazon+clients@example.com');
+  }, 15_000);
+
+  it('PKCE: the login URL carries no actor parameter', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (!url.endsWith('/auth/exchange')) throw new Error(`unexpected fetch: ${url}`);
+        return jsonResponse(200, validExchangeBody());
+      }),
+    );
+    const openedUrls: string[] = [];
+    const openBrowser = async (url: string) => {
+      openedUrls.push(url);
+      const parsed = new URL(url);
+      const redirectUri = parsed.searchParams.get('redirect_uri');
+      const state = parsed.searchParams.get('state');
+      if (!redirectUri || !state) throw new Error('login URL missing params');
+      setTimeout(() => hitLocalhostCallback(redirectUri, { code: 'test-auth-code', state }), 20);
+    };
+    const result = await runAuthLogin({
+      mode: 'pkce',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      openBrowser,
+    });
+    expect(result.ok).toBe(true);
+    expect(openedUrls).toHaveLength(1);
+    expect(new URL(openedUrls[0]!).searchParams.has('actor')).toBe(false);
+  }, 15_000);
 });
 
 // ---------------------------------------------------------------------------
@@ -846,7 +952,8 @@ describe('runAuthLogin :: deviceHandoff stops after device-init (mx-ops#96)', ()
   it('the device-code timeout names the two-phase path, not `mixshift auth login`', () => {
     const msg = deviceLoginTimeoutMessage(10 * 60 * 1000);
     expect(msg).toContain('timed out after 10 minutes');
-    expect(msg).toContain('mixshift auth device-init --person-label <work email>');
+    expect(msg).toContain('mixshift auth device-init');
+    expect(msg).not.toContain('--person-label');
     expect(msg).toContain('mixshift auth device-poll <device_code>');
     expect(msg).toContain("say 'sign in to MixShift'");
     expect(msg).not.toContain('mixshift auth login');
