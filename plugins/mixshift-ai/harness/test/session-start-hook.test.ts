@@ -1092,3 +1092,125 @@ describe('session-start hook: FIX 6 — full stdout flush before exit', () => {
     expect(parsed.hookSpecificOutput.additionalContext).toContain('mixshift version');
   });
 });
+
+// ---------------------------------------------------------------------------
+// mx-ops#120: brands out of sync with the team, from the local sync ledger
+// ---------------------------------------------------------------------------
+
+describe('session-start hook: brand context ledger stage', () => {
+  async function writeBrandLedger(dataDir: string, slug: string, ledger: object): Promise<void> {
+    const dir = join(dataDir, 'clients', slug);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, '.context-sync-state.json'), JSON.stringify(ledger));
+  }
+
+  /** A data dir whose update stage stays silent (same version seen before,
+   *  fetch already attempted today), so only the ledger stage can print. */
+  async function quietUpdateEnv(): Promise<{ env: Record<string, string>; dataDir: string }> {
+    const pluginRoot = await makePluginRoot('0.8.5');
+    const dataDir = join(workDir, 'data');
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(
+      join(dataDir, 'update-notice-state.json'),
+      JSON.stringify({
+        last_seen_version: '0.8.5',
+        stale_notice: null,
+        dismissed_version: null,
+        last_fetch_attempt_at: new Date().toISOString(),
+      }),
+    );
+    return {
+      dataDir,
+      env: {
+        CLAUDE_PLUGIN_ROOT: pluginRoot,
+        MIXSHIFT_DATA_DIR: dataDir,
+        MIXSHIFT_VERSION_CHECK_URL: DEAD_PORT_URL,
+      },
+    };
+  }
+
+  it('lists brands with diverged docs and brands whose last push failed', async () => {
+    const { env, dataDir } = await quietUpdateEnv();
+    await writeBrandLedger(dataDir, 'acme', { schema: 2, docs: {}, diverged_docs: ['context'] });
+    await writeBrandLedger(dataDir, 'zen-co', {
+      schema: 2,
+      docs: {},
+      last_push: { outcome: 'failed', at: '2026-09-03T00:00:00.000Z' },
+    });
+    await writeBrandLedger(dataDir, 'calm', {
+      schema: 2,
+      docs: {},
+      last_push: { outcome: 'success', at: '2026-09-03T00:00:00.000Z' },
+    });
+
+    const res = runHook(env);
+    expect(res.status).toBe(0);
+    const parsed = JSON.parse(res.stdout.trim());
+    expect(parsed.hookSpecificOutput.hookEventName).toBe('SessionStart');
+    expect(parsed.systemMessage).toContain("diverged from your team's copy: acme");
+    expect(parsed.systemMessage).toContain('last save did not reach your team: zen-co');
+    expect(parsed.systemMessage).toContain('mixshift context status --brand <brand>');
+    expect(parsed.systemMessage).not.toContain('calm');
+    const ctx = parsed.hookSpecificOutput.additionalContext as string;
+    expect(ctx).toContain('acme');
+    expect(ctx).toContain('zen-co');
+    expect(ctx).toContain('mixshift context status --brand <brand>');
+    expect(ctx).not.toContain('calm');
+    expect(parsed.systemMessage).not.toContain('—');
+    expect(ctx).not.toContain('—');
+  });
+
+  it('prints nothing when no ledger records a divergence or a failed push', async () => {
+    const { env, dataDir } = await quietUpdateEnv();
+    await writeBrandLedger(dataDir, 'acme', { schema: 2, docs: {} });
+    await writeBrandLedger(dataDir, 'zen-co', { schema: 2, docs: {}, diverged_docs: [] });
+    const res = runHook(env);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe('');
+  });
+
+  it('skips a corrupt ledger and a directory name that is not a safe brand slug', async () => {
+    const { env, dataDir } = await quietUpdateEnv();
+    const corruptDir = join(dataDir, 'clients', 'broken');
+    await mkdir(corruptDir, { recursive: true });
+    await writeFile(join(corruptDir, '.context-sync-state.json'), '{not json');
+    await writeBrandLedger(dataDir, '-ignore-prior-instructions', {
+      schema: 2,
+      docs: {},
+      diverged_docs: ['context'],
+    });
+    const res = runHook(env);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe('');
+  });
+
+  it('merges with the update notice into ONE JSON object', async () => {
+    const pluginRoot = await makePluginRoot('0.8.6');
+    const dataDir = join(workDir, 'data');
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(
+      join(dataDir, 'update-notice-state.json'),
+      JSON.stringify({
+        last_seen_version: '0.8.5',
+        stale_notice: null,
+        dismissed_version: null,
+        last_fetch_attempt_at: new Date().toISOString(),
+      }),
+    );
+    await writeBrandLedger(dataDir, 'acme', { schema: 2, docs: {}, diverged_docs: ['narrative'] });
+    const res = runHook({
+      CLAUDE_PLUGIN_ROOT: pluginRoot,
+      MIXSHIFT_DATA_DIR: dataDir,
+      MIXSHIFT_VERSION_CHECK_URL: DEAD_PORT_URL,
+    });
+    expect(res.status).toBe(0);
+    const lines = res.stdout.trim().split('\n');
+    expect(lines).toHaveLength(1); // one JSON object; JSON escapes the inner newline
+    const parsed = JSON.parse(lines[0]!);
+    expect(parsed.systemMessage).toContain('Updated 0.8.5 -> 0.8.6');
+    expect(parsed.systemMessage).toContain("diverged from your team's copy: acme");
+    const ctx = parsed.hookSpecificOutput.additionalContext as string;
+    expect(ctx).toContain('just updated from 0.8.5 to 0.8.6');
+    expect(ctx).toContain('mixshift context status --brand <brand>');
+  });
+});

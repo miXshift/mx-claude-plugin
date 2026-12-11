@@ -125,6 +125,14 @@
  * this exact code path, so a manual run can surface the same notice too —
  * deliberately: the honesty this hook owes a silent preflight read applies
  * just as much to an operator who asked for the sync directly.
+ *
+ * Diverged-doc notice (mx-ops#120): diverged docs stay untouched by design,
+ * which used to make them silent for weeks. A preflight attempt that reports
+ * conflicts, or a throttled preflight whose ledger records diverged docs
+ * (`diverged_docs`, written by engine.ts on every full run), prints ONE
+ * deduped stderr line per brand per process naming the brand, the docs and
+ * `mixshift context status --brand <slug>` (see noticeDiverged). The manual
+ * `mixshift context autosync` prints its own per-doc report, so it skips it.
  */
 
 import { pull, sync } from './engine.js';
@@ -133,6 +141,7 @@ import { runBudgetedStakeLeg, type StakeLegSummary } from '../timeline/stake-syn
 import { createContextSyncClient, type ContextSyncClient } from './client.js';
 import { brandDirExists, isSafeBrandSlug } from './local.js';
 import {
+  ledgerDivergedDocs,
   loadOrgManifestCache,
   loadState,
   resolveLedgerIdentity,
@@ -226,7 +235,8 @@ export type AutoSyncResult =
 /**
  * Attempt one throttled, budgeted, two-way sync for a brand (pull-only when
  * publishing is switched off). Safe to call from any read path: never
- * throws, never prints (MIXSHIFT_DEBUG stderr lines at most), and the worst
+ * throws, prints only the deduped one-line notices described in the module
+ * doc (plus MIXSHIFT_DEBUG stderr lines), and the worst
  * outcome of any failure is "the local cache stays as it was".
  */
 export async function maybeAutoSync(
@@ -531,6 +541,9 @@ export async function maybeAutoSync(
     if (!options.force && state.last_autosync_at !== undefined) {
       const last = Date.parse(state.last_autosync_at);
       if (Number.isFinite(last) && now.getTime() - last < throttleMs) {
+        // mx-ops#120: a throttled read still says so when the ledger records
+        // diverged docs from an earlier attempt (a local read, no network).
+        if (trigger === 'preflight') noticeDiverged(brandSlug, ledgerDivergedDocs(state));
         return { ran: false, reason: 'throttled' };
       }
     }
@@ -681,6 +694,15 @@ export async function maybeAutoSync(
       const created = raced.reports.filter((r) => r.action === 'created').length;
       const conflicts = raced.reports.filter((r) => r.action === 'conflict').length;
       const errors = raced.reports.filter((r) => r.action === 'error').length;
+      // mx-ops#120: autosync leaves diverged docs alone by design, which made
+      // them silent. The preflight now names them once per brand per process.
+      // The manual `context autosync` prints its own per-doc report instead.
+      if (conflicts > 0 && trigger === 'preflight') {
+        noticeDiverged(
+          brandSlug,
+          raced.reports.filter((r) => r.action === 'conflict').map((r) => r.key),
+        );
+      }
       // Red-team fix 6: a structurally successful attempt (raced.ok, hence
       // ran:true below) can still carry per-doc failures that are
       // themselves network-shaped — buildDocPairs's manifest fetch
@@ -982,6 +1004,49 @@ const noticedUnreachableBrands = new Set<string>();
  *  Mirrors push-after-write.ts's __resetPushAfterWriteNotices. */
 export function __resetAutosyncNotices(): void {
   noticedUnreachableBrands.clear();
+  noticedDivergedBrands.clear();
+}
+
+// ---------------------------------------------------------------------------
+// User-facing notice: this brand has diverged docs (mx-ops#120)
+// ---------------------------------------------------------------------------
+
+/** Brands already told about diverged docs THIS process (one line each). */
+const noticedDivergedBrands = new Set<string>();
+
+/** At most this many doc names in the line; the rest are counted. */
+const DIVERGED_NOTICE_MAX_DOCS = 3;
+
+/**
+ * Print ONE stderr line naming a brand whose docs have diverged from the
+ * team's copy and the command that shows them. Synchronous end to end, so
+ * the per-brand dedup is race-free (same shape as push-after-write.ts's
+ * notice). Silent for an empty list. Never throws.
+ */
+function noticeDiverged(brandSlug: string, docKeys: readonly string[]): void {
+  try {
+    if (docKeys.length === 0) return;
+    if (noticedDivergedBrands.has(brandSlug)) return;
+    noticedDivergedBrands.add(brandSlug);
+    process.stderr.write(divergedNoticeLine(brandSlug, docKeys));
+  } catch {
+    // A failed stderr write must never fail the read.
+  }
+}
+
+/** Copy rules: no em dashes, plain sentences. */
+export function divergedNoticeLine(brandSlug: string, docKeys: readonly string[]): string {
+  const unique = [...new Set(docKeys)];
+  const shown = unique.slice(0, DIVERGED_NOTICE_MAX_DOCS).join(', ');
+  const more =
+    unique.length > DIVERGED_NOTICE_MAX_DOCS
+      ? ` and ${unique.length - DIVERGED_NOTICE_MAX_DOCS} more`
+      : '';
+  return (
+    `Your ${brandSlug} brand context has diverged from your team's copy (${shown}${more}). ` +
+    `Changes on each side are kept, but neither reaches the other until it is resolved. ` +
+    `Run \`mixshift context status --brand ${brandSlug}\`.\n`
+  );
 }
 
 /**
