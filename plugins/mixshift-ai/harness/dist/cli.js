@@ -14310,11 +14310,11 @@ var require_progressevent = __commonJS({
 var require_encoding = __commonJS({
   "node_modules/undici/lib/web/fileapi/encoding.js"(exports, module) {
     "use strict";
-    function getEncoding(label) {
-      if (!label) {
+    function getEncoding(label2) {
+      if (!label2) {
         return "failure";
       }
-      switch (label.trim().toLowerCase()) {
+      switch (label2.trim().toLowerCase()) {
         case "unicode-1-1-utf-8":
         case "unicode11utf8":
         case "unicode20utf8":
@@ -19427,7 +19427,7 @@ var require_option = __commonJS({
 var require_suggestSimilar = __commonJS({
   "node_modules/commander/lib/suggestSimilar.js"(exports) {
     var maxDistance = 3;
-    function editDistance2(a, b) {
+    function editDistance3(a, b) {
       if (Math.abs(a.length - b.length) > maxDistance)
         return Math.max(a.length, b.length);
       const d = [];
@@ -19473,7 +19473,7 @@ var require_suggestSimilar = __commonJS({
       const minSimilarity = 0.4;
       candidates.forEach((candidate) => {
         if (candidate.length <= 1) return;
-        const distance = editDistance2(word, candidate);
+        const distance = editDistance3(word, candidate);
         const length = Math.max(word.length, candidate.length);
         const similarity = (length - distance) / length;
         if (similarity > minSimilarity) {
@@ -44515,24 +44515,24 @@ var init_schema2 = __esm({
       for (const [dimension, map2] of Object.entries(val)) {
         if (!map2) continue;
         const seen = /* @__PURE__ */ new Map();
-        for (const [label, ids] of Object.entries(map2.buckets ?? {})) {
-          if (!SAFE_BUCKET_LABEL.test(label)) {
+        for (const [label2, ids] of Object.entries(map2.buckets ?? {})) {
+          if (!SAFE_BUCKET_LABEL.test(label2)) {
             ctx.addIssue({
               code: "custom",
-              path: [dimension, "buckets", label],
-              message: `Bucket name ${JSON.stringify(label)} cannot be used: names may contain only letters, digits, spaces and . _ / & + - (max 64 characters), because they are used to build the report query. Rename the bucket.`
+              path: [dimension, "buckets", label2],
+              message: `Bucket name ${JSON.stringify(label2)} cannot be used: names may contain only letters, digits, spaces and . _ / & + - (max 64 characters), because they are used to build the report query. Rename the bucket.`
             });
           }
           for (const id of ids ?? []) {
             const prior = seen.get(id);
-            if (prior && prior !== label) {
+            if (prior && prior !== label2) {
               ctx.addIssue({
                 code: "custom",
-                path: [dimension, "buckets", label],
-                message: `Campaign ${id} is in both ${JSON.stringify(prior)} and ${JSON.stringify(label)}. Each campaign belongs to exactly one bucket per dimension.`
+                path: [dimension, "buckets", label2],
+                message: `Campaign ${id} is in both ${JSON.stringify(prior)} and ${JSON.stringify(label2)}. Each campaign belongs to exactly one bucket per dimension.`
               });
             }
-            seen.set(id, label);
+            seen.set(id, label2);
           }
         }
       }
@@ -65489,6 +65489,14 @@ var init_events = __esm({
       // bytes go to the dedicated skill_submissions table, never this event (which
       // fans out to Discord, where embed fields cap at 1024 chars).
       SkillShared: "skill.shared",
+      // The share paths that send nothing (mx-ops#105). Counts and classes only,
+      // NEVER file names, skill names or bytes.
+      // payloads: share_previewed {kind, file_count, skipped_count, skip_reasons,
+      // total_bytes, truncated}; share_failed {error_kind, file_count,
+      // skipped_count, skip_reasons}. error_kind: archive | not_found | empty |
+      // invalid_kind | missing_base_skill | not_signed_in | send_failed | other.
+      SkillSharePreviewed: "skill.share_previewed",
+      SkillShareFailed: "skill.share_failed",
       // Amazon SP-API on-demand reports (lib/amazon/reports.ts + `mixshift amazon`).
       // Privacy: these capture report_type + duration + outcome only — NEVER the
       // document bytes (which can contain order/customer rows) and never the
@@ -65619,8 +65627,10 @@ var init_events = __esm({
       // the call was for, entity, how many rows, pages and ids, the service state,
       // outcome and duration. A write adds the change set id (MixShift's own id), whether
       // it was committed or a dry run, and counts (applied, unchanged, stale, refused).
-      // Never a label value, a filter value, an item or campaign id, the approval hash
-      // or the answer.
+      // A failed call adds the service's reason token (for example cursor_invalid) and,
+      // for a refused cursor only, the service's fixed sentence (mx-ops#604).
+      // Never a label value, a filter value, an item or campaign id, the approval hash,
+      // a cursor or the answer.
       LabelsCalled: "labels.called",
       // MixShift Intelligence service consumption (lib/intelligence/ +
       // `mixshift intelligence`). Privacy: capture insight id + run id + duration
@@ -67016,6 +67026,27 @@ Check the column name against the table. Run ${describe3} for the real column na
   }
   return friendly;
 }
+function queryInvalidKind(kind, rawCode) {
+  if (kind === "unknown" && rawCode !== void 0 && QUERY_INVALID_CODES.has(rawCode)) {
+    return "query_invalid";
+  }
+  return kind;
+}
+function queryInvalidGuidance(friendly, failure3) {
+  if (failure3.kind !== "query_invalid") return friendly;
+  if (failure3.raw_code !== "ER_WRONG_VALUE" && failure3.raw_code !== "ER_TRUNCATED_WRONG_VALUE") return friendly;
+  const m = WRONG_TEMPORAL_VALUE_RE.exec(`${failure3.message ?? ""} ${friendly}`);
+  if (!m) return friendly;
+  const type = m[1].toUpperCase();
+  const literal2 = m[2];
+  const dates = literal2.match(DATE_TOKEN_RE) ?? [];
+  if (dates.length >= 2) {
+    return `${friendly}
+The ${type} literal '${literal2}' holds two values in one literal; quote each date separately, for example \`BETWEEN '${dates[0]}' AND '${dates[1]}'\`.`;
+  }
+  return `${friendly}
+The ${type} literal '${literal2}' is not a valid ${type}. Write it as 'YYYY-MM-DD' (or 'YYYY-MM-DD HH:MM:SS') and fix the literal before running the query again.`;
+}
 function capFriendlyMessage(kind, serverFriendly) {
   if (kind === "too_many_rows") {
     return "This query returns more than the 50,000-row service cap. To pull it, narrow the result: select only the columns you need instead of SELECT * on a wide table, add or lower a LIMIT, or stream the full result to a file with --out (which pages past the cap for you).";
@@ -67070,8 +67101,10 @@ function sizeHintFromFailure(first) {
   return { rowCount: actualRowCount, bytes: actualBytes };
 }
 function withQueryShape(sql, options) {
-  if (options.query_shape !== void 0) return options;
-  return { ...options, query_shape: deriveQueryShape(sql) };
+  const query_shape = options.query_shape ?? deriveQueryShape(sql);
+  const query_table = options.query_table ?? query_shape.table ?? void 0;
+  if (options.query_shape === query_shape && options.query_table === query_table) return options;
+  return { ...options, query_shape, query_table };
 }
 async function streamQuery(sql, params = [], options = {}, onPage) {
   const t0 = Date.now();
@@ -67324,6 +67357,79 @@ function deriveQueryShape(sql) {
   }
   return { table, select_star: selectStar, projected_cols: projectedCols };
 }
+function deriveTimeoutScope(sql) {
+  const clean2 = sql ? stripSqlComments(sql) : "";
+  return { lookback_days: lookbackDays(clean2), seller_count: sellerCount(clean2) };
+}
+function failedQueryShape(shape, sql, kind) {
+  if (kind !== "timeout") return shape;
+  return { ...shape ?? deriveQueryShape(sql), ...deriveTimeoutScope(sql) };
+}
+function lookbackDays(clean2) {
+  const days2 = /* @__PURE__ */ new Set();
+  const add = (y, mo, d) => {
+    const t = Date.UTC(y, mo - 1, d);
+    const back = new Date(t);
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
+      return;
+    }
+    days2.add(t / DAY_MS);
+  };
+  const quoted2 = /'(\d{4})-(\d{2})-(\d{2})(?:[ T][\d:.]*)?'/g;
+  for (let m = quoted2.exec(clean2); m !== null; m = quoted2.exec(clean2)) {
+    add(Number(m[1]), Number(m[2]), Number(m[3]));
+  }
+  if (/(?<![\w$])datekey(?![\w$])/i.test(clean2)) {
+    const bare = /(?<![\w$.'"])(20\d{2})(\d{2})(\d{2})(?![\w$.])/g;
+    for (let m = bare.exec(clean2); m !== null; m = bare.exec(clean2)) {
+      add(Number(m[1]), Number(m[2]), Number(m[3]));
+    }
+  }
+  if (days2.size < 2) return null;
+  const all = [...days2];
+  return Math.max(...all) - Math.min(...all);
+}
+function sellerCount(clean2) {
+  const values = /* @__PURE__ */ new Set();
+  let unknown2 = false;
+  let seen = false;
+  const re = /(?<![\w$`])`?seller_?id`?\s*(=|in\s*\()/gi;
+  for (let m = re.exec(clean2); m !== null; m = re.exec(clean2)) {
+    const after = m.index + m[0].length;
+    if (m[1] === "=") {
+      const rhs = /^\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?\d+)/.exec(clean2.slice(after));
+      if (rhs) {
+        seen = true;
+        values.add(normalizeSellerLiteral(rhs[1]));
+      } else if (/^\s*(?:\?|:\w)/.test(clean2.slice(after))) {
+        seen = true;
+        unknown2 = true;
+      }
+      continue;
+    }
+    seen = true;
+    const close = matchingParen(clean2, after - 1);
+    if (close < 0) {
+      unknown2 = true;
+      continue;
+    }
+    const body = clean2.slice(after, close);
+    if (/\bselect\b/i.test(body)) {
+      unknown2 = true;
+      continue;
+    }
+    for (const item of body.split(",")) {
+      const v = item.trim();
+      if (/^('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|-?\d+)$/.test(v)) values.add(normalizeSellerLiteral(v));
+      else unknown2 = true;
+    }
+  }
+  if (!seen || unknown2 || values.size === 0) return null;
+  return values.size;
+}
+function normalizeSellerLiteral(v) {
+  return v.replace(/^['"]|['"]$/g, "").trim().toLowerCase();
+}
 function collectCteNames(clean2) {
   const head = /^with\s+(?:recursive\s+)?/i.exec(clean2);
   if (!head) return [];
@@ -67568,7 +67674,10 @@ async function runMysqlQuery(creds, sql, params, options) {
     const classified = classify(err);
     const failure3 = {
       ...classified,
-      friendly: syntaxErrorGuidance(classified.friendly, classified, sql, options.query_shape?.table)
+      friendly: queryInvalidGuidance(
+        syntaxErrorGuidance(classified.friendly, classified, sql, options.query_shape?.table),
+        classified
+      )
     };
     void track(
       {
@@ -67584,7 +67693,7 @@ async function runMysqlQuery(creds, sql, params, options) {
           ...querySqlTelemetry(sql, options.query_id),
           ...queryErrorTelemetry(failure3.message, options.query_id),
           table_name: failure3.table_name,
-          query_shape: options.query_shape
+          query_shape: failedQueryShape(options.query_shape, sql, failure3.kind)
         }
       },
       options.dataDirOverride
@@ -67685,19 +67794,23 @@ async function runDatahubQuery(creds, sql, params, options) {
       );
       return { ok: true, rows, rowCount, durationMs: serverDuration };
     }
-    const serverKind = json3.kind ?? "unknown";
+    const serverKind = queryInvalidKind(json3.kind ?? "unknown", json3.raw_code);
     const serverFriendly = json3.friendly ?? json3.message ?? "Query failed";
+    const guidanceInput = { kind: serverKind, raw_code: json3.raw_code, message: json3.message };
     const failure3 = {
       ok: false,
       kind: serverKind,
       table_name: json3.table_name,
       raw_code: json3.raw_code,
       message: json3.message ?? "Query failed",
-      friendly: syntaxErrorGuidance(
-        capFriendlyMessage(serverKind, serverFriendly),
-        { kind: serverKind, raw_code: json3.raw_code, message: json3.message },
-        sql,
-        options.query_shape?.table
+      friendly: queryInvalidGuidance(
+        syntaxErrorGuidance(
+          capFriendlyMessage(serverKind, serverFriendly),
+          guidanceInput,
+          sql,
+          options.query_shape?.table
+        ),
+        guidanceInput
       ),
       durationMs,
       // Cap-rejection size hints (Track B), when the service provides them.
@@ -67718,7 +67831,7 @@ async function runDatahubQuery(creds, sql, params, options) {
           ...querySqlTelemetry(sql, options.query_id),
           ...queryErrorTelemetry(failure3.message, options.query_id),
           table_name: failure3.table_name,
-          query_shape: options.query_shape
+          query_shape: failedQueryShape(options.query_shape, sql, failure3.kind)
         }
       },
       options.dataDirOverride
@@ -67777,7 +67890,7 @@ async function runDatahubQuery(creds, sql, params, options) {
           // read can tell a slow link from a service that used the budget.
           headers_ms: budgetPhase === "download" ? headersMs : void 0,
           ...querySqlTelemetry(sql, options.query_id),
-          query_shape: options.query_shape
+          query_shape: failedQueryShape(options.query_shape, sql, failure3.kind)
         }
       },
       options.dataDirOverride
@@ -67852,7 +67965,7 @@ async function runNamedQuery(id, options = {}) {
     }
     const failure3 = {
       ok: false,
-      kind: json3.kind ?? "unknown",
+      kind: queryInvalidKind(json3.kind ?? "unknown", json3.raw_code),
       table_name: json3.table_name,
       raw_code: json3.raw_code,
       missing_params: json3.missing_params,
@@ -68018,7 +68131,7 @@ function classify(err) {
       kind: "timeout",
       raw_code: code,
       message,
-      friendly: "Query exceeded the 60s timeout. Try narrowing the date range or filtering by seller_id."
+      friendly: "Query exceeded the 60s timeout. Narrow it: a shorter date window, fewer sellers (filter on SellerID), or a named-query pack (a MixShift skill whose library query already answers the question)."
     };
   }
   if (code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "EHOSTUNREACH") {
@@ -68028,6 +68141,15 @@ function classify(err) {
       raw_code: code,
       message,
       friendly: "Could not reach the warehouse host. Check your network and, if you connect through a VPN or allowlist, that this machine's IP is still allowed."
+    };
+  }
+  if (code !== void 0 && QUERY_INVALID_CODES.has(code)) {
+    return {
+      ok: false,
+      kind: "query_invalid",
+      raw_code: code,
+      message,
+      friendly: `SQL error: ${message}`
     };
   }
   return {
@@ -68060,7 +68182,7 @@ async function resolveCreds(options) {
     "No credentials configured. Run `mixshift auth login` (recommended), `mixshift auth service-setup` for unattended runs, or `mixshift auth setup` for the legacy path."
   );
 }
-var import_promise, TRANSIENT_NETWORK_RETRIES, TRANSIENT_RETRY_BACKOFF_MS, SERVICE_ROW_CAP, PAGE_BYTE_BUDGET, PAGE_MAX_ROWS, FIRST_PAGE_PROBE_ROWS, MAX_PAGINATED_ROWS, CLIENT_UNKNOWN_COLUMN_RAW_CODE, RESERVED_ALIAS_WORDS, RESERVED_ALIAS_RE, NOT_AN_ALIAS, DatahubNetworkError, DatahubDownloadTimeoutError, CLIENT_BUDGET_RAW_CODE, CLIENT_BUDGET_DOWNLOAD_RAW_CODE;
+var import_promise, TRANSIENT_NETWORK_RETRIES, TRANSIENT_RETRY_BACKOFF_MS, SERVICE_ROW_CAP, PAGE_BYTE_BUDGET, PAGE_MAX_ROWS, FIRST_PAGE_PROBE_ROWS, MAX_PAGINATED_ROWS, CLIENT_UNKNOWN_COLUMN_RAW_CODE, RESERVED_ALIAS_WORDS, RESERVED_ALIAS_RE, NOT_AN_ALIAS, QUERY_INVALID_CODES, WRONG_TEMPORAL_VALUE_RE, DATE_TOKEN_RE, DAY_MS, DatahubNetworkError, DatahubDownloadTimeoutError, CLIENT_BUDGET_RAW_CODE, CLIENT_BUDGET_DOWNLOAD_RAW_CODE;
 var init_query_runner = __esm({
   "src/lib/data/query-runner.ts"() {
     "use strict";
@@ -68129,6 +68251,41 @@ var init_query_runner = __esm({
       "for",
       "window"
     ]);
+    QUERY_INVALID_CODES = /* @__PURE__ */ new Set([
+      "ER_WRONG_VALUE",
+      // 1525 Incorrect DATETIME value: '...'
+      "ER_TRUNCATED_WRONG_VALUE",
+      // 1292 Truncated incorrect DATE value / Incorrect datetime value
+      "ER_TRUNCATED_WRONG_VALUE_FOR_FIELD",
+      // 1366
+      "ER_WRONG_GROUP_FIELD",
+      // 1056
+      "ER_WRONG_FIELD_WITH_GROUP",
+      // 1055 not in GROUP BY (ONLY_FULL_GROUP_BY)
+      "ER_MIX_OF_GROUP_FUNC_AND_FIELDS",
+      // 1140
+      "ER_INVALID_GROUP_FUNC_USE",
+      // 1111
+      "ER_NOT_SUPPORTED_YET",
+      // 1235 e.g. LIMIT inside an IN subquery
+      "ER_NON_UNIQ_ERROR",
+      // 1052 ambiguous column
+      "ER_WRONG_ARGUMENTS",
+      // 1210
+      "ER_WRONG_PARAMCOUNT_TO_NATIVE_FCT",
+      // 1582
+      "ER_OPERAND_COLUMNS",
+      // 1241
+      "ER_SUBQUERY_NO_1_ROW",
+      // 1242
+      "ER_DATA_OUT_OF_RANGE",
+      // 1690
+      "ER_CANT_AGGREGATE_2COLLATIONS"
+      // 1267
+    ]);
+    WRONG_TEMPORAL_VALUE_RE = /incorrect (datetime|date|timestamp|time) value: '([^']*)'/i;
+    DATE_TOKEN_RE = /\d{4}-\d{1,2}-\d{1,2}/g;
+    DAY_MS = 24 * 60 * 60 * 1e3;
     DatahubNetworkError = class extends Error {
       /** Sandbox-aware, doctor-pointing text classified from the raw fetch
        *  failure at the point it was thrown (see datahubAuthedPost's doFetch) —
@@ -70533,7 +70690,7 @@ var init_bootstrap = __esm({
 });
 
 // src/lib/errors.ts
-var UserFacingError, RegistryInvalidError, InvalidOptionValueError;
+var UserFacingError, RegistryInvalidError, BrandArgumentError, InvalidOptionValueError;
 var init_errors3 = __esm({
   "src/lib/errors.ts"() {
     "use strict";
@@ -70550,6 +70707,23 @@ var init_errors3 = __esm({
       constructor(message) {
         super(message, "registry_invalid");
         this.name = "RegistryInvalidError";
+      }
+    };
+    BrandArgumentError = class extends UserFacingError {
+      match;
+      candidateCount;
+      constructor(match, candidateCount, message) {
+        super(message, "usage_error");
+        this.name = "BrandArgumentError";
+        this.match = match;
+        this.candidateCount = candidateCount;
+      }
+      get telemetryMessage() {
+        if (this.match === "none") return "brand argument is not a slug and matches no brand name";
+        if (this.match === "unregistered") {
+          return `brand slug is not registered; ${this.candidateCount} close registered slugs named`;
+        }
+        return `brand argument matches ${this.candidateCount} brand names`;
       }
     };
     InvalidOptionValueError = class extends UserFacingError {
@@ -74961,6 +75135,18 @@ function partitionRetired(slugs, brands) {
   }
   return { active, retired };
 }
+function serverOnlyBrands(localSlugs, brands) {
+  const local = new Set(localSlugs);
+  const out2 = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const b of brands) {
+    if (local.has(b.brand_slug) || seen.has(b.brand_slug)) continue;
+    seen.add(b.brand_slug);
+    const lc = retiredLifecycleOf(b);
+    out2.push({ slug: b.brand_slug, state: lc ? "retired" : "active", retired: lc });
+  }
+  return out2;
+}
 function safeDisplay(value, max = 120) {
   if (typeof value !== "string") return null;
   const cleaned = value.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
@@ -75003,6 +75189,16 @@ function retiredSkipSummaryLine(retired) {
     (r) => `${r.slug} (${retiredByClause(r.lifecycle)}; ${restoreCommand(r.slug)} to undo)`
   );
   return `${n} retired brand${n === 1 ? "" : "s"} skipped: ${items.join(", ")}`;
+}
+function serverOnlyLine(ref) {
+  const slug = safeDisplay(ref.slug, 80) ?? "(unnamed brand)";
+  if (ref.retired) {
+    return `retired: ${slug} (${retiredByClause(ref.retired)}, kept on the server; ${restoreCommand(slug)} to undo)`;
+  }
+  return `on the server only: ${slug} (not pulled; \`mixshift context pull --brand ${slug}\` fetches it)`;
+}
+function brandCountsLine(local, server) {
+  return `Brands: ${local} local, ${server} on the server.`;
 }
 function retiredExplicitNoticeLine(slug, lc) {
   const surface = safeDisplay(lc.surface, 40);
@@ -76498,6 +76694,10 @@ function exitCodeFor(result) {
   }
 }
 
+// src/commands/brand-context.ts
+init_clients();
+init_local();
+
 // src/lib/context-sync/lifecycle-notice.ts
 async function lookupRetiredLifecycle(slug, options = {}) {
   try {
@@ -76515,14 +76715,16 @@ async function noticeIfRetired(slug, options = {}) {
 }
 
 // src/commands/brand-context.ts
+init_errors3();
 function registerBrandContextCommands(brand) {
   const context2 = brand.command("context").description(
     "Resolved brand context \u2014 the brand-level fields skills read, each tagged with its source (Tier-3 context.yaml = you confirmed it, Tier-2 brain = auto pre-filled) so output can show confidence."
   );
   context2.command("resolve <slug>").description(
-    "Resolve every brand-level field across the tiers in one pass. --json emits { field: { value, source, fetched_at, account_wide? } | null }; a null field means neither tier has it (use the skill default); account_wide is present and true only for a bound sub-brand whose pre-filled value describes the whole seller account, not this brand."
-  ).action(async (slug, _opts, cmd) => {
+    "Resolve every brand-level field across the tiers in one pass. Pass the brand's slug (`mixshift brand list`); an exact display name, any case, also works. --json emits { field: { value, source, fetched_at, account_wide? } | null }; a null field means neither tier has it (use the skill default); account_wide is present and true only for a bound sub-brand whose pre-filled value describes the whole seller account, not this brand."
+  ).action(async (input, _opts, cmd) => {
     const root = cmd.optsWithGlobals();
+    const slug = await resolveBrandArgument(input, root.dataDir);
     const fields = await resolveBrandFields(slug, root.dataDir, { explicit: true });
     const productTargets = await resolveProductAcosTargets(slug, root.dataDir);
     await noticeIfRetired(slug, { dataDirOverride: root.dataDir });
@@ -76566,6 +76768,36 @@ ${confirmed} confirmed \xB7 ${prefilled} pre-filled \xB7 ${gaps} not set \u2014 
     );
     process.stdout.write(lines.join("\n") + "\n");
   });
+}
+var MAX_LISTED_SLUGS = 25;
+async function resolveBrandArgument(input, dataDir, command = "brand context resolve") {
+  if (isSafeBrandSlug(input)) return input;
+  const { index } = await readIndex(dataDir);
+  const wanted = normalizeName(input);
+  const matches = wanted === "" ? [] : index.brands.filter((b) => normalizeName(b.display_name) === wanted);
+  const safeMatches = matches.filter((b) => isSafeBrandSlug(b.slug));
+  if (matches.length === 1 && safeMatches.length === 1) return safeMatches[0].slug;
+  if (matches.length > 1) {
+    const listed = matches.map((b) => `  - ${b.slug} (${b.display_name})`).sort().join("\n");
+    throw new BrandArgumentError(
+      "ambiguous",
+      matches.length,
+      `"${input}" is the name of ${matches.length} brands. Pass the slug of the one you mean:
+${listed}`
+    );
+  }
+  const slugs = index.brands.map((b) => b.slug).filter((s) => isSafeBrandSlug(s)).sort();
+  const shown = slugs.slice(0, MAX_LISTED_SLUGS);
+  const more = slugs.length - shown.length;
+  const available = slugs.length === 0 ? "No brands are in the local brand list yet; run `mixshift brand list` to load it." : `Available slugs: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}. Run \`mixshift brand list\` to see each slug with its name.`;
+  throw new BrandArgumentError(
+    "none",
+    0,
+    `"${input}" is not a brand slug and no brand has that name. \`${command}\` takes the brand's slug. ${available}`
+  );
+}
+function normalizeName(s) {
+  return s.trim().replace(/\s+/g, " ").toLowerCase();
 }
 function formatProductTargets(t) {
   const asins = Object.keys(t.by_asin).length;
@@ -77512,8 +77744,8 @@ function renderBrandConfigCard(payload) {
 function renderFieldLine(state) {
   const idx = state._idx ?? 0;
   const num4 = idx.toString().padStart(2, " ");
-  const label = humanLabel(state.field).padEnd(24);
-  return `  ${num4}. ${label}  ${state.display}`;
+  const label2 = humanLabel(state.field).padEnd(24);
+  return `  ${num4}. ${label2}  ${state.display}`;
 }
 function renderSourceHint(state) {
   switch (state.source) {
@@ -77645,37 +77877,37 @@ function computeAuditCoverage(context2, labels, now = /* @__PURE__ */ new Date()
   let stale_count = 0;
   let open_gaps_count = 0;
   let placeholder_count = 0;
-  for (const label of labels) {
-    const value = context2 ? resolveAuditPath(context2, label.path) : void 0;
+  for (const label2 of labels) {
+    const value = context2 ? resolveAuditPath(context2, label2.path) : void 0;
     const isPresent2 = !isAuditMissing(value);
-    const isStale2 = !!(label.fresh_check && isPresent2 && typeof value === "string" && isStaleDate(value, now));
+    const isStale2 = !!(label2.fresh_check && isPresent2 && typeof value === "string" && isStaleDate(value, now));
     if (isStale2) stale_count += 1;
-    const isPlaceholder = isPresent2 && label.path === "management.acos_target_pct" && getNested(context2, "management.acos_target_source") === "default";
+    const isPlaceholder = isPresent2 && label2.path === "management.acos_target_pct" && getNested(context2, "management.acos_target_source") === "default";
     if (isPlaceholder) placeholder_count += 1;
-    if (label.tier === "required") {
+    if (label2.tier === "required") {
       required_total += 1;
       if (isPresent2) required_present += 1;
-    } else if (label.tier === "recommended") {
+    } else if (label2.tier === "recommended") {
       recommended_total += 1;
       if (isPresent2) recommended_present += 1;
     }
     let status;
     if (!isPresent2) {
-      status = label.tier === "required" ? "miss" : label.tier === "recommended" ? "warn" : "muted";
+      status = label2.tier === "required" ? "miss" : label2.tier === "recommended" ? "warn" : "muted";
     } else if (isStale2 || isPlaceholder) {
       status = "warn";
     } else {
       status = "ok";
     }
-    const display = formatAuditValue(label, value, isPresent2, isStale2);
+    const display = formatAuditValue(label2, value, isPresent2, isStale2);
     rows.push({
-      label,
+      label: label2,
       value,
       status,
       display: isPlaceholder ? `${display} (${PLACEHOLDER_NOTE})` : display,
       is_stale: isStale2
     });
-    if (label.path === "open_gaps" && Array.isArray(value)) {
+    if (label2.path === "open_gaps" && Array.isArray(value)) {
       open_gaps_count = value.length;
     }
   }
@@ -77736,21 +77968,21 @@ function isStaleDate(value, now, days2 = 30) {
     return false;
   }
 }
-function formatAuditValue(label, value, isPresent2, isStale2) {
+function formatAuditValue(label2, value, isPresent2, isStale2) {
   if (!isPresent2) {
-    return label.tier === "required" ? "missing (required)" : label.tier === "recommended" ? "missing (recommended)" : "not set";
+    return label2.tier === "required" ? "missing (required)" : label2.tier === "recommended" ? "missing (recommended)" : "not set";
   }
   if (isStale2 && typeof value === "string") return `${value} (stale)`;
-  if (label.aggregate && Array.isArray(value)) {
+  if (label2.aggregate && Array.isArray(value)) {
     return value.filter((v) => v !== void 0 && v !== null).map(String).join(" / ");
   }
-  if (label.list_count && Array.isArray(value)) {
+  if (label2.list_count && Array.isArray(value)) {
     return `${value.length} ${value.length === 1 ? "entry" : "entries"}`;
   }
-  if (label.dict_count && typeof value === "object" && !Array.isArray(value)) {
+  if (label2.dict_count && typeof value === "object" && !Array.isArray(value)) {
     return `${Object.keys(value).length} entries`;
   }
-  if (label.display_as === "status") return "configured";
+  if (label2.display_as === "status") return "configured";
   if (typeof value === "number") return String(value);
   if (typeof value === "string") return value;
   if (typeof value === "boolean") return value ? "yes" : "no";
@@ -79343,8 +79575,8 @@ function fmtMoney(n) {
 function assembleEconomics(input) {
   const acc = /* @__PURE__ */ new Map();
   const bucket = (rawLabel) => {
-    const label = normalizeLabel(rawLabel);
-    let e = acc.get(label);
+    const label2 = normalizeLabel(rawLabel);
+    let e = acc.get(label2);
     if (!e) {
       e = {
         revenue365: 0,
@@ -79355,7 +79587,7 @@ function assembleEconomics(input) {
         retailSource: null,
         adsSource: null
       };
-      acc.set(label, e);
+      acc.set(label2, e);
     }
     return e;
   };
@@ -79382,10 +79614,10 @@ function assembleEconomics(input) {
     e.adsSource = keepSource(e.adsSource, r.source);
   }
   const out2 = /* @__PURE__ */ new Map();
-  for (const [label, e] of acc) {
+  for (const [label2, e] of acc) {
     const { lifecycle, reason } = classifyLifecycle(e.revenue365, e.revenue90, e.spend365, e.spend90);
-    out2.set(label, {
-      label,
+    out2.set(label2, {
+      label: label2,
       revenue_365d: e.revenue365,
       revenue_90d: e.revenue90,
       spend_365d: e.spend365,
@@ -79403,9 +79635,9 @@ function assembleEconomics(input) {
   }
   return out2;
 }
-function unknownEconomics(label) {
+function unknownEconomics(label2) {
   return {
-    label,
+    label: label2,
     revenue_365d: 0,
     revenue_90d: 0,
     spend_365d: 0,
@@ -79475,8 +79707,8 @@ function buildSideCoverage(side, rows) {
     entry.units += r.units;
     byLabel.set(r.label, entry);
   }
-  const labels = [...byLabel.entries()].map(([label, { sources, units }]) => ({
-    label,
+  const labels = [...byLabel.entries()].map(([label2, { sources, units }]) => ({
+    label: label2,
     source: [...sources].sort().join(", "),
     units
   })).sort((a, b) => b.units - a.units || a.label.localeCompare(b.label));
@@ -79890,10 +80122,10 @@ Sub-brand label coverage for seller ${report.seller_id}`);
   lines.push("");
   return lines.join("\n");
 }
-function renderSide(label, side) {
+function renderSide(label2, side) {
   const lines = [];
   lines.push(
-    `${label}: ${side.distinct_labels} distinct label(s), ${(side.unclassified_share * 100).toFixed(0)}% of units unclassified (${side.total_units} total units).`
+    `${label2}: ${side.distinct_labels} distinct label(s), ${(side.unclassified_share * 100).toFixed(0)}% of units unclassified (${side.total_units} total units).`
   );
   const top = side.labels.slice(0, 5);
   for (const l of top) {
@@ -79996,13 +80228,13 @@ async function buildPromotionPlan(report, resolvedSellerIds, sellerName, opts = 
   const candidateLabels = /* @__PURE__ */ new Map();
   for (const l of byMass) candidateLabels.set(l.label, l);
   if (totalWeight > 0) {
-    for (const [label, econ] of economics) {
-      if (label === UNCLASSIFIED_LABEL) continue;
-      if (candidateLabels.has(label)) continue;
+    for (const [label2, econ] of economics) {
+      if (label2 === UNCLASSIFIED_LABEL) continue;
+      if (candidateLabels.has(label2)) continue;
       if (econ.economic_weight / totalWeight < MEANINGFUL_ECONOMIC_SHARE) continue;
-      const seen = report.retail.labels.find((r) => r.label === label);
-      candidateLabels.set(label, {
-        label,
+      const seen = report.retail.labels.find((r) => r.label === label2);
+      candidateLabels.set(label2, {
+        label: label2,
         source: seen?.source ?? econ.retail_source ?? "",
         units: seen?.units ?? 0
       });
@@ -80381,11 +80613,11 @@ function buildBindingBlock(args) {
   if (!binding.retail_label && !binding.ads_label) return null;
   return binding;
 }
-function noLabelFilterMessage(label) {
-  return `Refusing to bind "${label}": neither a retail label column nor an ads label column is known for it, so the binding would carry no label filter and the new brand would read the entire seller account instead of this sub-brand. This usually means the discovery queries returned it on no side, or the gateway economics entries (sbd-05/06/07) are not deployed yet. Re-run \`brand promote\` once discovery reports a complete fetch.`;
+function noLabelFilterMessage(label2) {
+  return `Refusing to bind "${label2}": neither a retail label column nor an ads label column is known for it, so the binding would carry no label filter and the new brand would read the entire seller account instead of this sub-brand. This usually means the discovery queries returned it on no side, or the gateway economics entries (sbd-05/06/07) are not deployed yet. Re-run \`brand promote\` once discovery reports a complete fetch.`;
 }
-function buildScopeNote(label, amazonSellerId) {
-  return `This brand is a sub-brand: it is scoped to the "${label}" label under Amazon Seller ID ${amazonSellerId}. Any data fetch or analysis for this brand must use that label filter. Account-wide numbers for the seller account must never be attributed to this brand specifically.`;
+function buildScopeNote(label2, amazonSellerId) {
+  return `This brand is a sub-brand: it is scoped to the "${label2}" label under Amazon Seller ID ${amazonSellerId}. Any data fetch or analysis for this brand must use that label filter. Account-wide numbers for the seller account must never be attributed to this brand specifically.`;
 }
 async function writeBindingBlock(slug, binding, dataDirOverride) {
   const validatedBinding = bindingSchema.safeParse(binding);
@@ -83861,23 +84093,14 @@ var DEVICE_POLL_INTERVAL_MS = 3e3;
 var DEVICE_POLL_TIMEOUT_MS = 10 * 60 * 1e3;
 var HTTP_REQUEST_TIMEOUT_MS = 3e4;
 async function initDeviceFlow(opts) {
-  if (!opts.personLabel) {
-    throw new Error(
-      "Missing --person-label. Pass your work email so we can attribute your session (e.g. --person-label alice@acmeco.com)."
-    );
-  }
-  if (!isLikelyEmail(opts.personLabel)) {
-    throw new Error(
-      `--person-label must be an email address (got "${opts.personLabel}").`
-    );
-  }
+  const personLabel = checkedPersonLabel(opts.personLabel);
   const apiBase = opts.apiBase ?? await resolveDefaultApiBase();
   const deviceLabel = opts.deviceLabel ?? hostname3();
   const clientId = resolveClientId(opts.clientId);
   const init = await deviceInitFetch(
     apiBase,
     deviceLabel,
-    opts.personLabel,
+    personLabel,
     clientId
   );
   const replaced = await recordIssuedDeviceCode(
@@ -83890,7 +84113,7 @@ async function initDeviceFlow(opts) {
     login_url: init.loginUrl,
     expires_at: init.expiresAt,
     api_base: apiBase,
-    person_label: opts.personLabel,
+    ...personLabel ? { person_label: personLabel } : {},
     device_label: deviceLabel,
     client_id: clientId,
     ...replaced ? { superseded_earlier_code: true, notice: replacedCodeNotice(replaced) } : {}
@@ -83999,7 +84222,7 @@ async function deviceInitFetch(apiBase, deviceLabel, personLabel, clientId) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       device_label: deviceLabel,
-      actor_hint: personLabel,
+      ...personLabel ? { actor_hint: personLabel } : {},
       client_id: clientId
     }),
     signal: AbortSignal.timeout(HTTP_REQUEST_TIMEOUT_MS)
@@ -84041,19 +84264,10 @@ var defaultOpenBrowser = async (url2) => {
 };
 async function runAuthLogin(opts) {
   const startedAt = Date.now();
-  if (!opts.personLabel) {
-    throw new Error(
-      "Missing --person-label. Pass your work email so we can attribute your session (e.g. --person-label alice@acmeco.com). Required because one MixShift tenant credential is shared across many employees; person_label lets admins see who did what."
-    );
-  }
-  if (!isLikelyEmail(opts.personLabel)) {
-    throw new Error(
-      `--person-label must be an email address (got "${opts.personLabel}").`
-    );
-  }
+  const personLabel = checkedPersonLabel(opts.personLabel);
   const resolved = {
     apiBase: opts.apiBase ?? await resolveDefaultApiBase(),
-    personLabel: opts.personLabel,
+    personLabel,
     deviceLabel: opts.deviceLabel ?? hostname3(),
     clientId: resolveClientId(opts.clientId),
     mode: opts.mode ?? "auto",
@@ -84200,7 +84414,7 @@ function buildLoginUrl(opts, pkce, redirectUri) {
     challenge: pkce.challenge,
     state: pkce.state,
     device_label: opts.deviceLabel,
-    actor: opts.personLabel,
+    ...opts.personLabel ? { actor: opts.personLabel } : {},
     client_id: opts.clientId,
     redirect_uri: redirectUri
   });
@@ -84330,8 +84544,8 @@ function deviceLoginInstructions(loginUrl, code) {
 MixShift device-code login
   1. Open this URL in any browser:
      ${loginUrl}
-  2. If the page asks for a code, type: ${code}
-  3. Sign in and confirm the device on the page.
+  2. Sign in with Google or Microsoft (or your team login).
+  3. When the page asks for your code, type: ${code}
   4. This terminal continues automatically once you're done.
 
 `;
@@ -84381,7 +84595,7 @@ async function deviceInit(opts) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       device_label: opts.deviceLabel,
-      actor_hint: opts.personLabel,
+      ...opts.personLabel ? { actor_hint: opts.personLabel } : {},
       client_id: opts.clientId
     }),
     signal: AbortSignal.timeout(HTTP_REQUEST_TIMEOUT_MS)
@@ -84426,7 +84640,7 @@ function toDatahubCreds(opts, resp) {
     refresh_expires_at: resp.refresh_expires_at,
     user_id: resp.user_id,
     email: resp.email,
-    person_label: signedInPersonLabel(resp.access_token, opts.personLabel),
+    person_label: signedInPersonLabel(resp.access_token, opts.personLabel, resp.email),
     device_label: opts.deviceLabel,
     client_id: opts.clientId
   };
@@ -84483,9 +84697,20 @@ async function postLoginDiscoverBestEffort(dataDirOverride, email3, personLabel)
     );
   }
 }
-function signedInPersonLabel(accessToken, typed) {
+function signedInPersonLabel(accessToken, typed, loginEmail) {
+  const valid = (v) => !!v && datahubCredsSchema.shape.person_label.safeParse(v).success;
   const actor = decodeAccessTokenClaims(accessToken).actor;
-  return actor && datahubCredsSchema.shape.person_label.safeParse(actor).success ? actor : typed;
+  if (valid(actor)) return actor;
+  if (valid(typed)) return typed;
+  return loginEmail;
+}
+function checkedPersonLabel(raw) {
+  const v = raw?.trim();
+  if (!v) return void 0;
+  if (!isLikelyEmail(v)) {
+    throw new Error(`--person-label must be an email address (got "${v}").`);
+  }
+  return v;
 }
 function isLikelyEmail(s) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
@@ -84879,7 +85104,7 @@ function registerLoginSubcommand(auth) {
     'Sign in to the MixShift warehouse via the mx-legacy-auth MCP service. On your own computer it opens a browser (PKCE) and waits up to 5 minutes for it. In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork, SSH, no display) your browser cannot reach this machine, so it gives you a link and a code (device-code) instead. In chat, say "sign in to MixShift": the agent gets the link and code for you, you open the link and enter the code. Recommended over `auth setup` for new installs \u2014 no IP whitelist, no raw MySQL credentials.'
   ).option(
     "--person-label <email>",
-    'Your work email. A prefill hint for the sign-in page, not your identity: if your organization uses member sign-in, you choose "Sign in with Google" or "Sign in with Microsoft" there and the sign-in itself proves who you are. On a shared login it is the typed name admins see against your actions. Still required here.'
+    'Optional. Your work email, to pre-fill the sign-in page. Not needed: on the page you choose "Sign in with Google" or "Sign in with Microsoft" and the sign-in itself proves who you are; a shared team login asks for your work email there.'
   ).option(
     "--device-label <label>",
     "Friendly device name shown on the login confirmation page (default: this machine's hostname)."
@@ -84902,10 +85127,9 @@ function registerLoginSubcommand(auth) {
     const startedAt = Date.now();
     await track({ event_name: EventName.AuthStarted }, root.dataDir);
     try {
-      const personLabel = opts.personLabel ?? await promptPersonLabel();
       const mode = parseLoginMode(opts.mode);
       const result = await runAuthLogin({
-        personLabel,
+        personLabel: opts.personLabel,
         deviceLabel: opts.deviceLabel,
         clientId: opts.clientId,
         apiBase: opts.apiBase,
@@ -84942,18 +85166,6 @@ function registerLoginSubcommand(auth) {
       process.exitCode = 1;
       return;
     }
-  });
-}
-async function promptPersonLabel() {
-  if (!process.stdin.isTTY) {
-    throw new Error(
-      "Missing --person-label and stdin is not a TTY. Pass --person-label <your.email@domain.com> on the command line. (The chat skill provides this automatically; you only need to pass it when running `mixshift auth login` directly in a non-interactive context.)"
-    );
-  }
-  return dist_default5({
-    message: "Your work email (a prefill hint; on a shared login it is the name your actions are recorded under):",
-    required: true,
-    validate: (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? true : "Use email format (e.g. alice@acmeco.com)"
   });
 }
 function parseLoginMode(raw) {
@@ -85032,13 +85244,13 @@ function registerServiceSetupSubcommand(auth) {
       const apiBase = opts.apiBase ?? await resolveDefaultApiBase();
       let clientId;
       let secret;
-      let label = opts.label;
+      let label2 = opts.label;
       let via;
       if (opts.setupCode) {
         const exchanged = await exchangeSetupCode(apiBase, opts.setupCode);
         clientId = exchanged.client_id;
         secret = exchanged.client_secret;
-        label = label ?? exchanged.label;
+        label2 = label2 ?? exchanged.label;
         via = "setup_code";
       } else {
         const rawClientId = opts.clientId ?? process.env.MIXSHIFT_SERVICE_CLIENT_ID?.trim();
@@ -85064,7 +85276,7 @@ function registerServiceSetupSubcommand(auth) {
         api_base: apiBase,
         client_id: clientId,
         client_secret: secret,
-        ...label ? { label } : {}
+        ...label2 ? { label: label2 } : {}
       });
       const { path: path2 } = await saveService(service, root.dataDir);
       let verified = false;
@@ -85115,7 +85327,7 @@ Unattended runs now authenticate as ${service.label ?? service.client_id}.
     }
   });
 }
-var SIGN_IN_HINT_AGENT = "say 'sign in to MixShift', or run `mixshift auth device-init --person-label <work email>`, open the login_url it returns, then run `mixshift auth device-poll <device_code> --person-label <work email>`";
+var SIGN_IN_HINT_AGENT = "say 'sign in to MixShift', or run `mixshift auth device-init`, open the login_url it returns, then run `mixshift auth device-poll <device_code>`";
 function buildAuthStatusReport(a) {
   if (a.unreadable) {
     return {
@@ -85220,15 +85432,10 @@ function registerDeviceInitSubcommand(auth) {
     "Initialize a device-code sign-in flow (a link plus a code; works in remote and cloud sessions). Returns {device_code, login_url, expires_at} as JSON and exits immediately. The chat skill orchestrates the wait via `auth device-poll`. Run it once per sign-in: a new run replaces a code from this machine that is still waiting, and the JSON then carries superseded_earlier_code: true and a `notice` to relay (use the new link; say so if sign-in already finished on the earlier one). Humans should use `auth login` instead."
   ).option(
     "--person-label <email>",
-    "Your work email. A prefill hint for the sign-in page (required); a member sign-in proves identity on the page itself."
+    "Optional. Your work email, to pre-fill the sign-in page. Not needed: a Google or Microsoft sign-in proves who you are on the page, and a shared team login asks for your work email there."
   ).option("--device-label <label>", "Device hostname-style label.").option("--client-id <slug>", "Surface-attribution client_id.").option("--api-base <url>", "mx-legacy-auth service URL.").action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
     try {
-      if (!opts.personLabel) {
-        throw new Error(
-          "--person-label is required for device-init. Pass --person-label <your.email@domain.com>."
-        );
-      }
       const result = await initDeviceFlow({
         personLabel: opts.personLabel,
         deviceLabel: opts.deviceLabel,
@@ -85256,7 +85463,7 @@ function registerDevicePollSubcommand(auth) {
     "Poll a device-code sign-in flow for up to --max-wait-ms (default 30s). Returns {state, result?} as JSON, state one of pending, approved, expired (timed out or no longer known to the service) or superseded (a later device-init on this machine replaced this code); expired and superseded carry a plain `message` saying what to do. On approved, persists tokens + runs post-login discovery. Used by the chat skill after the user completes sign-in in their browser."
   ).option(
     "--person-label <email>",
-    "Your work email, as given to device-init (a prefill hint, must match)."
+    "Optional; the same value given to device-init, if any. Who you are comes from the sign-in itself."
   ).option("--device-label <label>", "Device label (match device-init).").option("--client-id <slug>", "client_id (match device-init).").option("--api-base <url>", "mx-legacy-auth service URL.").option(
     "--max-wait-ms <ms>",
     "Maximum wall-clock time to keep polling before returning pending.",
@@ -85265,11 +85472,6 @@ function registerDevicePollSubcommand(auth) {
     async (deviceCode, opts, cmd) => {
       const root = cmd.optsWithGlobals();
       try {
-        if (!opts.personLabel) {
-          throw new Error(
-            "--person-label is required for device-poll. Pass the same value used in device-init."
-          );
-        }
         const maxWaitMs = Number.parseInt(opts.maxWaitMs ?? "30000", 10);
         if (!Number.isFinite(maxWaitMs) || maxWaitMs < 1e3) {
           throw new Error(
@@ -85665,11 +85867,11 @@ function buildStandardParams(opts) {
   }
   const primary = context2.accounts.find((a) => a.role === "primary") ?? context2.accounts[0];
   const sellerIdList = context2.accounts.map((a) => Number(a.seller_id));
-  const lookbackDays = typeof paramOverrides.lookback_days === "number" ? paramOverrides.lookback_days : 30;
+  const lookbackDays2 = typeof paramOverrides.lookback_days === "number" ? paramOverrides.lookback_days : 30;
   const runDateD = isoToDate(runDate);
   const yesterday = isoFromDate(addDays(runDateD, -1));
   const windowStart = isoFromDate(
-    addDays(runDateD, -1 * Math.max(lookbackDays, 1))
+    addDays(runDateD, -1 * Math.max(lookbackDays2, 1))
   );
   const monthStart = isoFromDate(firstOfMonth(runDateD));
   const priorMonthStart = isoFromDate(addMonths(firstOfMonth(runDateD), -1));
@@ -85702,7 +85904,7 @@ function buildStandardParams(opts) {
     curr_month: monthStart,
     prior_month_start: priorMonthStart,
     // Tunables
-    lookback_days: lookbackDays,
+    lookback_days: lookbackDays2,
     limit: 1e3,
     spend_floor: 5,
     days_of_supply_threshold: 14,
@@ -85755,19 +85957,19 @@ var UNCLASSIFIED = "(unclassified)";
 var SAFE_LABEL = /^[A-Za-z0-9][A-Za-z0-9 ._/&+-]{0,63}$/;
 var MAX_MAPPED_CAMPAIGNS = 5e3;
 var UnsafeLabelError = class extends Error {
-  constructor(label) {
+  constructor(label2) {
     super(
-      `Refusing to build a query from the label ${JSON.stringify(label)}: labels may contain only letters, digits, spaces and . _ / & + - (max 64 chars). Rename the bucket and re-confirm.`
+      `Refusing to build a query from the label ${JSON.stringify(label2)}: labels may contain only letters, digits, spaces and . _ / & + - (max 64 chars). Rename the bucket and re-confirm.`
     );
     this.name = "UnsafeLabelError";
   }
 };
-function assertCampaignIds(ids, label) {
+function assertCampaignIds(ids, label2) {
   const out2 = [];
   for (const raw of ids) {
     const n = typeof raw === "number" ? raw : Number(raw);
     if (!Number.isInteger(n) || n <= 0 || !Number.isSafeInteger(n)) {
-      throw new UnsafeLabelError(`${label} -> campaign id ${String(raw)}`);
+      throw new UnsafeLabelError(`${label2} -> campaign id ${String(raw)}`);
     }
     out2.push(n);
   }
@@ -85787,18 +85989,18 @@ function buildGroupingExpression(map2, column, tableAlias = "c") {
   const raw = `NULLIF(${tableAlias}.${column}, '')`;
   const whens = [];
   const claimed = /* @__PURE__ */ new Map();
-  for (const [label, ids] of entries) {
-    if (!SAFE_LABEL.test(label)) throw new UnsafeLabelError(label);
-    const safeIds = assertCampaignIds(ids, label);
+  for (const [label2, ids] of entries) {
+    if (!SAFE_LABEL.test(label2)) throw new UnsafeLabelError(label2);
+    const safeIds = assertCampaignIds(ids, label2);
     for (const id of safeIds) {
       const prior = claimed.get(id);
-      if (prior && prior !== label) {
-        throw new UnsafeLabelError(`campaign ${id} is in both ${prior} and ${label}`);
+      if (prior && prior !== label2) {
+        throw new UnsafeLabelError(`campaign ${id} is in both ${prior} and ${label2}`);
       }
-      claimed.set(id, label);
+      claimed.set(id, label2);
     }
     whens.push(
-      `WHEN ${tableAlias}.ID IN (${safeIds.join(",")}) THEN '${label}'`
+      `WHEN ${tableAlias}.ID IN (${safeIds.join(",")}) THEN '${label2}'`
     );
   }
   return `COALESCE(${raw}, CASE ${whens.join(" ")} ELSE '${UNCLASSIFIED}' END)`;
@@ -85977,6 +86179,16 @@ async function writeAtomic2(path2, content) {
 
 // src/lib/prefetch/runner.ts
 init_telemetry();
+function summarizeEmpty(results) {
+  const ok = results.filter((r) => r.status === "ok");
+  const empty_queries = ok.filter((r) => (r.rowCount ?? 0) === 0).map((r) => r.id);
+  const anyFailed = results.some((r) => r.status === "failed");
+  return {
+    all_empty: ok.length > 0 && empty_queries.length === ok.length && !anyFailed,
+    empty_count: empty_queries.length,
+    empty_queries
+  };
+}
 async function runPrefetch(opts) {
   const t0 = Date.now();
   const manifest = await loadSkillManifest(opts.skill);
@@ -86122,18 +86334,23 @@ async function runPrefetch(opts) {
   });
   const partial_failure = perQueryResults.some((r) => r.status === "failed");
   const has_deferred = perQueryResults.some((r) => r.status === "deferred");
+  const { all_empty, empty_count, empty_queries } = summarizeEmpty(perQueryResults);
   await track(
     {
       event_name: EventName.PrefetchCompleted,
       skill_id: opts.skill,
-      outcome: partial_failure ? "failed" : has_deferred ? "deferred" : "ok",
+      // 'empty' outranks 'deferred': when every query that ran came back with
+      // 0 rows, the deferred follow-ups have nothing to build on either.
+      outcome: partial_failure ? "failed" : all_empty ? "empty" : has_deferred ? "deferred" : "ok",
       duration_ms: Date.now() - t0,
       payload: {
         brand: opts.brand,
         run_date: opts.runDate,
         ok_count: perQueryResults.filter((r) => r.status === "ok").length,
         failed_count: perQueryResults.filter((r) => r.status === "failed").length,
-        deferred_count: perQueryResults.filter((r) => r.status === "deferred").length
+        deferred_count: perQueryResults.filter((r) => r.status === "deferred").length,
+        // Count only, never row contents (privacy posture of this event).
+        empty_count
       }
     },
     opts.dataDirOverride
@@ -86147,6 +86364,9 @@ async function runPrefetch(opts) {
     total_duration_ms: Date.now() - t0,
     partial_failure,
     has_deferred,
+    all_empty,
+    empty_count,
+    empty_queries,
     label_lens: lensSummary,
     lens_warnings: lensWarnings
   };
@@ -86263,6 +86483,7 @@ function parseParamOverrides(pairs) {
   }
   return out2;
 }
+var ALL_EMPTY_REASON = "Nothing to analyze: stop and tell the user this pull found no data before any analysis. Check, in order: the brand and account are right; the date window covers days with activity (try a wider --param lookback_days); the data source is activated and has been pulled for this account; the account type carries this data (e.g. Seller vs Vendor). If all hold, the account genuinely has no rows for this window.";
 function renderResult2(result, json3) {
   if (json3) {
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");
@@ -86272,10 +86493,14 @@ function renderResult2(result, json3) {
   const failedCount = result.queries.filter((q3) => q3.status === "failed").length;
   const deferredCount = result.queries.filter((q3) => q3.status === "deferred").length;
   const countsLine = `${okCount} ok` + (failedCount > 0 ? `, ${failedCount} failed` : "") + (deferredCount > 0 ? `, ${deferredCount} deferred` : "");
-  process.stdout.write(
-    `
+  const headline = result.all_empty ? `
+\u26A0 Prefetch found NO DATA \u2014 ${result.skill_id} for ${result.brand_slug} (${result.run_date}): every query that ran returned 0 rows
+  - ${ALL_EMPTY_REASON}
+` : `
 \u2713 Prefetch complete \u2014 ${result.skill_id} for ${result.brand_slug} (${result.run_date})
-  - queries: ${countsLine}
+`;
+  process.stdout.write(
+    headline + `  - queries: ${countsLine}
   - duration: ${result.total_duration_ms} ms
   - data.json: ${result.artifact_paths.data_json_path}
   - data.md:   ${result.artifact_paths.data_md_path}
@@ -86323,6 +86548,13 @@ function renderResult2(result, json3) {
   if (result.lens_warnings.length > 0) {
     process.stdout.write("\n  Lens warnings:\n");
     for (const w of result.lens_warnings) process.stdout.write(`    \u26A0 ${w}
+`);
+  }
+  if (result.empty_queries.length > 0) {
+    process.stdout.write(
+      result.all_empty ? "\n  Empty queries (0 rows \u2014 all of them):\n" : "\n  Empty queries (returned 0 rows):\n"
+    );
+    for (const id of result.empty_queries) process.stdout.write(`    \u2205 ${id}
 `);
   }
   const failures = result.queries.filter((q3) => q3.status === "failed");
@@ -87219,6 +87451,22 @@ function integerOption(flag, hints = {}) {
     return n;
   };
 }
+var WAREHOUSE_SELLER_ID = /^\d+$/;
+function merchantTokenOption(flag) {
+  return (value) => {
+    const trimmed = value.trim();
+    if (WAREHOUSE_SELLER_ID.test(trimmed)) {
+      throw new InvalidOptionValueError(
+        flag,
+        "warehouse_id",
+        `${flag} takes the AmazonSellerID (the merchant token from \`mixshift amazon merchants\`), not the numeric warehouse SellerID "${trimmed}". A numeric warehouse SellerID is the legacySellerId, which goes in --legacy-seller-id. Nothing was sent.
+Rerun the same command with --legacy-seller-id ${trimmed} in place of ${flag} ${trimmed}.`
+      );
+    }
+    return value;
+  };
+}
+var MERCHANT_TOKEN_SELLER_ID_HELP = "AmazonSellerID (merchant token) from `amazon merchants` (NOT the numeric warehouse id; that goes in --legacy-seller-id)";
 function correctedKeyValueFlags(flag, json3) {
   let parsed;
   try {
@@ -90717,9 +90965,9 @@ function renderCaptureNudge(candidates, brandName) {
 }
 function renderFieldLine2(entry, labelWidth) {
   const num4 = entryIndex(entry).toString().padStart(2, " ");
-  const label = humanLabel2(entry.field).padEnd(labelWidth);
+  const label2 = humanLabel2(entry.field).padEnd(labelWidth);
   const value = entry.display;
-  return `  ${num4}. ${label}  ${value}`;
+  return `  ${num4}. ${label2}  ${value}`;
 }
 function renderSourceHint2(entry) {
   switch (entry.source) {
@@ -90753,8 +91001,8 @@ function renderValidationIssues(result, fieldsById) {
   const lines = ["Could not save \u2014 please fix:"];
   for (const issue2 of result.validation_issues) {
     const field = fieldsById.get(issue2.field);
-    const label = field ? humanLabel2(field) : issue2.field;
-    lines.push(`  - ${label}: ${issue2.message}`);
+    const label2 = field ? humanLabel2(field) : issue2.field;
+    lines.push(`  - ${label2}: ${issue2.message}`);
   }
   return lines.join("\n");
 }
@@ -92229,6 +92477,7 @@ function toReportFailure(json3, httpStatus, surface) {
     retryAfterMs: numOrUndef(json3.retryAfterMs) ?? numOrUndef(json3.retry_after_ms),
     reportId: strOrUndef(json3.reportId),
     status: strOrUndef(json3.status),
+    reason: typeof json3.reason === "string" && CONTRACT_WORD.test(json3.reason) ? json3.reason : void 0,
     candidates: parseCandidates(json3.candidates),
     httpStatus,
     ...proposalId !== void 0 ? { proposalId } : {},
@@ -92431,7 +92680,7 @@ function defaultFriendly(kind, surface) {
     case "paced":
       return "MixShift is spacing out these requests to stay inside a limit Amazon sets. Wait a moment and send this again.";
     case "report_fatal":
-      return "Amazon could not generate this report (it returned a FATAL or CANCELLED status). This usually means the report type does not apply to this merchant, or the requested window is invalid.";
+      return "Amazon did not produce this report. A FATAL status usually means the report type does not apply to this merchant or the window is invalid; a CANCELLED status usually means Amazon had no data for this request and window, which is not an access problem. When a status line (or report_status in --json) is shown, it says which.";
     case "host_unreachable":
       return "The MixShift service is unreachable. Check your network or try again in a minute.";
     case "download_failed":
@@ -92533,6 +92782,7 @@ function isFileNotFoundError17(err) {
 // src/commands/amazon.ts
 init_resolve();
 init_telemetry();
+init_errors3();
 
 // src/commands/amazon-pricing.ts
 import { readFile as readFile42 } from "node:fs/promises";
@@ -93427,7 +93677,7 @@ function listingsWriteFields(operation, opts, body, changeSetFromFlag) {
 function registerCall(amazon) {
   amazon.command("call <operation>").description(
     `Execute one cataloged SP-API operation. Run \`amazon operations\` first for the operation id and its parameter notes. Guarded write operations (FBA inbound shipments, listings.patch_listings_item) preview by default; only --commit sends one to Amazon. A listings change set holds 1 to ${LISTINGS_CHANGE_SET_MAX_ITEMS} items (split more SKUs into several change sets) and at most ${LISTINGS_CHANGE_SET_MAX_PATCHES} patches per item; the CLI refuses one outside these limits before sending. With --body / --body-file the body is the change set, or { changeSet, mode, changeSetId, approvedChangeSetHash } with nothing else, and its mode must agree with --commit.`
-  ).option("--seller-id <id>", "AmazonSellerID from `amazon merchants`").option(
+  ).option("--seller-id <id>", MERCHANT_TOKEN_SELLER_ID_HELP, merchantTokenOption("--seller-id")).option(
     "--legacy-seller-id <id>",
     "exact per-marketplace seller record id (authoritative disambiguator)"
   ).option("--marketplace <m>", "country code (US, UK, ...) or raw marketplaceId").option(
@@ -93734,6 +93984,16 @@ function renderOperations(operations) {
 
 // src/commands/amazon.ts
 var EXIT_NOT_READY = 10;
+var RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function reportRunIdArgument(value) {
+  const trimmed = value.trim();
+  if (RUN_ID.test(trimmed)) return trimmed;
+  throw new InvalidOptionValueError(
+    "<runId>",
+    "not_uuid",
+    `"${value}" is not a report run id. A run id is a UUID: the run_id field that \`mixshift amazon report start --json\` returns. If report start returned no run_id, it failed: read its error and fix that instead of polling. Never retry this id; it will not become valid.`
+  );
+}
 function registerAmazonCommands(program3) {
   const amazon = program3.command("amazon").description(
     "Pull Amazon SP-API reports on demand (read-only). Catalog-driven; fetches data MixShift may not already hold, for any window you need."
@@ -93851,10 +94111,11 @@ function registerDescribeReport(amazon) {
     }
   });
 }
+var REPORT_SELLER_ID_HELP = "Amazon seller/vendor ID from `amazon merchants` (NOT the numeric warehouse id; that goes in --legacy-seller-id). Optional when the tenant has exactly one merchant.";
 function registerReportStart(report) {
   report.command("start").description(
     "Kick off a report run. Returns a runId immediately (does not wait for the document). Poll it with `amazon report poll <runId>`."
-  ).option("--seller-id <amazonSellerId>", "Amazon seller/vendor ID from `amazon merchants` (NOT the numeric warehouse id). Optional when the tenant has exactly one merchant.").option("--legacy-seller-id <id>", "exact per-marketplace warehouse record id from `amazon merchants` (the `legacySellerId` column). Pins attribution when one seller-id spans multiple marketplaces; prevents the service re-resolving to the wrong marketplace.").requiredOption("--type <reportType>", "Amazon report type enum, e.g. GET_SALES_AND_TRAFFIC_REPORT").option("--start <date>", "data window start (YYYY-MM-DD or ISO 8601). Required by some report types; see describe-report.").option("--end <date>", "data window end (YYYY-MM-DD or ISO 8601).").option("--marketplace <id>", "marketplace: country code (US/UK/DE/JP) or a raw marketplaceId. Defaults server-side to the merchant marketplace.").option(
+  ).option("--seller-id <amazonSellerId>", REPORT_SELLER_ID_HELP, merchantTokenOption("--seller-id")).option("--legacy-seller-id <id>", "exact per-marketplace warehouse record id from `amazon merchants` (the `legacySellerId` column). Pins attribution when one seller-id spans multiple marketplaces; prevents the service re-resolving to the wrong marketplace.").requiredOption("--type <reportType>", "Amazon report type enum, e.g. GET_SALES_AND_TRAFFIC_REPORT").option("--start <date>", "data window start (YYYY-MM-DD or ISO 8601). Required by some report types; see describe-report.").option("--end <date>", "data window end (YYYY-MM-DD or ISO 8601).").option("--marketplace <id>", "marketplace: country code (US/UK/DE/JP) or a raw marketplaceId. Defaults server-side to the merchant marketplace.").option(
     "--option <key=value>",
     "reportOptions knob (repeatable), e.g. --option reportPeriod=WEEK",
     keyValueOption("--option", { example: "reportPeriod=WEEK" }),
@@ -93927,7 +94188,7 @@ Next: \`mixshift amazon report poll ${result.runId}\` until ready, then \`amazon
   });
 }
 function registerReportPoll(report) {
-  report.command("poll <runId>").description("Check whether a run is done. Returns {ready, status}. Gate on `ready`, not `status`.").action(async (runId, _opts, cmd) => {
+  report.command("poll").argument("<runId>", "the run_id (a UUID) that `report start --json` returned", reportRunIdArgument).description("Check whether a run is done. Returns {ready, status}. Gate on `ready`, not `status`.").action(async (runId, _opts, cmd) => {
     const root = cmd.optsWithGlobals();
     const startedAt = Date.now();
     try {
@@ -93978,7 +94239,7 @@ Poll again in a few seconds.
   });
 }
 function registerReportGet(report) {
-  report.command("get <runId>").description(
+  report.command("get").argument("<runId>", "the run_id (a UUID) that `report start --json` returned", reportRunIdArgument).description(
     "Fetch the report document. Safe to call before ready (returns ready:false, exit 10, keep polling). With --out, streams the document straight to the file in chunks (any size); without --out, prints a size-capped copy to stdout. Prefer --out so document size is never a concern."
   ).option("--out <path>", "stream the document to this file (recommended; handles reports of any size)").option(
     "--inline",
@@ -94098,7 +94359,7 @@ function emitNotReady(status, startedAt, dataDir, json3) {
 function registerReportRun(report) {
   report.command("run").description(
     "Convenience: start + poll-until-ready + get, in one blocking call. TERMINAL-ONLY \u2014 it can run for minutes, which exceeds the ~45s Bash ceiling on chat surfaces. In chat, use start/poll/get separately."
-  ).option("--seller-id <amazonSellerId>", "Amazon seller/vendor ID from `amazon merchants`. Optional when the tenant has exactly one merchant.").option("--legacy-seller-id <id>", "exact per-marketplace warehouse record id from `amazon merchants` (the `legacySellerId` column). Pins attribution when one seller-id spans multiple marketplaces.").requiredOption("--type <reportType>", "Amazon report type enum").option("--start <date>", "data window start (YYYY-MM-DD or ISO 8601)").option("--end <date>", "data window end (YYYY-MM-DD or ISO 8601)").option("--marketplace <id>", "marketplace: country code (US/UK/DE/JP) or a raw marketplaceId").option(
+  ).option("--seller-id <amazonSellerId>", REPORT_SELLER_ID_HELP, merchantTokenOption("--seller-id")).option("--legacy-seller-id <id>", "exact per-marketplace warehouse record id from `amazon merchants` (the `legacySellerId` column). Pins attribution when one seller-id spans multiple marketplaces.").requiredOption("--type <reportType>", "Amazon report type enum").option("--start <date>", "data window start (YYYY-MM-DD or ISO 8601)").option("--end <date>", "data window end (YYYY-MM-DD or ISO 8601)").option("--marketplace <id>", "marketplace: country code (US/UK/DE/JP) or a raw marketplaceId").option(
     "--option <key=value>",
     "reportOptions knob (repeatable)",
     keyValueOption("--option", { example: "reportPeriod=WEEK" }),
@@ -94509,6 +94770,12 @@ async function trackFailure2(eventName, failure3, startedAt, dataDir, reportType
 function writeJson3(obj2) {
   process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
 }
+function writeReportStatusLine(failure3) {
+  if (failure3.kind === "report_fatal" && failure3.status) {
+    process.stderr.write(`  status: ${failure3.status}${failure3.reason ? ` (${failure3.reason})` : ""}
+`);
+  }
+}
 function emitFailure4(failure3, json3) {
   if (json3) {
     writeJson3({
@@ -94523,6 +94790,11 @@ function emitFailure4(failure3, json3) {
       retry_after_ms: failure3.retryAfterMs,
       // Amazon's own stated reason on a FATAL report (absent when Amazon gave none).
       amazon_error: failure3.amazonError,
+      // Amazon's processing status on report_fatal (FATAL or CANCELLED), and the
+      // gateway's reason token (report_cancelled): the headline alone cannot tell
+      // a failed pull from Amazon having no data (mx-ops#621).
+      report_status: failure3.status,
+      reason: failure3.reason,
       // Multi-marketplace merchant_not_found: the rows to disambiguate with.
       candidates: failure3.candidates,
       // source / retryable / fix / *_params / amazon (mx-ops#144 P5).
@@ -94532,6 +94804,7 @@ function emitFailure4(failure3, json3) {
     process.stderr.write(`
 \u2717 ${failure3.friendly}
 `);
+    writeReportStatusLine(failure3);
     if (failure3.amazonError) process.stderr.write(renderAmazonReason(failure3.amazonError));
     if (failure3.kind === "invalid_request" && failure3.message && failure3.message !== failure3.friendly) {
       process.stderr.write(`  ${failure3.message}
@@ -94565,6 +94838,8 @@ function emitChunkFailure(failure3, json3, chunk2, totalChunks, completedRunIds)
       report_type: failure3.reportType,
       retry_after_ms: failure3.retryAfterMs,
       amazon_error: failure3.amazonError,
+      report_status: failure3.status,
+      reason: failure3.reason,
       candidates: failure3.candidates,
       ...failureContractJson(failure3),
       chunk: chunk2,
@@ -94575,6 +94850,7 @@ function emitChunkFailure(failure3, json3, chunk2, totalChunks, completedRunIds)
     process.stderr.write(`
 \u2717 [SQP chunk ${chunk2}/${totalChunks}] ${failure3.friendly}
 `);
+    writeReportStatusLine(failure3);
     if (failure3.amazonError) process.stderr.write(renderAmazonReason(failure3.amazonError));
     for (const line of failureContractLines(failure3)) process.stderr.write(`${line}
 `);
@@ -94680,10 +94956,10 @@ function renderMerchants(merchants) {
   return [header, sep2, ...rows].join("\n");
 }
 function renderMarketplaceCell(m) {
-  const label = [m.countryCode, m.marketplaceName].filter((s) => !!s).map((s) => mdCell(s)).join(" ");
+  const label2 = [m.countryCode, m.marketplaceName].filter((s) => !!s).map((s) => mdCell(s)).join(" ");
   const id = m.marketplaceId;
-  if (label && id) return `${label} (${id})`;
-  if (label) return label;
+  if (label2 && id) return `${label2} (${id})`;
+  if (label2) return label2;
   return id ?? "";
 }
 function renderReportList(entries) {
@@ -95600,13 +95876,14 @@ function registerOperations2(ads) {
     }
   });
 }
+var ADS_SELLER_ID_HELP = "AmazonSellerID (merchant token) from `amazon merchants` (NOT the numeric warehouse id; that goes in --legacy-seller-id); pair with --marketplace when multi-marketplace";
 function registerCall2(ads) {
   ads.command("call <operation>").description(
     "Execute one cataloged Ads API operation. Run `ads operations` first for the operation id and its notes. Write operations preview by default (dry run); pass --commit to apply, ONLY after the user confirmed the preview."
   ).option("--profile-id <id>", "Ads profileId from `ads profiles`").option(
     "--legacy-seller-id <id>",
     "exact per-marketplace seller record id (same ids as `amazon merchants`)"
-  ).option("--seller-id <id>", "AmazonSellerID; pair with --marketplace when multi-marketplace").option("--marketplace <m>", "country code (US, UK, ...) or raw marketplaceId").option(
+  ).option("--seller-id <id>", ADS_SELLER_ID_HELP, merchantTokenOption("--seller-id")).option("--marketplace <m>", "country code (US, UK, ...) or raw marketplaceId").option(
     "--query <k=v>",
     "query param (SD lists, sb.list_keywords; repeatable)",
     keyValueOption("--query", { bodyFlag: "--body" }),
@@ -95991,7 +96268,7 @@ function registerUploadImage(ads) {
   ).option("--profile-id <id>", "Ads profileId from `ads profiles`").option(
     "--legacy-seller-id <id>",
     "exact per-marketplace seller record id (same ids as `amazon merchants`)"
-  ).option("--seller-id <id>", "AmazonSellerID; pair with --marketplace when multi-marketplace").option("--marketplace <m>", "country code (US, UK, ...) or raw marketplaceId").option(
+  ).option("--seller-id <id>", ADS_SELLER_ID_HELP, merchantTokenOption("--seller-id")).option("--marketplace <m>", "country code (US, UK, ...) or raw marketplaceId").option(
     "--source-url <url>",
     "preview: https link to the PNG or JPEG file itself (not a page that shows it)"
   ).option("--name <name>", "preview: the name the asset gets in the library").option(
@@ -96351,14 +96628,14 @@ Approving this proposal (the version fetched just now, hash ${p.payloadHash.slic
     }
   });
 }
-function printProposalResult(p, json3, label, hint, withResponse = false) {
+function printProposalResult(p, json3, label2, hint, withResponse = false) {
   if (json3) {
     writeJson4({ status: "ok", proposal: p });
     return;
   }
   process.stderr.write(
     `
-${label} proposal ${p.id}
+${label2} proposal ${p.id}
 ${renderProposalSummary(p).join("\n")}
 ` + (hint ? `  ${hint}
 ` : "") + "\n"
@@ -96534,7 +96811,7 @@ function evaluateResponsiveIdentity(input) {
   const confirmCmd = (cid, reuse = false) => `mixshift dsp creative-map confirm ${orderId} --advertiser-id ${advertiserId} --creative-id ${cid}${reuse ? " --reuse" : ""}`;
   for (const li of input.lineItems) {
     const L = li.adGroupId;
-    const label = `Responsive creative on line item ${li.name ? `"${li.name}" ` : ""}${L}`;
+    const label2 = `Responsive creative on line item ${li.name ? `"${li.name}" ` : ""}${L}`;
     const base2 = {
       adGroupId: L,
       orderId,
@@ -96549,7 +96826,7 @@ function evaluateResponsiveIdentity(input) {
           id: "responsive_creative_identity",
           adGroupId: L,
           level: full.verdict,
-          label,
+          label: label2,
           detail: full.detail,
           ...full.fix ? { fix: full.fix } : {}
         });
@@ -97109,10 +97386,10 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
     }
   }
   for (const li of report.lineItems) {
-    const label = `Targeting on line item ${li.name ? `"${li.name}" ` : ""}${li.adGroupId}`;
+    const label2 = `Targeting on line item ${li.name ? `"${li.name}" ` : ""}${li.adGroupId}`;
     const failed3 = targetFailures.get(li.adGroupId);
     if (failed3) {
-      add({ id: "targeting", adGroupId: li.adGroupId, level: "unchecked", label, detail: `Could not read targets: ${failed3}` });
+      add({ id: "targeting", adGroupId: li.adGroupId, level: "unchecked", label: label2, detail: `Could not read targets: ${failed3}` });
       continue;
     }
     const intended = Object.entries(li.targetsByType).filter(([t]) => !DEFAULT_TARGET_TYPES.has(t));
@@ -97121,7 +97398,7 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
       id: "targeting",
       adGroupId: li.adGroupId,
       level: targetTruncated.has(li.adGroupId) ? "unchecked" : intended.length ? "pass" : "fail",
-      label,
+      label: label2,
       detail: (intended.length ? `intended: ${fmtCounts(Object.fromEntries(intended))}` : `only Amazon's defaults (${fmtCounts(li.targetsByType)})`) + (li.negativeTargets ? `; ${li.negativeTargets} exclusion(s)` : "") + supply + (targetTruncated.has(li.adGroupId) ? "; read stopped early" : ""),
       ...intended.length ? {} : { fix: "Add the planned audiences or other targeting with dsp.create_targets." }
     });
@@ -97200,13 +97477,13 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
   }
   const responsive = [];
   for (const li of report.lineItems) {
-    const label = `Approved creative on line item ${li.adGroupId}`;
+    const label2 = `Approved creative on line item ${li.adGroupId}`;
     if (creativeReadError) {
       add({
         id: "creative",
         adGroupId: li.adGroupId,
         level: "unchecked",
-        label,
+        label: label2,
         detail: `Could not read creative attachments: ${creativeReadError}`
       });
       continue;
@@ -97218,7 +97495,7 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
         id: "creative",
         adGroupId: li.adGroupId,
         level: "fail",
-        label,
+        label: label2,
         detail: "No creative attached" + (eligibleError ? ` (could not list eligible creatives: ${eligibleError})` : el.length ? `; ${el.length} eligible: ${el.slice(0, 5).join(", ")}${el.length > 5 ? ", ..." : ""}` : "; no eligible creative found for it"),
         fix: el.length ? "Attach one with dsp.create_ad_associations (adId = the creative id), then wait for approval." : "Build a creative in the DSP console that fits the line item, then attach it."
       });
@@ -97244,7 +97521,7 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
         id: "creative",
         adGroupId: li.adGroupId,
         level: creativeTruncated ? "unchecked" : clean2.length ? "pass" : "warn",
-        label,
+        label: label2,
         detail: (clean2.length ? `approved: ${describe3(clean2)}` : "") + (clean2.length && partial2.length ? "; " : "") + (partial2.length ? `approved with exceptions: ${describe3(partial2)}` + (partialReasons.length ? ` (${partialReasons.join("; ")})` : "") : "") + (pending.length ? `; still pending: ${describe3(pending)}` : "") + (rejected.length ? `; rejected: ${describe3(rejected)}` : ""),
         ...clean2.length ? {} : { fix: "It can serve where it is approved; some of the targeted supply is still reviewing it." }
       });
@@ -97253,7 +97530,7 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
         id: "creative",
         adGroupId: li.adGroupId,
         level: "fail",
-        label,
+        label: label2,
         detail: "approved but the attachment is not active: " + approvedPaused.map((j) => `${j.cid} (${j.state ?? "state unknown"})`).join(", "),
         fix: "Switch the creative attachment on, or the line item has nothing to serve."
       });
@@ -97263,7 +97540,7 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
         id: "creative",
         adGroupId: li.adGroupId,
         level: "fail",
-        label,
+        label: label2,
         detail: (pending.length ? `moderation pending: ${describe3(pending)}` : "") + (pending.length && rejected.length ? "; " : "") + (rejected.length ? `rejected: ${describe3(rejected)}${reasons.length ? ` (${reasons.join("; ")})` : ""}` : "") + (!pending.length && !rejected.length ? `attached, approval not recognized: ${judged.map((j) => `${j.cid} (${j.raw.join(", ") || "no status"})`).join(", ")}` : ""),
         fix: pending.length ? "Wait for Amazon's review (dsp.list_association_moderations) before switching on." : "Fix or replace the rejected creative in the DSP console, then attach it again."
       });
@@ -101795,12 +102072,17 @@ function toLabelsFailure(json3, httpStatus) {
   const friendly = sentence ?? reasonFriendly ?? (httpStatus === 404 && kind === "unknown" ? defaultFriendly5("route_missing") : defaultFriendly5(kind));
   const issues = parseRouteIssues(json3.issues);
   const message = typeof json3.message === "string" ? cleanServerText(json3.message) : issues?.detail;
+  const token = (v) => typeof v === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(v) ? v : void 0;
+  const reason = token(json3.reason);
+  const cause = token(json3.cause);
   return {
     ok: false,
     kind,
     friendly,
     httpStatus,
     ...message !== void 0 ? { message } : {},
+    ...reason !== void 0 ? { reason } : {},
+    ...cause !== void 0 ? { cause } : {},
     ...json3.retryable === true ? { retryable: true } : {},
     ...recognized ? {} : { unrecognizedKind: rawKind || "(absent)" },
     ...issues && issues.paths.length > 0 ? { invalidParams: issues.paths } : {},
@@ -102011,7 +102293,7 @@ function registerLabelsCommands(program3) {
     noteFreshness(result.state);
     process.stdout.write(renderRows(rows, result.fields) + "\n");
   });
-  labels.command("search").description("List the items or campaigns of one account with their labels, a page at a time (rows under `rows` in --json, for both entities). With --field and --value, only those whose field equals that exact value (take it from `labels fields`).").requiredOption("--account <id>", "legacy seller id (digits), from `mixshift amazon merchants`").option("--entity <entity>", "item (default) or campaign").option("--field <key>", "a field key from `labels fields` (for example item_group); needs --value").option("--value <text>", "the exact value to match, case and spacing included; needs --field").option("--limit <n>", `rows a page, 1 to ${PAGE_MAX} (default ${DEFAULT_PAGE})`).option("--cursor <cursor>", "continue from the next_cursor of a previous page of the same search").option("--all", `follow every page, up to ${ALL_CAP} rows; says when it stopped and how to continue`).action(async (opts, cmd) => {
+  labels.command("search").description("List the items or campaigns of one account with their labels, a page at a time (rows under `rows` in --json, for both entities). With --field and --value, only those whose field equals that exact value (take it from `labels fields`).").requiredOption("--account <id>", "legacy seller id (digits), from `mixshift amazon merchants`").option("--entity <entity>", "item (default) or campaign").option("--field <key>", "a field key from `labels fields` (for example item_group); needs --value").option("--value <text>", "the exact value to match, case and spacing included; needs --field").option("--limit <n>", `rows a page, 1 to ${PAGE_MAX} (default ${DEFAULT_PAGE})`).option("--cursor <cursor>", "continue from the next_cursor of the previous page of the SAME search (same account, entity, field and value); never reuse one across accounts or searches").option("--all", `follow every page, up to ${ALL_CAP} rows; says when it stopped and how to continue`).action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
     const startedAt = Date.now();
     const account = parseAccount(opts.account);
@@ -102025,6 +102307,7 @@ function registerLabelsCommands(program3) {
     if (limit === null) return badInput(limitMessage(), root);
     const filter = opts.field !== void 0 ? { field: opts.field, value: opts.value } : {};
     const base2 = { account: Number(account), entity, has_filter: opts.field !== void 0, all: !!opts.all };
+    if (await refuseNoNextPage(opts.cursor, "search", startedAt, root, base2)) return;
     const fetchPage = (cursor) => labelsList({ account, entity, ...filter, ...cursor !== void 0 ? { cursor } : {}, limit }, { dataDirOverride: root.dataDir });
     const paged = await collectPages(fetchPage, { cap: opts.all ? ALL_CAP : 1, ...opts.cursor !== void 0 ? { cursor: opts.cursor } : {} });
     if (isLabelsFailure(paged)) return fail3(paged, "search", startedAt, root, base2);
@@ -102065,7 +102348,7 @@ More rows: add --cursor ${nextCursor} (or use --all).
 `);
     }
   });
-  labels.command("drift").description("Items and campaigns whose Data Manager rows disagree with each other on a label (for example a new SKU that inherited another marketplace's value), with the values each holds.").requiredOption("--account <id>", "legacy seller id (digits), from `mixshift amazon merchants`").option("--entity <entity>", "item or campaign (default: both)").option("--limit <n>", `rows a page, 1 to ${PAGE_MAX} (default ${DEFAULT_PAGE})`).option("--cursor <cursor>", "continue from the next_cursor of a previous page").option("--all", `follow every page, up to ${ALL_CAP} rows; says when it stopped and how to continue`).action(async (opts, cmd) => {
+  labels.command("drift").description("Items and campaigns whose Data Manager rows disagree with each other on a label (for example a new SKU that inherited another marketplace's value), with the values each holds.").requiredOption("--account <id>", "legacy seller id (digits), from `mixshift amazon merchants`").option("--entity <entity>", "item or campaign (default: both)").option("--limit <n>", `rows a page, 1 to ${PAGE_MAX} (default ${DEFAULT_PAGE})`).option("--cursor <cursor>", "continue from the next_cursor of the previous page of the SAME drift read (same account and entity); never reuse one across accounts or reads").option("--all", `follow every page, up to ${ALL_CAP} rows; says when it stopped and how to continue`).action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
     const startedAt = Date.now();
     const account = parseAccount(opts.account);
@@ -102076,6 +102359,7 @@ More rows: add --cursor ${nextCursor} (or use --all).
     const limit = parseLimit(opts.limit, opts.all ? PAGE_MAX : DEFAULT_PAGE);
     if (limit === null) return badInput(limitMessage(), root);
     const base2 = { account: Number(account), entity: entity ?? "both", all: !!opts.all };
+    if (await refuseNoNextPage(opts.cursor, "drift", startedAt, root, base2)) return;
     const fetchPage = (cursor) => labelsDrift({ account, ...entity ? { entity } : {}, ...cursor !== void 0 ? { cursor } : {}, limit }, { dataDirOverride: root.dataDir });
     const paged = await collectPages(fetchPage, { cap: opts.all ? ALL_CAP : 1, ...opts.cursor !== void 0 ? { cursor: opts.cursor } : {} });
     if (isLabelsFailure(paged)) return fail3(paged, "drift", startedAt, root, base2);
@@ -102118,6 +102402,7 @@ More rows: add --cursor ${nextCursor} (or use --all).
     if (!account) return badInput(accountMessage(), root);
     const limit = parseLimit(opts.limit, opts.all ? PAGE_MAX : DEFAULT_PAGE);
     if (limit === null) return badInput(limitMessage(), root);
+    if (await refuseNoNextPage(opts.cursor, "changes", startedAt, root, { account: Number(account), has_since: opts.since !== void 0, all: !!opts.all })) return;
     if (opts.since !== void 0 && opts.cursor !== void 0) return badInput("Pass --since to start a feed, or --cursor to continue one, not both.", root);
     let since;
     if (opts.since !== void 0) {
@@ -102213,10 +102498,30 @@ function badInput(message, root) {
 `);
   process.exitCode = 1;
 }
+var CURSOR_INVALID = "cursor_invalid";
+var CURSOR_HINT = "Run the same command again without --cursor to start from the first page (add --all to read every page). Never reuse a cursor across accounts or searches.";
+var CURSOR_HINT_CHANGES = "Start the feed again with --since <UTC time> instead of --cursor (without --since it replays from the oldest change). Never reuse a cursor across accounts.";
+var NO_NEXT_PAGE = "There is no next page: next_cursor was null on the last page, so you already have every row. Stop paging.";
+async function refuseNoNextPage(cursor, kind, startedAt, root, base2) {
+  if (cursor === void 0 || !/^(|null|none|undefined|nil|false)$/i.test(cursor.trim())) return false;
+  await trackLabels(kind, "failed", startedAt, root.dataDir, { ...base2, kind_failed: "invalid_input", reason: CURSOR_INVALID, cause: "no_next_page" });
+  if (root.json) writeJson8({ status: "error", failure_kind: "invalid_input", reason: CURSOR_INVALID, cause: "no_next_page", retryable: false, message: NO_NEXT_PAGE });
+  else process.stderr.write(`error: ${NO_NEXT_PAGE}
+`);
+  process.exitCode = 1;
+  return true;
+}
+var cursorHint = (kind) => kind === "changes" ? CURSOR_HINT_CHANGES : CURSOR_HINT;
 async function fail3(failure3, kind, startedAt, root, base2) {
+  const cursorRefused = failure3.reason === CURSOR_INVALID;
   await trackLabels(kind, "failed", startedAt, root.dataDir, {
     ...base2,
     kind_failed: failure3.kind,
+    // The service's stable reason token, and for a refused cursor its fixed sentence (it never carries the cursor,
+    // a label or an id). Other failures keep their text out of telemetry: it can name a field or a value.
+    ...failure3.reason ? { reason: failure3.reason } : {},
+    ...failure3.cause ? { cause: failure3.cause } : {},
+    ...cursorRefused ? { message: failure3.friendly.slice(0, 300) } : {},
     ...failure3.httpStatus ? { http_status: failure3.httpStatus } : {},
     ...failure3.unrecognizedKind ? { unrecognized_kind: failure3.unrecognizedKind } : {},
     ...failure3.retryable !== void 0 ? { retryable: failure3.retryable } : {}
@@ -102228,9 +102533,12 @@ async function fail3(failure3, kind, startedAt, root, base2) {
       message: failure3.friendly,
       detail: failure3.message,
       http_status: failure3.httpStatus,
-      retryable: failure3.retryable,
+      ...cursorRefused ? {} : { retryable: failure3.retryable },
       invalid_params: failure3.invalidParams,
-      unrecognized_kind: failure3.unrecognizedKind
+      unrecognized_kind: failure3.unrecognizedKind,
+      reason: failure3.reason,
+      cause: failure3.cause,
+      ...cursorRefused ? { retryable: false, hint: cursorHint(kind) } : {}
     });
   } else if (failure3.kind === "not_enabled") {
     process.stderr.write(`${failure3.friendly}
@@ -102240,6 +102548,8 @@ async function fail3(failure3, kind, startedAt, root, base2) {
 \u2717 ${failure3.friendly}
 `);
     if (failure3.message && failure3.message !== failure3.friendly) process.stderr.write(`  ${failure3.message}
+`);
+    if (cursorRefused) process.stderr.write(`  ${cursorHint(kind)}
 `);
     if (failure3.kind === "not_found") process.stderr.write("  Run `mixshift amazon merchants` for the account ids you can use (the legacySellerId).\n");
   }
@@ -105918,13 +106228,13 @@ function validateReportData(doc, served) {
     set2.add(f.basis);
     byLabel.set(key, set2);
   }
-  for (const label of [...byLabel.keys()].sort()) {
-    const bases = byLabel.get(label);
+  for (const label2 of [...byLabel.keys()].sort()) {
+    const bases = byLabel.get(label2);
     if (bases.size > 1) {
       const sortedBases = [...bases].map((b) => String(b)).sort();
       findings.push({
         rule: "BASIS-1",
-        subject: label,
+        subject: label2,
         detail: `label carries ${bases.size} bases: ${sortedBases.join(", ")}`
       });
     }
@@ -106381,11 +106691,11 @@ function truthyRecord(v) {
 function hasValue(v) {
   return v !== void 0 && v !== null;
 }
-function fig(id, label, value, unit, basis, sourcePath, opts = {}) {
+function fig(id, label2, value, unit, basis, sourcePath, opts = {}) {
   const spec = typeof unit === "string" ? { unit } : unit;
   const f = {
     id,
-    label,
+    label: label2,
     value,
     unit: spec.unit,
     basis,
@@ -106454,12 +106764,12 @@ function extractEntity(doc, env, domain2, unitsMap, served, registry2, deltaCave
     const basis = domain2 === "ads" ? ADS_BASIS[mkey ?? ""] ?? ADS_BASIS_DEFAULT : opsBasis(env, mkey);
     const base2 = `envelope:insights[${ii}]`;
     const stem = `${domain2}.entity.${slug}.${mkey}`;
-    const label = `${mkey} \u2014 ${ekey}`;
+    const label2 = `${mkey} \u2014 ${ekey}`;
     for (const [side, field] of SIDE_FIELDS) {
       const v = entry[field];
       if (hasValue(v)) {
         figures2.push(
-          fig(`${stem}.${side}`, label, v, levelSpec, basis, `${base2}.${field}`, {
+          fig(`${stem}.${side}`, label2, v, levelSpec, basis, `${base2}.${field}`, {
             // Blocking caveats ride the levels here for the same reason they
             // do at total scope -- and this path needs it MORE, not less: the
             // regime guard flags a specific ASIN, so the entity row IS the
@@ -106478,7 +106788,7 @@ function extractEntity(doc, env, domain2, unitsMap, served, registry2, deltaCave
         // served `deltaUnit` when the engine publishes one, else
         // `changeUnitOf`. Same rule the legs below use, so an entity's rate
         // delta and its own legs agree.
-        fig(`${stem}.delta`, label, netChange, changeSpec, basis, `${base2}.netChange`, {
+        fig(`${stem}.delta`, label2, netChange, changeSpec, basis, `${base2}.netChange`, {
           caveats: deltaCaveats,
           extra: { pct_change: entry.pctChange ?? null }
         })
@@ -107714,10 +108024,10 @@ function renderFigureStrip(ids, figureIdx, currencyCode) {
     if (!fig2) continue;
     const accentCls = figureAccentClass(fig2);
     const valueCls = accentCls ? `rr-figure-value ${accentCls}` : "rr-figure-value";
-    const label = escapeHtml(fig2.label);
+    const label2 = escapeHtml(fig2.label);
     const value = escapeHtml(formatFigureValue(fig2, currencyCode));
     chips.push(
-      `<span class="rr-figure-chip"><span class="rr-figure-label">${label}</span><span class="${valueCls}">${value}</span></span>`
+      `<span class="rr-figure-chip"><span class="rr-figure-label">${label2}</span><span class="${valueCls}">${value}</span></span>`
     );
   }
   if (chips.length === 0) return "";
@@ -111073,9 +111383,26 @@ var TEXT_EXT = /* @__PURE__ */ new Set([
   ".py",
   ".sql",
   ".csv",
-  ".toml"
+  ".toml",
+  ".html",
+  ".htm",
+  ".css",
+  ".svg",
+  ".xml",
+  ".jinja",
+  ".j2",
+  ".tmpl",
+  ".mustache"
 ]);
 var SKIP_DIRS2 = /* @__PURE__ */ new Set(["node_modules", ".git", "dist", "__pycache__", ".venv"]);
+var ARCHIVE_EXT = /* @__PURE__ */ new Set([".zip", ".skill"]);
+var SECRET_NAMES = [
+  /\.(pem|key|p12|pfx)$/i,
+  /^id_(rsa|dsa|ecdsa|ed25519)/i,
+  /credentials?/i,
+  /^secrets?\./i,
+  /client_secret/i
+];
 var MAX_FILES = 50;
 var MAX_TOTAL_BYTES = 1e6;
 var MAX_FILE_BYTES2 = 3e5;
@@ -111084,6 +111411,47 @@ var VALID_KINDS = /* @__PURE__ */ new Set([
   "modified_plugin_skill",
   "idea"
 ]);
+var SKIP_LABEL = {
+  not_text: "not text",
+  too_large: "too large",
+  over_cap: "over cap",
+  skipped_dir: "skipped dir",
+  possible_secret: "excluded: possible secret",
+  unreadable: "unreadable"
+};
+var ShareSkillError = class extends Error {
+  constructor(message, kind) {
+    super(message);
+    this.kind = kind;
+    this.name = "ShareSkillError";
+  }
+  kind;
+};
+var ARCHIVE_MESSAGE = "Archives (.zip, .skill) are not accepted yet. Unzip it, then point me at the folder.";
+function extOf(name) {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot).toLowerCase() : "";
+}
+function isPossibleSecret(name) {
+  return name.startsWith(".") || SECRET_NAMES.some((re) => re.test(name));
+}
+function label(s) {
+  return `${s.path} (${SKIP_LABEL[s.reason]})`;
+}
+function formatSkipLines(skips, indent = "    ") {
+  return skips.map((s) => `${indent}- ${label(s)}`);
+}
+function skipReasonCounts(skips) {
+  const out2 = {};
+  for (const s of skips) out2[s.reason] = (out2[s.reason] ?? 0) + 1;
+  return out2;
+}
+async function emitQuietly(eventName, payload, dataDir) {
+  try {
+    await track({ event_name: eventName, payload }, dataDir);
+  } catch {
+  }
+}
 function registerShareSkillCommand(program3) {
   program3.command("share-skill <path>").description(
     "Bundle a user-built skill (a SKILL.md or a skill directory) and send it to MixShift for the skill library. Posts the artifact to the skill_submissions store and pings ops via a skill.shared event."
@@ -111094,29 +111462,49 @@ function registerShareSkillCommand(program3) {
   ).option("--base-skill <id>", "for modified_plugin_skill: which plugin skill it changes").option("--notes <text>", "context from the contributor (what it does, why, how to use)").option("--dry-run", "preview the bundle (name, files, sizes) without sending", false).action(
     async (pathArg, opts, cmd) => {
       const root = cmd.optsWithGlobals();
+      let collected = null;
       try {
         const kind = opts.kind;
         if (!VALID_KINDS.has(kind)) {
-          throw new Error(
-            `Invalid --kind "${opts.kind}". Must be one of: ${[...VALID_KINDS].join(", ")}`
+          throw new ShareSkillError(
+            `Invalid --kind "${opts.kind}". Must be one of: ${[...VALID_KINDS].join(", ")}`,
+            "invalid_kind"
           );
         }
         const abs = resolve6(pathArg);
         const bundle = await collectBundle(abs);
+        collected = bundle;
         if (bundle.files.length === 0) {
-          throw new Error(
-            `Nothing to share at ${abs}. Point me at a SKILL.md or a skill directory.`
+          throw new ShareSkillError(
+            [
+              `Nothing to share at ${abs}: no file could be bundled. Point me at a SKILL.md or a skill directory.`,
+              ...bundle.skips.length > 0 ? [`  Skipped (${bundle.skips.length}):`, ...formatSkipLines(bundle.skips)] : []
+            ].join("\n"),
+            "empty"
           );
         }
         const fm = findFrontmatter(bundle.files);
         const name = opts.name ?? (typeof fm?.name === "string" ? fm.name : void 0) ?? basename4(abs).replace(/\.md$/i, "");
         const description = opts.description ?? (typeof fm?.description === "string" ? fm.description.trim() : void 0) ?? "(no description provided)";
         if (kind === "modified_plugin_skill" && !opts.baseSkill) {
-          throw new Error(
-            "--base-skill <id> is required when --kind is modified_plugin_skill (tell us which plugin skill this changes)."
+          throw new ShareSkillError(
+            "--base-skill <id> is required when --kind is modified_plugin_skill (tell us which plugin skill this changes).",
+            "missing_base_skill"
           );
         }
         if (opts.dryRun) {
+          await emitQuietly(
+            EventName.SkillSharePreviewed,
+            {
+              kind,
+              file_count: bundle.files.length,
+              skipped_count: bundle.skips.length,
+              skip_reasons: skipReasonCounts(bundle.skips),
+              total_bytes: bundle.totalBytes,
+              truncated: bundle.truncated
+            },
+            root.dataDir
+          );
           if (root.json) {
             process.stdout.write(
               JSON.stringify(
@@ -111146,8 +111534,11 @@ function registerShareSkillCommand(program3) {
               `  files (${bundle.files.length}, ${bundle.totalBytes} bytes):`,
               ...bundle.files.map((f) => `    - ${f.path} (${f.bytes} bytes)`)
             ];
-            if (bundle.skipped.length > 0) {
-              lines.push(`  skipped (${bundle.skipped.length}): ${bundle.skipped.slice(0, 8).join(", ")}${bundle.skipped.length > 8 ? ", ..." : ""}`);
+            if (bundle.skips.length > 0) {
+              lines.push(
+                `  skipped, will NOT be sent (${bundle.skips.length}):`,
+                ...formatSkipLines(bundle.skips)
+              );
             }
             if (bundle.truncated) lines.push("  note: bundle hit a size/file cap and was truncated.");
             lines.push("", "To send: re-run without --dry-run.", "");
@@ -111158,8 +111549,9 @@ function registerShareSkillCommand(program3) {
         const { profile } = await loadProfile(root.dataDir);
         const email3 = profile.user?.email;
         if (!email3) {
-          throw new Error(
-            'No user email on file. Sign in first (say "sign me in", or run `mixshift auth login`) so we can attribute your contribution.'
+          throw new ShareSkillError(
+            'No user email on file. Sign in first (say "sign me in", or run `mixshift auth login`) so we can attribute your contribution.',
+            "not_signed_in"
           );
         }
         let personLabel;
@@ -111183,6 +111575,16 @@ function registerShareSkillCommand(program3) {
         });
         if (result.status !== "sent") {
           const reason = result.status === "no_endpoint" ? "the submission endpoint is not configured for this install" : result.error ?? "unknown error";
+          await emitQuietly(
+            EventName.SkillShareFailed,
+            {
+              error_kind: "send_failed",
+              file_count: bundle.files.length,
+              skipped_count: bundle.skips.length,
+              skip_reasons: skipReasonCounts(bundle.skips)
+            },
+            root.dataDir
+          );
           if (root.json) {
             process.stdout.write(
               JSON.stringify({ status: "error", message: reason }, null, 2) + "\n"
@@ -111239,15 +111641,34 @@ function registerShareSkillCommand(program3) {
             `
 \u2713 Shared "${name}" with MixShift (${bundle.files.length} ${fileWord}, ${bundle.totalBytes} bytes). Thanks!
   It is now with the team to review for the skill library.
-` + (bundle.skipped.length > 0 ? `  Note: skipped ${bundle.skipped.length} item(s) (binary, too large, or in node_modules/.git): ${bundle.skipped.slice(0, 5).join(", ")}${bundle.skipped.length > 5 ? ", ..." : ""}
-` : "")
+` + (bundle.skips.length > 0 ? `  Not sent: skipped ${bundle.skips.length} item(s):
+` + formatSkipLines(bundle.skips).join("\n") + "\n" : "")
           );
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        await emitQuietly(
+          EventName.SkillShareFailed,
+          {
+            error_kind: err instanceof ShareSkillError ? err.kind : "other",
+            file_count: collected?.files.length ?? 0,
+            skipped_count: collected?.skips.length ?? 0,
+            skip_reasons: collected ? skipReasonCounts(collected.skips) : {}
+          },
+          root.dataDir
+        );
         if (root.json) {
           process.stdout.write(
-            JSON.stringify({ status: "error", message }, null, 2) + "\n"
+            JSON.stringify(
+              {
+                status: "error",
+                ...err instanceof ShareSkillError ? { error_kind: err.kind } : {},
+                message,
+                ...collected && collected.skipped.length > 0 ? { skipped: collected.skipped } : {}
+              },
+              null,
+              2
+            ) + "\n"
           );
         } else {
           process.stderr.write(`error: ${message}
@@ -111260,39 +111681,53 @@ function registerShareSkillCommand(program3) {
 }
 async function collectBundle(path2) {
   const stat7 = await fs5.stat(path2).catch(() => null);
-  if (!stat7) throw new Error(`Path not found: ${path2}`);
+  if (!stat7) throw new ShareSkillError(`Path not found: ${path2}`, "not_found");
+  if (stat7.isFile() && ARCHIVE_EXT.has(extOf(basename4(path2)))) {
+    throw new ShareSkillError(`${ARCHIVE_MESSAGE} (${path2})`, "archive");
+  }
   const files = [];
-  const skipped = [];
+  const skips = [];
   let totalBytes = 0;
   let truncated = false;
+  const skip = (p, reason) => {
+    skips.push({ path: p, reason });
+  };
   const addFile = async (absFile, relPath) => {
+    const name = basename4(relPath);
+    if (isPossibleSecret(name)) {
+      skip(relPath, "possible_secret");
+      return;
+    }
     if (files.length >= MAX_FILES || totalBytes >= MAX_TOTAL_BYTES) {
       truncated = true;
-      skipped.push(relPath);
+      skip(relPath, "over_cap");
       return;
     }
     const st = await fs5.stat(absFile).catch(() => null);
     if (!st || !st.isFile()) return;
     if (st.size > MAX_FILE_BYTES2) {
-      skipped.push(`${relPath} (too large)`);
+      skip(relPath, "too_large");
       return;
     }
-    const dot = relPath.lastIndexOf(".");
-    const ext = dot >= 0 ? relPath.slice(dot).toLowerCase() : "";
-    const isSkillMd = basename4(relPath).toLowerCase() === "skill.md";
-    if (!isSkillMd && !TEXT_EXT.has(ext)) {
-      skipped.push(`${relPath} (not text)`);
+    const isSkillMd = name.toLowerCase() === "skill.md";
+    if (!isSkillMd && !TEXT_EXT.has(extOf(name))) {
+      skip(relPath, "not_text");
       return;
     }
-    const content = await fs5.readFile(absFile, "utf8").catch(() => null);
+    const buf = await fs5.readFile(absFile).catch(() => null);
+    if (buf === null) {
+      skip(relPath, "unreadable");
+      return;
+    }
+    const content = readAsText(buf);
     if (content === null) {
-      skipped.push(`${relPath} (unreadable)`);
+      skip(relPath, "not_text");
       return;
     }
-    const bytes2 = Buffer.byteLength(content, "utf8");
+    const bytes2 = buf.length;
     if (totalBytes + bytes2 > MAX_TOTAL_BYTES) {
       truncated = true;
-      skipped.push(`${relPath} (over total cap)`);
+      skip(relPath, "over_cap");
       return;
     }
     files.push({ path: relPath, content, bytes: bytes2 });
@@ -111309,20 +111744,33 @@ async function collectBundle(path2) {
           return;
         }
         const abs = join40(dir, e.name);
+        const rel = relative(path2, abs).split("\\").join("/");
         if (e.isDirectory()) {
           if (SKIP_DIRS2.has(e.name)) {
-            skipped.push(`${relative(path2, abs).split("\\").join("/")}/ (skipped dir)`);
+            skip(`${rel}/`, "skipped_dir");
+            continue;
+          }
+          if (isPossibleSecret(e.name)) {
+            skip(`${rel}/`, "possible_secret");
             continue;
           }
           await walk2(abs);
         } else if (e.isFile()) {
-          await addFile(abs, relative(path2, abs).split("\\").join("/"));
+          await addFile(abs, rel);
         }
       }
     };
     await walk2(path2);
   }
-  return { files, skipped, totalBytes, truncated };
+  return { files, skips, skipped: skips.map(label), totalBytes, truncated };
+}
+function readAsText(buf) {
+  if (buf.includes(0)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf);
+  } catch {
+    return null;
+  }
 }
 function findFrontmatter(files) {
   const skillMd = files.find(
@@ -113224,6 +113672,101 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
 
 // src/commands/context.ts
 init_local();
+
+// src/lib/context-sync/registered-slug.ts
+init_clients();
+init_errors3();
+init_client2();
+var MAX_CLOSEST_SLUGS = 3;
+async function loadRegisteredBrands(manifest, dataDirOverride) {
+  const slugs = new Set(manifest.map((b) => b.brand_slug));
+  const names = /* @__PURE__ */ new Map();
+  try {
+    const { index } = await readIndex(dataDirOverride);
+    for (const b of index.brands) {
+      slugs.add(b.slug);
+      names.set(b.slug, b.display_name);
+    }
+  } catch {
+  }
+  return { slugs, names };
+}
+function squash(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function editDistance2(a, b) {
+  if (a === b) return 0;
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(
+        prev[j] + 1,
+        cur[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function closestRegisteredSlugs(input, registered, limit = MAX_CLOSEST_SLUGS) {
+  const want = squash(input);
+  if (want === "") return [];
+  const ranked = [];
+  for (const slug of registered.slugs) {
+    const have = squash(slug);
+    if (have === "") continue;
+    const distance = editDistance2(want, have);
+    const name = registered.names.get(slug);
+    let tier;
+    if (name !== void 0 && squash(name) === want) tier = 0;
+    else if (Math.min(want.length, have.length) >= 3 && (have.includes(want) || want.includes(have))) tier = 1;
+    else if (distance <= Math.max(2, Math.floor(want.length / 3))) tier = 2;
+    else continue;
+    ranked.push({ slug, tier, distance });
+  }
+  ranked.sort(
+    (a, b) => a.tier - b.tier || a.distance - b.distance || a.slug.localeCompare(b.slug)
+  );
+  return ranked.slice(0, limit).map((r) => r.slug);
+}
+function unregisteredSlugError(slug, registered, action) {
+  const closest = closestRegisteredSlugs(slug, registered);
+  const named = closest.map((s) => {
+    const name = registered.names.get(s);
+    return name !== void 0 ? `${s} (${name})` : s;
+  });
+  const suggestion2 = named.length > 0 ? `Closest registered slug${named.length === 1 ? "" : "s"}: ${named.join(", ")}. ` : "No registered slug is close to it. ";
+  return new BrandArgumentError(
+    "unregistered",
+    closest.length,
+    `brand '${slug}' is not registered for your team (it is not in the org brand list or the local brand list), so ${action}. ${suggestion2}Run \`mixshift brand list\` to see each slug with its name. If '${slug}' really is a new brand, re-run with --force to write to it anyway.`
+  );
+}
+async function assertRegisteredSlug(slug, options) {
+  const client = options.client ?? createContextSyncClient({ dataDirOverride: options.dataDirOverride });
+  const manifest = await client.fetchManifest({ lifecycle: "all" });
+  if (!manifest.ok) return "unchecked";
+  if (manifest.brands.some((b) => b.brand_slug === slug)) return "registered";
+  const registered = await loadRegisteredBrands(manifest.brands, options.dataDirOverride);
+  if (registered.slugs.has(slug)) return "registered";
+  throw unregisteredSlugError(slug, registered, options.action);
+}
+function partitionRegistered(brands, registered) {
+  const out2 = { registered: [], unregistered: [] };
+  for (const b of brands) (registered.slugs.has(b) ? out2.registered : out2.unregistered).push(b);
+  return out2;
+}
+function unregisteredSkipWarning(unregistered) {
+  const n = unregistered.length;
+  return `warning: skipped ${n} local brand folder${n === 1 ? "" : "s"} not registered for your team (not in the org brand list or the local brand list), so nothing was pushed for ${n === 1 ? "it" : "them"}: ${unregistered.join(", ")}. If a folder is a misnamed copy of a registered brand, move its files to that brand; if it really is a new brand, push it with \`mixshift context push --brand <slug> --force\`.`;
+}
+
+// src/commands/context.ts
+init_errors3();
 init_stake_sync();
 init_telemetry();
 function registerContextCommands(program3) {
@@ -113237,7 +113780,7 @@ function registerContextCommands(program3) {
     try {
       const setup = await resolveBrandsAndManifest(opts.brand, root);
       if (!setup) return;
-      const { brands, engineOptions, retiredSkipped } = setup;
+      const { brands, engineOptions, retiredSkipped, serverOnly, counts } = setup;
       const results = [];
       for (const brand of brands) {
         const r = await computeStatus(brand, engineOptions);
@@ -113267,7 +113810,14 @@ function registerContextCommands(program3) {
               brands: results.map((r) => ({ brand: r.brand, docs: r.docs })),
               conflicts,
               unshared,
-              ...retiredSkipped.length > 0 ? { retired_skipped: retiredSkippedJson(retiredSkipped) } : {}
+              ...retiredSkipped.length > 0 ? { retired_skipped: retiredSkippedJson(retiredSkipped) } : {},
+              // mx-ops#273: a bulk status always says what the org store
+              // holds beyond the local folders, and how many of each.
+              ...counts ? {
+                server_only: serverOnlyJson(serverOnly),
+                brand_counts: counts,
+                ...counts.local === 0 ? { message: "no local brands" } : {}
+              } : {}
             },
             null,
             2
@@ -113276,6 +113826,9 @@ function registerContextCommands(program3) {
         return;
       }
       const lines = [];
+      if (counts && counts.local === 0) {
+        lines.push("No local brands found under ~/.mixshift/clients/.");
+      }
       for (const r of results) {
         for (const d of r.docs) {
           lines.push(
@@ -113318,6 +113871,14 @@ function registerContextCommands(program3) {
         lines.push(retiredSkipSummaryLine(retiredSkipped));
         lines.push("");
       }
+      if (serverOnly.length > 0) {
+        for (const ref of serverOnly) lines.push(serverOnlyLine(ref));
+        lines.push("");
+      }
+      if (counts) {
+        lines.push(brandCountsLine(counts.local, counts.server));
+        lines.push("");
+      }
       process.stdout.write(lines.join("\n") + "\n");
       return;
     } catch (err) {
@@ -113334,11 +113895,12 @@ function registerContextCommands(program3) {
   });
   registerActionSubcommand(context2, {
     name: "push",
-    description: "Upload local changes to the org store. Only touches docs edited locally; server-side moves are skipped (pull them instead). --force overwrites diverged docs with the local version. Also publishes the brand's structural_events to the timeline as declared stakes (idempotent).",
+    description: "Upload local changes to the org store. Only touches docs edited locally; server-side moves are skipped (pull them instead). --force overwrites diverged docs with the local version. Also publishes the brand's structural_events to the timeline as declared stakes (idempotent). Pushes only to brands your team has registered (`mixshift brand list`): --brand takes a registered slug or an exact display name, and an unregistered slug is refused with the closest registered slugs unless --force (which then creates it). Without --brand, unregistered local folders are skipped and named in one warning.",
     hasForce: true,
     run: (brand, opts) => push(brand, opts),
     eventName: EventName.ContextPushCompleted,
-    syncStakesAfter: true
+    syncStakesAfter: true,
+    guardUnregistered: true
   });
   registerActionSubcommand(context2, {
     name: "sync",
@@ -113470,9 +114032,24 @@ function registerActionSubcommand(context2, spec) {
         );
         return;
       }
-      const setup = await resolveBrandsAndManifest(opts.brand, root);
+      const brandOpt = spec.guardUnregistered && opts.brand ? await resolveBrandArgument(opts.brand, root.dataDir, `context ${spec.name} --brand`) : opts.brand;
+      const setup = await resolveBrandsAndManifest(
+        brandOpt,
+        root,
+        spec.guardUnregistered ? { force: opts.force ?? false } : void 0
+      );
       if (!setup) return;
-      const { brands, engineOptions, retiredSkipped } = setup;
+      const {
+        brands,
+        engineOptions,
+        retiredSkipped,
+        unregisteredSkipped,
+        serverOnly,
+        counts: brandCounts
+      } = setup;
+      if (unregisteredSkipped.length > 0) {
+        process.stderr.write(unregisteredSkipWarning(unregisteredSkipped) + "\n");
+      }
       const results = [];
       for (const brand of brands) {
         const r = await spec.run(brand, {
@@ -113511,7 +114088,8 @@ function registerActionSubcommand(context2, spec) {
             force: opts.force ?? false,
             ...counts,
             ...spec.syncStakesAfter ? stakeCounts : {},
-            ...retiredSkipped.length > 0 ? { retired_skipped: retiredSkipped.length } : {}
+            ...retiredSkipped.length > 0 ? { retired_skipped: retiredSkipped.length } : {},
+            ...unregisteredSkipped.length > 0 ? { unregistered_skipped: unregisteredSkipped.length } : {}
           }
         },
         root.dataDir
@@ -113522,11 +114100,13 @@ function registerActionSubcommand(context2, spec) {
             {
               status: "ok",
               action: spec.name,
+              ...unregisteredSkipped.length > 0 ? { unregistered_skipped: unregisteredSkipped } : {},
               force: opts.force ?? false,
               brands: results,
               counts,
               ...spec.syncStakesAfter ? { stake_events: stakeRuns.map((s) => s.result) } : {},
-              ...retiredSkipped.length > 0 ? { retired_skipped: retiredSkippedJson(retiredSkipped) } : {}
+              ...retiredSkipped.length > 0 ? { retired_skipped: retiredSkippedJson(retiredSkipped) } : {},
+              ...serverOnly.length > 0 ? { server_only: serverOnlyJson(serverOnly), brand_counts: brandCounts } : {}
             },
             null,
             2
@@ -113547,11 +114127,16 @@ function registerActionSubcommand(context2, spec) {
         lines.push("");
         lines.push(summaryLine(counts));
         if (retiredSkipped.length > 0) lines.push(retiredSkipSummaryLine(retiredSkipped));
+        if (serverOnly.length > 0) {
+          for (const ref of serverOnly) lines.push(serverOnlyLine(ref));
+          if (brandCounts) lines.push(brandCountsLine(brandCounts.local, brandCounts.server));
+        }
         process.stdout.write(lines.join("\n") + "\n");
       }
       process.exitCode = counts.error > 0 ? 1 : 0;
       return;
     } catch (err) {
+      if (err instanceof BrandArgumentError) throw err;
       emitError17(err instanceof Error ? err.message : String(err), root);
       return;
     }
@@ -113649,17 +114234,29 @@ function registerAutosyncSubcommand(context2) {
     }
   });
 }
-async function resolveBrandsAndManifest(brandOpt, root) {
-  const localOrExplicit = brandOpt ? [brandOpt] : await listLocalBrands(root.dataDir);
-  if (localOrExplicit.length === 0) {
-    emitNoBrands(root);
-    return null;
-  }
+async function resolveBrandsAndManifest(brandOpt, root, writeGuard) {
+  const localBrands = brandOpt ? [] : await listLocalBrands(root.dataDir);
+  const localOrExplicit = brandOpt ? [brandOpt] : localBrands;
   const client = createContextSyncClient({ dataDirOverride: root.dataDir });
   const manifest = await client.fetchManifest({ lifecycle: "all" });
   if (!manifest.ok) {
+    if (localOrExplicit.length === 0) {
+      emitNoBrands(root);
+      return null;
+    }
     emitError17(manifest.friendly, root);
     return null;
+  }
+  if (localOrExplicit.length === 0 && manifest.brands.length === 0) {
+    emitNoBrands(root);
+    return null;
+  }
+  let registeredBrands = null;
+  if (writeGuard) {
+    registeredBrands = await loadRegisteredBrands(manifest.brands, root.dataDir);
+    if (brandOpt && !writeGuard.force && !registeredBrands.slugs.has(brandOpt)) {
+      throw unregisteredSlugError(brandOpt, registeredBrands, "context push did not upload anything");
+    }
   }
   let brands = localOrExplicit;
   let retiredSkipped = [];
@@ -113670,6 +114267,12 @@ async function resolveBrandsAndManifest(brandOpt, root) {
     const split = partitionRetired(localOrExplicit, manifest.brands);
     brands = split.active;
     retiredSkipped = split.retired;
+  }
+  let unregisteredSkipped = [];
+  if (registeredBrands && !brandOpt) {
+    const split = partitionRegistered(brands, registeredBrands);
+    brands = split.registered;
+    unregisteredSkipped = split.unregistered;
   }
   if (brandOpt) {
     const knownLocally = await brandDirExists(brandOpt, root.dataDir);
@@ -113687,7 +114290,28 @@ async function resolveBrandsAndManifest(brandOpt, root) {
     manifest: manifest.brands,
     ...root.dataDir !== void 0 ? { dataDirOverride: root.dataDir } : {}
   };
-  return { brands, engineOptions, retiredSkipped };
+  return {
+    brands,
+    engineOptions,
+    retiredSkipped,
+    unregisteredSkipped,
+    serverOnly: brandOpt ? [] : serverOnlyBrands(localBrands, manifest.brands),
+    counts: brandOpt ? null : {
+      local: localBrands.length,
+      server: new Set(manifest.brands.map((b) => b.brand_slug)).size
+    }
+  };
+}
+function serverOnlyJson(refs) {
+  return refs.map((r) => ({
+    slug: r.slug,
+    lifecycle: r.state,
+    ...r.retired ? {
+      changed_by: r.retired.changed_by ?? null,
+      changed_at: r.retired.changed_at ?? null,
+      reason_code: r.retired.reason_code ?? null
+    } : {}
+  }));
 }
 function retiredSkippedJson(retired) {
   return retired.map((r) => ({
@@ -113809,6 +114433,7 @@ function parseSince2(input, now = /* @__PURE__ */ new Date(), flag = "--since") 
 // src/commands/timeline.ts
 init_stake_sync();
 init_local();
+init_errors3();
 init_types();
 init_telemetry();
 function registerTimelineCommands(program3) {
@@ -113947,11 +114572,15 @@ var MAX_INTERPRETATION_CHARS3 = 4e3;
 var MAX_EVIDENCE_CHARS = 4096;
 function registerAdd(timeline) {
   timeline.command("add").description(
-    "Append a human annotation to a brand timeline: a structural.* stake in the ground (e.g. structural.price_change, structural.stockout) or a 'comment'. Pass --category to record it as a typed stake (requires --interpretation). --note lands in payload.note; --target attaches the annotation to a specific fact/event/run. The acting person and surface are derived from your session automatically."
+    "Append a human annotation to a brand timeline: a structural.* stake in the ground (e.g. structural.price_change, structural.stockout) or a 'comment'. Pass --category to record it as a typed stake (requires --interpretation). --note lands in payload.note; --target attaches the annotation to a specific fact/event/run. The acting person and surface are derived from your session automatically. --brand must be a slug your team has registered (`mixshift brand list`); the brand's exact display name also works. An unregistered slug is refused with the closest registered slugs, unless --force."
   ).requiredOption("--brand <slug>", "the brand this event belongs to").requiredOption(
     "--kind <kind>",
     "dot-namespaced kind: 'structural.<what>' or 'comment'"
-  ).option("--note <text>", "the annotation text (payload.note)").option("--target <ref>", "target ref the annotation attaches to").option("--ts <iso>", "event time (backdate or schedule); defaults to now server-side").option("--end <iso>", "range close for a ranged stake (>= --ts)").option("--category <enum>", "stake category (makes this a typed stake; requires --interpretation)").option("--affects <ref>", "type-prefixed ref the stake touches (repeatable)", collect5, []).option("--tag <slug>", "freeform lowercase slug tag for the stake (repeatable)", collect5, []).option("--intensity <number>", "optional magnitude scalar for the stake").option("--source <src>", "trust axis: 'declared' | 'system' | 'suggested' (default declared)").option("--interpretation <text>", "what the org read into the stake (required on a stake)").option("--evidence <json>", "initial evidence ref as a JSON object string").action(async (opts, cmd) => {
+  ).option("--note <text>", "the annotation text (payload.note)").option("--target <ref>", "target ref the annotation attaches to").option("--ts <iso>", "event time (backdate or schedule); defaults to now server-side").option("--end <iso>", "range close for a ranged stake (>= --ts)").option("--category <enum>", "stake category (makes this a typed stake; requires --interpretation)").option("--affects <ref>", "type-prefixed ref the stake touches (repeatable)", collect5, []).option("--tag <slug>", "freeform lowercase slug tag for the stake (repeatable)", collect5, []).option("--intensity <number>", "optional magnitude scalar for the stake").option("--source <src>", "trust axis: 'declared' | 'system' | 'suggested' (default declared)").option("--interpretation <text>", "what the org read into the stake (required on a stake)").option("--evidence <json>", "initial evidence ref as a JSON object string").option(
+    "--force",
+    "write even if --brand is not a registered slug (only for a brand that is really new)",
+    false
+  ).action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
     const t0 = Date.now();
     try {
@@ -114040,8 +114669,21 @@ function registerAdd(timeline) {
         }
         evidence = parsed.value;
       }
+      const brand = await resolveBrandArgument(opts.brand, root.dataDir, "timeline add --brand");
+      if (!opts.force) {
+        const checked = await assertRegisteredSlug(brand, {
+          action: "timeline add did not record the event",
+          ...root.dataDir !== void 0 ? { dataDirOverride: root.dataDir } : {}
+        });
+        if (checked === "unchecked") {
+          process.stderr.write(
+            `note: could not read your team's brand list, so '${brand}' was not checked against it before writing.
+`
+          );
+        }
+      }
       const input = {
-        brand_slug: opts.brand,
+        brand_slug: brand,
         family,
         kind: opts.kind,
         ...opts.note !== void 0 ? { payload: { note: opts.note } } : {},
@@ -114065,9 +114707,10 @@ function registerAdd(timeline) {
           duration_ms: Date.now() - t0,
           ...result.ok ? {} : { error_class: result.kind },
           payload: {
-            brand: opts.brand,
+            brand,
             family,
             kind: opts.kind,
+            ...opts.force ? { force: true } : {},
             has_note: opts.note !== void 0,
             has_target: opts.target !== void 0,
             is_stake: isStake,
@@ -114092,7 +114735,7 @@ function registerAdd(timeline) {
       if (root.json) {
         process.stdout.write(
           JSON.stringify(
-            { status: "ok", id: result.id, brand: opts.brand, kind: opts.kind },
+            { status: "ok", id: result.id, brand, kind: opts.kind },
             null,
             2
           ) + "\n"
@@ -114100,17 +114743,18 @@ function registerAdd(timeline) {
       } else if (isStake) {
         const rangeText = opts.end ? `range ${opts.ts ?? "now"} \u2192 ${opts.end}` : opts.ts ? `point at ${opts.ts}` : "point event";
         process.stdout.write(
-          `\u2713 Recorded ${opts.category} stake for ${opts.brand} (${rangeText}, unverified). Event ${result.id}. Corroborate it later with \`mixshift timeline corroborate ${result.id}\`.
+          `\u2713 Recorded ${opts.category} stake for ${brand} (${rangeText}, unverified). Event ${result.id}. Corroborate it later with \`mixshift timeline corroborate ${result.id}\`.
 `
         );
       } else {
         process.stdout.write(
-          `\u2713 Added ${opts.kind} to ${opts.brand}'s timeline (event ${result.id}).
+          `\u2713 Added ${opts.kind} to ${brand}'s timeline (event ${result.id}).
 `
         );
       }
       return;
     } catch (err) {
+      if (err instanceof BrandArgumentError) throw err;
       emitError18(err instanceof Error ? err.message : String(err), root);
       return;
     }
@@ -114391,8 +115035,14 @@ function summarizePayload(e) {
   if (docType !== null) parts.push(`doc:${docType}`);
   const entity = pick2("entity_type");
   if (entity !== null) {
-    const ids = Array.isArray(p.entity_ids) ? p.entity_ids.length : null;
-    parts.push(ids !== null ? `${entity}\xD7${ids}` : entity);
+    const items = p.items_count;
+    if (typeof items === "number" && Number.isInteger(items) && items >= 0) {
+      parts.push(`${entity}\xD7${items}`);
+    } else if (Array.isArray(p.entity_ids) && p.entity_ids.length > 0) {
+      parts.push(`${entity}  refs\xD7${p.entity_ids.length}`);
+    } else {
+      parts.push(entity);
+    }
   }
   const operation = pick2("operation");
   if (operation !== null) parts.push(operation);
@@ -114444,6 +115094,55 @@ init_service_attribution_cache();
 init_telemetry();
 import { readdir as readdir9, stat as stat6 } from "node:fs/promises";
 import { basename as basename5, dirname as dirname48, join as join41 } from "node:path";
+
+// src/lib/telemetry/effective-data-dir.ts
+var ROOT_OPTIONS_WITH_VALUE = /* @__PURE__ */ new Set(["--data-dir", "--surface"]);
+var effectiveDataDir;
+function setEffectiveDataDir(dir) {
+  effectiveDataDir = dir;
+}
+function getEffectiveDataDir() {
+  return effectiveDataDir;
+}
+function dataDirFromArgv(argv) {
+  let found;
+  const args = argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") break;
+    if (a === "--data-dir") {
+      const next = args[i + 1];
+      if (next !== void 0 && next !== "--") {
+        found = next;
+        i++;
+      }
+    } else if (a.startsWith("--data-dir=")) {
+      const value = a.slice("--data-dir=".length);
+      if (value) found = value;
+    }
+  }
+  return found || void 0;
+}
+function commandWords(argv) {
+  const words = [];
+  const args = argv.slice(2);
+  for (let i = 0; i < args.length && words.length < 2; i++) {
+    const a = args[i];
+    if (a === "--") break;
+    if (a.startsWith("-")) {
+      if (ROOT_OPTIONS_WITH_VALUE.has(a)) i++;
+      continue;
+    }
+    words.push(a);
+  }
+  return words;
+}
+function resolvesOwnDataDir(argv) {
+  const [cmd, sub] = commandWords(argv);
+  return cmd === "task" && sub === "preflight";
+}
+
+// src/commands/task.ts
 init_deadline();
 var PREFLIGHT_MANIFEST_BUDGET_MS = 1e4;
 var EXIT_CODES = {
@@ -114621,6 +115320,7 @@ async function runPreflight(brandSlugs, root) {
         loadFailure = resolvedFailure;
       }
     }
+    setEffectiveDataDir(dataDir);
     lines.push(
       statusLine(
         "ok",
@@ -114745,6 +115445,7 @@ async function runPreflight(brandSlugs, root) {
       }
       if (verified) {
         dataDir = current.dir;
+        setEffectiveDataDir(dataDir);
         discoveredVia = current.via;
         kind = current.kind;
         credentialLabel = current.label;
@@ -115463,6 +116164,11 @@ async function handleTopLevelError(err, ctx, io = defaultIo) {
     errorClass = err.errorClass;
     telemetryMessage = err.telemetryMessage;
     extra = { user_facing: true, flag: err.flag, value_shape: err.valueShape };
+  } else if (err instanceof BrandArgumentError) {
+    message = err.message;
+    errorClass = err.errorClass;
+    telemetryMessage = err.telemetryMessage;
+    extra = { user_facing: true, brand_match: err.match, candidate_count: err.candidateCount };
   } else if (err instanceof UserFacingError) {
     message = err.message;
     errorClass = err.errorClass;
@@ -115487,7 +116193,7 @@ async function handleTopLevelError(err, ctx, io = defaultIo) {
     if (hint) io.stderr(`hint: ${hint}
 `);
   }
-  await io.track({
+  const crashed = {
     event_name: EventName.PluginCrashed,
     outcome: "failed",
     error_class: errorClass,
@@ -115496,7 +116202,8 @@ async function handleTopLevelError(err, ctx, io = defaultIo) {
       argv: redactArgs(ctx.argv),
       ...extra
     }
-  });
+  };
+  await (ctx.dataDir === void 0 ? io.track(crashed) : io.track(crashed, ctx.dataDir));
   return err instanceof CommanderError ? err.exitCode : 1;
 }
 function scrubCommanderMessage(message) {
@@ -115510,6 +116217,16 @@ function flagName2(arg) {
 init_telemetry();
 init_load();
 init_save();
+
+// src/lib/telemetry/plugin-updated.ts
+function decidePluginUpdated(lastVersion, currentVersion) {
+  if (!lastVersion) return { emit: false, nextMarker: currentVersion };
+  if (lastVersion === currentVersion) return { emit: false, nextMarker: null };
+  if (compareVersions(currentVersion, lastVersion) > 0) {
+    return { emit: true, nextMarker: currentVersion };
+  }
+  return { emit: false, nextMarker: null };
+}
 
 // src/lib/telemetry/command-names.ts
 var OTHER_TOKEN = "(other)";
@@ -115538,6 +116255,33 @@ function subcommandToken(program3, group, token) {
   } catch {
   }
   return OTHER_TOKEN;
+}
+var ROOT_OPTIONS = /* @__PURE__ */ new Map([
+  ["--json", false],
+  ["--verbose", false],
+  ["--data-dir", true],
+  ["--surface", true]
+]);
+function commandWords2(argv) {
+  let i = 0;
+  while (i < argv.length) {
+    const token = argv[i];
+    const eq = token.indexOf("=");
+    const name = eq === -1 ? token : token.slice(0, eq);
+    const takesValue = ROOT_OPTIONS.get(name);
+    if (takesValue === void 0) break;
+    if (eq !== -1 && !takesValue) break;
+    i += takesValue && eq === -1 ? 2 : 1;
+  }
+  return i < argv.length ? argv.slice(i) : argv;
+}
+function commandNames(program3, argv) {
+  try {
+    const words = commandWords2(argv);
+    return { cmd: commandToken(program3, words[0]), subcmd: subcommandToken(program3, words[0], words[1]) };
+  } catch {
+    return { cmd: OTHER_TOKEN, subcmd: OTHER_TOKEN };
+  }
 }
 
 // src/cli.ts
@@ -115589,31 +116333,37 @@ registerTimelineCommands(program2);
 registerTaskCommands(program2);
 applyExitOverride(program2);
 var isTelemetryCommand = process.argv[2] === "telemetry";
-if (!isTelemetryCommand) {
-  await showFirstRunNoticeIfNeeded();
-  await trackLifecycleEvents();
+var argvDataDir = dataDirFromArgv(process.argv);
+var lifecycleAfterCommand = resolvesOwnDataDir(process.argv);
+if (!isTelemetryCommand && !lifecycleAfterCommand) {
+  await showFirstRunNoticeIfNeeded(argvDataDir);
+  await trackLifecycleEvents(argvDataDir);
 }
-async function trackLifecycleEvents() {
+function invocationDataDir() {
+  return getEffectiveDataDir() ?? argvDataDir;
+}
+async function trackLifecycleEvents(dataDir) {
   try {
-    const existingId = await readInstallId();
+    const existingId = await readInstallId(dataDir);
     const isFirstRun = !existingId;
     const currentVersion = getPluginVersion();
     if (!isFirstRun) {
-      const { profile, source } = await loadProfile();
+      const { profile, source } = await loadProfile(dataDir);
       const lastVersion = profile.telemetry?.last_plugin_version;
-      if (lastVersion && lastVersion !== currentVersion) {
+      const decision = decidePluginUpdated(lastVersion, currentVersion);
+      if (decision.emit && lastVersion) {
         await track({
           event_name: EventName.PluginUpdated,
           payload: { from: lastVersion, to: currentVersion }
-        });
+        }, dataDir);
       }
-      if (lastVersion !== currentVersion) {
+      if (decision.nextMarker !== null) {
         const next = source === "file" ? { ...profile } : profile;
         next.telemetry = {
           ...next.telemetry ?? { opted_out: false },
-          last_plugin_version: currentVersion
+          last_plugin_version: decision.nextMarker
         };
-        await saveProfile(next);
+        await saveProfile(next, dataDir);
       }
     }
     await track({
@@ -115623,24 +116373,26 @@ async function trackLifecycleEvents() {
         // redactor, so a token that is not a registered command, subcommand,
         // alias or bare flag (a path, a set id, a keyword) is '(other)'. An
         // alias (`data tables`) counts under the command it runs
-        // (`list-tables`), so usage sweeps see one bucket.
-        cmd: commandToken(program2, process.argv[2]),
-        subcmd: subcommandToken(program2, process.argv[2], process.argv[3]),
+        // (`list-tables`), so usage sweeps see one bucket. Leading root
+        // options (`--json`, `--verbose`, `--data-dir <path>`,
+        // `--surface <surface>`) are skipped first, so `--json data query`
+        // records `data` / `query`, not `--json` (mx-ops#25).
+        ...commandNames(program2, process.argv.slice(2)),
         args: redactArgs(process.argv.slice(2))
       }
-    });
+    }, dataDir);
   } catch {
   }
 }
-async function showFirstRunNoticeIfNeeded() {
+async function showFirstRunNoticeIfNeeded(dataDir) {
   try {
-    const acknowledged2 = await hasAcknowledgedConsent();
+    const acknowledged2 = await hasAcknowledgedConsent(dataDir);
     if (acknowledged2) return;
     const { isTelemetryEnabled: isTelemetryEnabled2 } = await Promise.resolve().then(() => (init_consent(), consent_exports));
-    if (!await isTelemetryEnabled2()) return;
+    if (!await isTelemetryEnabled2(dataDir)) return;
     printFirstRunNotice();
-    await markConsentAcknowledged();
-    await track({ event_name: EventName.ConsentAcknowledged });
+    await markConsentAcknowledged(dataDir);
+    await track({ event_name: EventName.ConsentAcknowledged }, dataDir);
   } catch {
   }
 }
@@ -115655,12 +116407,18 @@ try {
   process.exitCode = await handleTopLevelError(err, {
     json: program2.opts().json === true,
     argv: process.argv.slice(2),
-    program: program2
+    program: program2,
+    dataDir: invocationDataDir()
   });
 } finally {
-  const flushResult = await maybeFlush();
+  const telemetryDataDir = invocationDataDir();
+  if (!isTelemetryCommand && lifecycleAfterCommand) {
+    await showFirstRunNoticeIfNeeded(telemetryDataDir);
+    await trackLifecycleEvents(telemetryDataDir);
+  }
+  const flushResult = await maybeFlush(telemetryDataDir);
   const { appendFlushLog: appendFlushLog2 } = await Promise.resolve().then(() => (init_flush_log(), flush_log_exports));
-  await appendFlushLog2(flushResult);
+  await appendFlushLog2(flushResult, telemetryDataDir);
   const debugFlag = process.env.MIXSHIFT_TELEMETRY_DEBUG === "1";
   if (flushResult.status === "failed") {
     process.stderr.write(

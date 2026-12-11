@@ -3,6 +3,162 @@
 All notable changes to the `mixshift-ai` plugin are recorded here. This log
 starts at 0.5.39; earlier versions predate the changelog.
 
+## 0.8.25
+
+### Changed
+
+- **Everyone signs in as themselves, and signing in no longer asks for your work email.** MixShift organizations no longer share one team login: each person signs in as themselves with Sign in with Google or Sign in with Microsoft. Say "sign in to MixShift" and you get a sign-in link right away; the sign-in page works out who you are, so Claude no longer asks for your email first. The sign-in code now always comes with the link, because Google and Microsoft sign-in ask for it at the end. Someone with a work account on their organization's company domain who is not on its list yet can ask for access from the page that turns them away.
+
+- **Heads-up: past per-ASIN traffic is being filled in, so per-ASIN sessions and page views will rise.** The SKU-level Sales and Traffic report from Amazon lists an ASIN only on days it had an order, so days with sessions but no orders were not in per-ASIN traffic in MixShift data, while account totals always had them. Since December 9 the daily pull adds those days from the child-ASIN report as rows with a blank SKU and zero units, and a one-time fill back to January 1, 2026 started on December 11 and runs on weekday evenings until each account's history has landed. As it lands, past per-ASIN sessions and page views rise, and rates built on them, such as unit session percentage, go down, because the added days carry traffic but no orders. Rows for a real SKU do not change, and account totals do not change.
+
+- **Claude names the AMC app report behind a number you ask for.** When the advertiser is set up in the MixShift AMC app and one of its reports already gives the number, Claude says which report and which new-to-brand definition it uses, and still answers with that definition if you want it here. When its own query uses a different definition, it says so, so two numbers that sound alike are not compared as if they were the same.
+
+- **AMC answers now keep to one country.** An AMC instance covers a region, so a
+  US brand's instance can also hold its Canada data. Claude now filters every
+  report query to the country you mean, still counts page views and
+  add-to-carts, never adds amounts in different currencies, and says which
+  country and currency the numbers cover.
+
+- **Claude now says how far back Full-Funnel and Review Requests history goes.** In MixShift data, these two campaign types go back to when they first became available for your account (an account added more recently may start later). Claude reports a month before the first one MixShift holds as having no rows for them, not as zero spend, and no longer suggests that history stops about 60 days before your account was loaded. They are loaded at campaign level only, so ad group, keyword, target and search-term views still leave them out.
+
+- **Checking many listings now uses the paged search, not one call per SKU.** The
+  retail skill used to leave an assistant free to read each SKU with its own
+  listing call, which for a catalog-sized check ran past the request limit and
+  failed most calls as rate-limited. It now points a many-SKU check at the paged
+  listings search (20 SKUs per call) and says to wait out a rate limit instead of
+  resending the same call.
+
+- **A query that times out now also suggests a MixShift skill.** When a data query runs past the 60-second limit, the guidance now names a MixShift skill whose library query already answers the question, beside a shorter date window and fewer sellers.
+
+- **The privacy page now says how MixShift uses your activity to help you get set up.** If someone looks stuck partway through setup, MixShift may send them a service email offering help. Those emails are about your own setup, not marketing.
+
+### Added
+
+- **DSP builds now set the country on every video, audio and streaming TV line item, and ask how location is read.** Amazon no longer applies the advertiser's country by default to those line items, so one built without a location could serve and spend abroad. The launch plan now asks for each line item's country and its location basis (real-time location only, or real-time plus other signals). The build adds the country target, and the line item is not switched on without it. When a preview, the readiness check or a report shows a line item with no country set, or one already spending outside the advertiser's country, Claude shows where and how much and offers a fix you confirm first.
+
+### Fixed
+
+- **Sponsored Brands search terms now include theme targeting.** Search terms that came from Sponsored Brands theme targets ("keywords related to your brand" and "keywords related to your landing pages") were missing from MixShift search-term data, so Sponsored Brands search-term spend came in below campaign spend, by up to about a quarter on accounts that rely on themes. They now load every day, and the last 60 days (as far back as Amazon keeps this report) were filled in. Search-term data before early October 2026 still leaves theme traffic out and cannot be filled, so a jump in Sponsored Brands search-term spend or sales around early October mostly reflects this fix, not a change in performance. Campaign-level Sponsored Brands numbers were never affected.
+
+- **Creating an FBA inbound plan now takes each SKU's label and prep owners from its prep details.** The skill's example used to name you or your team as the label and prep owner for every SKU, so Amazon could refuse the whole plan for a SKU that needs no label or no prep. Your assistant now checks each SKU's prep details first and uses the owner Amazon allows, asking you only when more than one is allowed. When Amazon still refuses a plan for missing package dimensions, dangerous-goods information, a missing prep category or storage capacity, it now says what that means and what to do next.
+
+- **Asking for a brand's context by its name no longer ends in an internal error.** `mixshift brand context resolve` now takes a brand's display name with a space in it (such as "Acme Home"), in any case, as well as its slug. When the name matches no brand, or more than one, it stops with a usage error that lists the slugs to pass instead, rather than an "unsafe brand slug" crash. A slug works exactly as before.
+
+- **`mixshift context status` now names every brand your team's store holds, not only the
+  ones set up on this computer.** A brand with no folder here, whether retired or simply never
+  pulled, used to be left out without a word, so it could look gone while the server still kept
+  it. Status now lists each one with its state (`on the server only` or `retired`, with who
+  retired it and how to bring it back), prints how many brands are local and how many are on
+  the server, and still lists the server's brands when nothing is set up locally. With `--json`
+  these come back as `server_only` and `brand_counts`. Bulk `context sync`, `pull` and `push`
+  name the same brands they skip.
+
+- **The daily health check no longer reads a partly loaded day as a spend collapse.** When fewer campaigns than usual have loaded for a campaign type on the analysis day, the check now says the data is incomplete for that campaign type and names the dates, shows that day's spend, ad sales and ACoS as unavailable instead of $0.00, and makes no spend, ACoS or TACoS call for it. A new completeness check compares each campaign type's campaigns per day with its own last two weeks, so it also catches a gap that builds over several days rather than dropping to zero at once.
+
+- **Reading one DSP campaign or line item by id now has a documented, working
+  body.** The DSP skill shows that `dsp.list_campaigns` and `dsp.list_ad_groups`
+  take their id filters as plain arrays (`"adGroupIdFilter": ["<id>"]`), unlike
+  the `dsp.query_*` reads, and lists the body keys each accepts. A wrong shape or
+  an unknown key is now refused with a message naming the field, instead of
+  coming back with one unrelated row that looks like the answer.
+
+- **A wrong column name on four more tables now comes with the right one.** When a data
+  query names a date, name or money column that does not exist on `campaignmetric`,
+  `keywordtargetingmetric`, `mws_inventory_health` or `asinmetric` (for example
+  `ReportDate`, `SnapshotDate`, `TargetingText` or `DailyBudget`), the check that stops it
+  before it is sent now says which real column to use, and the table's description names
+  its date, name and money columns.
+
+- **Keyword bid review no longer cuts a keyword's bid on one unlucky click.** A
+  keyword with no orders in the last 30 days is now a bid-cut candidate only once
+  it has enough evidence: at least 10 clicks and spend of at least twice what one
+  order should cost at your ACoS target. Below that it goes to a new Watch List
+  with no bid change. You can set both numbers on the skill's confirm card. A cut
+  is also skipped when the keyword's last 7 days of spend are already under half
+  its 30-day pace, and made smaller when they are under that pace, and the row
+  says which.
+
+- **Keyword bid review now says how much of your ad spend it covered.** The review looks at Sponsored Products and Sponsored Brands keywords only. Its header and Bottom Line now state the share of the last 30 days of spend on enabled campaigns that it reviewed, and the share it did not (such as auto targets, product targets and Sponsored Display), with the amount on each. On some accounts most spend sits outside keywords, so a verdict on the keywords alone is not a verdict on the whole account. The keyword tables, recommended bids and verdict are unchanged.
+
+- **A labels search that keeps paging after the last page now stops with a plain message.** Passing `null`, `none` or an empty value as `--cursor` (what a script does when it feeds the last page's empty `next_cursor` back in) is now refused on your machine with "There is no next page", before any call, in `labels search`, `drift` and `changes`. A cursor from another account or search now fails with a message that names the cause and says to start again without it, and the `mx-labels` skill tells your assistant to use `--all`, never to write its own paging loop, and to stop at the first failure.
+
+- **A data pull that finds nothing now says so instead of reporting success.** When
+  every query in a skill's data pull comes back with no rows, the pull used to say
+  "Prefetch complete" and the skill carried on as if it had data, so you got an
+  empty result with no explanation. It now says the pull found no data, names the
+  empty queries, and lists what to check (brand and account, date window, whether
+  the data source is turned on and pulled, account type). The search term data pull
+  and search term harvest stop there and tell you, rather than reporting an empty
+  analysis as done. A pull where only some queries are empty still runs, and now
+  names the empty ones.
+
+- **A query the warehouse refuses for a bad value now says what kind of error it is.** A wrong date literal, a GROUP BY that does not cover a selected column, or a LIMIT inside an IN subquery now fails as `query_invalid`, and a bad date or time value names the literal. When one literal holds two dates, such as `'2026-10-01 2026-10-18'`, the message says to quote each date separately, so your assistant fixes the query instead of running it again.
+
+- **A report that Amazon cancelled now shows that it was cancelled.** Amazon cancels a report, usually without saying why, when it has no data for the request and window (or when a report it allows once in a set period was already requested). The plugin used to show the same failure line for that as for a report Amazon could not generate. It now prints the status under the failure (`status: CANCELLED`, or `report_status` and `reason` in `--json`), and Claude tells you what a cancellation usually means rather than reporting an access problem.
+
+- **Checking on an Amazon report with something that is not a run id now stops at once.**
+  When `report start` failed, an agent could carry on and check the report with a word
+  it read off the screen, such as `None` or `IN_QUEUE`, and get back a blank "not found"
+  over and over. `report poll` and `report get` now refuse anything that is not a run id
+  before contacting MixShift, and say where the real one is: the `run_id` that
+  `report start --json` returns, or, if it returned none, the start error to read instead.
+
+- **The runaway spend check no longer lists keywords that spent pennies with no
+  orders.** Its zero-conversion list compared each keyword only with its own
+  average, so a keyword that usually spends cents a day was flagged for spending
+  under a dollar, and an ordinary zero-order day counted as a problem. A keyword is
+  now listed only when it spent at least 5 yesterday (in your account's currency)
+  and its clicks would normally have brought in at least one order at its 30-day
+  conversion rate. Both numbers are on the calibration card, where you can change
+  them, and the report says how many keywords fell under them. The spend and ACoS
+  spike check now uses your account's sensitivity settings the way they are
+  stored, as percentile levels applied across your keywords, and it also leaves
+  out keywords under the spend minimum (skill 0.3.2).
+
+- **A scheduled task's usage settings now come from its own MixShift folder.** When a scheduled task's first step finds your MixShift folder in a fresh session, or a command is pointed at a folder with `--data-dir`, the plugin's usage events and the once-only usage notice now use that folder's settings. Before, a folder where you had turned usage tracking off could still send events, and the usage notice could show again on every scheduled run.
+
+- **A cancelled seller feedback report now reads as good news, not a failure.** The seller feedback
+  report from Amazon holds only negative and neutral (1 to 3 star) feedback, and Amazon cancels it
+  when there is none in the window. When the report comes back cancelled, Claude now says there was
+  no negative or neutral feedback in that window, instead of calling it a failure or an access
+  problem, and does not retry it.
+
+- **A numeric warehouse SellerID given to `--seller-id` on `amazon call`,
+  `ads call`, `ads upload-image` and `amazon report start` / `run` is now
+  refused before anything is sent.** These commands take the AmazonSellerID
+  (merchant token) there, and no merchant token is all digits, so a number
+  used to reach the service and come back as `merchant_not_found`. The CLI now
+  stops with the rerun to use instead (`--legacy-seller-id <the same number>`),
+  and each command's `--help` says the warehouse id goes in
+  `--legacy-seller-id`. The SP-API, report, Ads and data-explore skills say the
+  same.
+
+- **Settlement queries are steered to the date column that is fast.** `spapi_settlement`
+  has three date columns, and a filter on `Posted-date` or `Deposit-date` reads the whole
+  table, so fee and settlement audits on large sellers could run into the 60 second
+  limit however short the date range. `mixshift data describe spapi_settlement` now says
+  to filter on `Posted-date-time` with the numeric seller id, one month at a time on large
+  sellers, and notes that `Posted-date` can fall one day later, which can move rows near
+  a month boundary.
+
+- **Sharing a skill now sends its web and template files, and says what it left out.** `mixshift share-skill` used to drop a skill's .html, .css, .svg, .xml and template files as "not text". They are now sent when they are plain text. Files that are left out are named with the real reason (not text, too large, over the size cap, a skipped folder, or a possible secret), and the preview says when a file-count or size cap cut the list short. Dotfiles such as `.env` and key or credentials files are never sent. Pointing at a .zip or .skill file now tells you to unzip it and point at the folder, instead of "Nothing to share".
+
+- **`mixshift timeline list` now shows how many items a committed Ads change touched.**
+  The summary line for a commit used to count the campaign, ad group and keyword ids
+  found in the request and label that number as the item count, so 70 keywords added
+  across 9 ad groups read as `keywords×18`. It now shows the number of items in the
+  change set (`keywords×70`). Older entries recorded before the item count was stored
+  show their id count as `refs×N` instead, so it is not mistaken for an item count.
+  Nothing stored on the timeline is changed.
+
+- **Brand context and timeline events no longer split across two names.** `mixshift context push --brand` and `mixshift timeline add --brand` now check the slug against the brands your team has registered before writing. A slug that is not registered (for example one made from a brand's display name) is refused, nothing is written, and the message names the closest registered slugs. A display name with a space in it, in any case, writes to its registered slug. If the brand really is new, add `--force` to write anyway. Pushing every brand at once now skips folders that are not registered and names them in one warning.
+
+- **The "Updated" notice shows once per real update, even with two copies installed.** When
+  an older and a newer copy of the plugin both run on one computer (for example an
+  automation pinned to an older version next to your own up-to-date copy), switching between
+  them used to show "Updated" again each time the newer copy came back. It now shows only the
+  first time the newer version runs, and running the older copy no longer resets it.
+
 ## 0.8.24
 
 ### Added
@@ -59,7 +215,7 @@ starts at 0.5.39; earlier versions predate the changelog.
 
 - **Claude describes a new AMC lookalike audience the way Amazon actually stores it.** A lookalike reads back with a weekly refresh even though none was asked for, because Amazon sets that itself, and its name comes back with "AMC " in front. Claude now says so instead of reporting the refresh as your setting, does not add a second "AMC" to the name, and finds the audience by its stored name or id. The "keep it current" window setting is accepted on lookalikes.
 
-- **Full-Funnel and Review Requests ad spend is coming to MixShift data, and Claude uses it where it is loaded.** We are adding these two campaign types to MixShift data account by account, and expect every account to have them next week. Where an account has them, Claude counts that spend in totals, ACOS and TACOS without requesting a separate report. Until your account is loaded, totals for an account that runs these campaigns can still read low, and you can still ask Claude for Full-Funnel spend on demand.
+- **Full-Funnel and Review Requests ad spend is coming to MixShift data, and Claude uses it where it is loaded.** We are adding these two campaign types to MixShift data account by account. Where an account has them, Claude counts that spend in totals, ACOS and TACOS without requesting a separate report. Until your account is loaded, totals for an account that runs these campaigns can still read low, and you can still ask Claude for Full-Funnel spend on demand.
 
 - **Usage events now carry your sign-in.** When you are signed in to the same MixShift service the plugin reports to, your usage events carry your sign-in token, so MixShift can attribute them to you once its check is switched on. Nothing changes in what you do or see, events still send when you are signed out, and the privacy page describes it.
 
