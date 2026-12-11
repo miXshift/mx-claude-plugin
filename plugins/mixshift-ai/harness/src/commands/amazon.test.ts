@@ -699,6 +699,41 @@ describe('report.failed carries run_id for started<->failed correlation', () => 
   });
 });
 
+describe('report_fatal shows which way the report ended (mx-ops#621)', () => {
+  const cancelled = {
+    ok: false as const,
+    kind: 'report_fatal' as const,
+    friendly: 'Amazon cancelled this report. Amazon does that when it has no data for this request and date range.',
+    message: 'Report R1 ended in status CANCELLED.',
+    reportId: 'R1',
+    status: 'CANCELLED',
+    reason: 'cancelled_no_data',
+  };
+
+  it('--json carries report_status and reason', async () => {
+    vi.mocked(pollReport).mockResolvedValue(cancelled);
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
+    const out = lastJson();
+    expect(out.failure_kind).toBe('report_fatal');
+    expect(out.report_status).toBe('CANCELLED');
+    expect(out.reason).toBe('cancelled_no_data');
+  });
+
+  it('text mode prints a status line under the headline', async () => {
+    vi.mocked(pollReport).mockResolvedValue(cancelled);
+    await runCli('amazon', 'report', 'poll', RUN_UUID);
+    expect(stderrChunks.join('')).toContain('  status: CANCELLED (cancelled_no_data)\n');
+  });
+
+  it('a FATAL report says FATAL, with no no-data reason', async () => {
+    vi.mocked(pollReport).mockResolvedValue({ ...cancelled, status: 'FATAL', reason: undefined, friendly: 'Amazon could not generate this report (FATAL).' });
+    await runCli('amazon', 'report', 'poll', RUN_UUID, '--json');
+    const out = lastJson();
+    expect(out.report_status).toBe('FATAL');
+    expect(out.reason).toBeUndefined();
+  });
+});
+
 // ---------------------------------------------------------------------------
 // report poll|get refuse a run id that is not a UUID, before any gateway call
 // (mx-ops#184, #238). The ids below are the ones telemetry caught agents

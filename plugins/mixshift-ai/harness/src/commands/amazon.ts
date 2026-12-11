@@ -1214,6 +1214,11 @@ function emitFailure(failure: ReportFailure, json: boolean): void {
       retry_after_ms: failure.retryAfterMs,
       // Amazon's own stated reason on a FATAL report (absent when Amazon gave none).
       amazon_error: failure.amazonError,
+      // Amazon's processing status on report_fatal (FATAL or CANCELLED), and the
+      // gateway's reason token (cancelled_no_data): the headline alone cannot tell
+      // a failed pull from Amazon having no data (mx-ops#621).
+      report_status: failure.status,
+      reason: failure.reason,
       // Multi-marketplace merchant_not_found: the rows to disambiguate with.
       candidates: failure.candidates,
       // source / retryable / fix / *_params / amazon (mx-ops#144 P5).
@@ -1221,6 +1226,11 @@ function emitFailure(failure: ReportFailure, json: boolean): void {
     });
   } else {
     process.stderr.write(`\n✗ ${failure.friendly}\n`);
+    // Which way the report ended (mx-ops#621): CANCELLED is usually Amazon having
+    // no data, FATAL a failed pull; the headline is the same for both.
+    if (failure.kind === 'report_fatal' && failure.status) {
+      process.stderr.write(`  status: ${failure.status}${failure.reason ? ` (${failure.reason})` : ''}\n`);
+    }
     if (failure.amazonError) process.stderr.write(renderAmazonReason(failure.amazonError));
     // A refusal's detail says WHAT to change (a route schema miss has no
     // other text); other kinds keep their existing text output.
