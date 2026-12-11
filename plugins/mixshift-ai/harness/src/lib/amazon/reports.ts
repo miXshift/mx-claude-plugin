@@ -210,6 +210,9 @@ export interface ReportFailure {
   retryAfterMs?: number;
   reportId?: string;
   status?: string;
+  /** The gateway's low-cardinality reason token when it sent one (e.g. `report_cancelled` on a report Amazon
+   *  cancelled for lack of data, mx-ops#621). Token characters only; never free text. */
+  reason?: string;
   /** On `merchant_not_found` when the seller is multi-marketplace: the rows to
    *  choose from. Re-run report-start with one row's `legacySellerId` (or the
    *  matching `marketplace`). */
@@ -2007,6 +2010,7 @@ export function toReportFailure(
     retryAfterMs: numOrUndef(json.retryAfterMs) ?? numOrUndef(json.retry_after_ms),
     reportId: strOrUndef(json.reportId),
     status: strOrUndef(json.status),
+    reason: typeof json.reason === 'string' && CONTRACT_WORD.test(json.reason) ? json.reason : undefined,
     candidates: parseCandidates(json.candidates),
     httpStatus,
     ...(proposalId !== undefined ? { proposalId } : {}),
@@ -2362,9 +2366,11 @@ function defaultFriendly(kind: ReportFailureKind, surface?: AmazonSurface): stri
       );
     case 'report_fatal':
       return (
-        'Amazon could not generate this report (it returned a FATAL or ' +
-        'CANCELLED status). This usually means the report type does not apply ' +
-        'to this merchant, or the requested window is invalid.'
+        'Amazon did not produce this report. A FATAL status usually means the ' +
+        'report type does not apply to this merchant or the window is invalid; ' +
+        'a CANCELLED status usually means Amazon had no data for this request ' +
+        'and window, which is not an access problem. When a status line (or ' +
+        'report_status in --json) is shown, it says which.'
       );
     case 'host_unreachable':
       return (

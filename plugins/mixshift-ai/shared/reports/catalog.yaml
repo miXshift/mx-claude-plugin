@@ -783,10 +783,9 @@ reports:
       news, not a failure or an access problem: say "no negative or neutral feedback in this window", never "not
       supplied by Amazon". The same request returns the same answer until a 1 to 3 star rating arrives, so do not
       retry it. An access problem would be refused when the report is requested, not cancelled after processing.
-      The failure headline says FATAL for both outcomes; only the detail tells them apart. Read it with --json
-      (report poll <runId> --json; on a finished run this does not call Amazon again): "ended in status
-      CANCELLED" is this no-feedback case. If it says FATAL, or you cannot see the status, treat it as a failed
-      pull, not as no feedback.
+      The headline may not say which way the report ended, so read the status: the status: line under the
+      failure, or report_status in --json. CANCELLED is this no-feedback case. If it says FATAL, or no status is
+      shown, treat it as a failed pull, not as no feedback.
 
   # =========================================================================
   # Tax (VAT / GST)
