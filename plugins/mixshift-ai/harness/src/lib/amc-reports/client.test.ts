@@ -74,6 +74,21 @@ describe('startRun: a run start is never retried', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('a 503 amc_app_unavailable on a start is outcome_unknown: the gateway also sends it after a reset mid-request', async () => {
+    const fetchImpl = vi.fn(async () => jsonRes(503, { ok: false, kind: 'unavailable', error: 'The AMC app could not be reached.', code: 'amc_app_unavailable' }, { 'retry-after': '5' }));
+    const r = await startRun('R8', START, opts(fetchImpl as unknown as typeof fetch));
+    expect(r.ok === false && r.kind).toBe('outcome_unknown');
+    expect(r.ok === false && r.requestOutcome).toBe('unknown');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('a 503 with no code, or a body that is not JSON, on a start is outcome_unknown', async () => {
+    const a = await startRun('R8', START, opts(vi.fn(async () => jsonRes(503, {})) as unknown as typeof fetch));
+    expect(a.ok === false && a.kind).toBe('outcome_unknown');
+    const b = await startRun('R8', START, opts(vi.fn(async () => new Response('<html>Service Unavailable</html>', { status: 503 })) as unknown as typeof fetch));
+    expect(b.ok === false && b.kind).toBe('outcome_unknown');
+  });
+
   it('a 502 amc_assertion_rejected is a service error with nothing started', async () => {
     const fetchImpl = vi.fn(async () => jsonRes(502, { ok: false, kind: 'amc_assertion_rejected', error: 'The AMC app refused the gateway.', code: 'amc_assertion_rejected' }));
     const r = await startRun('R8', START, opts(fetchImpl as unknown as typeof fetch));
@@ -145,6 +160,12 @@ describe('reads', () => {
     expect(r.ok && r.retryAfter).toBe(5);
   });
 
+  it('getRun: a 503 amc_app_unavailable on a read is unavailable', async () => {
+    const fetchImpl = vi.fn(async () => jsonRes(503, { ok: false, kind: 'unavailable', code: 'amc_app_unavailable' }));
+    const r = await getRun('run_A', opts(fetchImpl as unknown as typeof fetch));
+    expect(r.ok === false && r.kind).toBe('unavailable');
+  });
+
   it('getRun: a GET 504 is a service error, never outcome_unknown', async () => {
     const fetchImpl = vi.fn(async () => jsonRes(504, { ok: false, kind: 'gateway_timeout' }));
     const r = await getRun('run_A', opts(fetchImpl as unknown as typeof fetch));
@@ -184,7 +205,11 @@ describe('classify', () => {
     expect(classify(400, 'invalid_window', true)).toBe('bad_request');
     expect(classify(408, 'body_timeout', true)).toBe('bad_request');
     expect(classify(429, undefined, false)).toBe('throttled');
-    expect(classify(503, 'amc_app_unavailable', true)).toBe('unavailable');
+    expect(classify(503, 'access_unverified', true)).toBe('unavailable');
+    expect(classify(503, 'gateway_unavailable', true)).toBe('unavailable');
+    expect(classify(503, 'amc_app_unavailable', true)).toBe('outcome_unknown');
+    expect(classify(503, 'amc_app_unavailable', false)).toBe('unavailable');
+    expect(classify(503, undefined, true)).toBe('outcome_unknown');
     expect(classify(503, 'something_new', true)).toBe('outcome_unknown');
     expect(classify(503, 'something_new', false)).toBe('unavailable');
     expect(classify(502, 'amc_app_bad_response', true)).toBe('outcome_unknown');
@@ -198,6 +223,8 @@ describe('filenameFrom', () => {
     expect(filenameFrom("attachment; filename*=UTF-8''R8%20A.csv")).toBe('R8_A.csv');
     expect(filenameFrom('attachment; filename="../../etc/passwd.csv"')).toBe('passwd.csv');
     expect(filenameFrom('attachment; filename="x.sh"')).toBeUndefined();
+    expect(filenameFrom('attachment; filename="CON.csv"')).toBeUndefined();
+    expect(filenameFrom('attachment; xfilename="a.csv"')).toBeUndefined();
     expect(filenameFrom(null)).toBeUndefined();
   });
 });

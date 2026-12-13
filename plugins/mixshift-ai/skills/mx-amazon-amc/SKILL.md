@@ -215,7 +215,8 @@ mixshift amc report csv <runId>
 - **Poll across turns** with `mixshift amc report get <runId>`, as for any AMC
   run: `queued` or `running` for a few minutes, then `complete` (tiles and
   tables) or `failed` (the app's error). Each check also advances the run; no
-  other call is needed.
+  other call is needed. A `failed` run is not a CLI failure: the call answers
+  `ok: true` with `status: "failed"` and exit 0, so read `status`.
 - `report get` prints the tiles and the first rows of each table and saves the
   whole run as JSON (the path is printed); read that file for more rows. Units
   are the app's: `pct` is a whole-number percent (12.5 means 12.5%), `money` is
@@ -232,7 +233,10 @@ mixshift amc report csv <runId>
 | `not_found` | 5 | No such report, run or advertiser for this organization. `amc reports` lists them. |
 | `not_ready` | 6 | `report csv` before the run finished. Check with `report get`. |
 | `throttled` / `unavailable` | 8 | Nothing was started. Try again after the wait it names. |
-| `outcome_unknown` | 9 | The start may have reached AMC. Never run it again before checking the Reports list. |
+| `outcome_unknown` | 9 | The start may have reached AMC (including "the AMC app could not be reached" on a start). Never run it again before checking the Reports list. |
+| `write_failed` | 10 | The run is fine; the file could not be saved. Pass `--out` with a folder you can write to. |
+| `host_unreachable` | 1 | The request never left this machine (no network, no DNS). Nothing was started; try again once the network is back. |
+| `service_error` | 1 | The MixShift service answered with an error. On a start it means nothing was started (the app refused the gateway); report it rather than retrying. |
 
 ## Prerequisites the user needs
 

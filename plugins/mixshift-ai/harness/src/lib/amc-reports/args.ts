@@ -7,7 +7,7 @@
  * `--time-zone` names another, so a run from Claude and a run from the app cover the same hours.
  */
 
-import { APP_TIME_ZONE, WINDOW_TYPES, type RunStart, type WindowType } from './client.js';
+import { APP_TIME_ZONE, WINDOW_TYPES, type CatalogOption, type RunStart, type WindowType } from './client.js';
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -96,9 +96,10 @@ export function parseWindow(flags: { window?: string; start?: string; end?: stri
 }
 
 /**
- * `--option key=value` (repeatable) and `--options-json '{...}'` into the report's option values. A whole
- * number becomes a number (the app's `int` options); everything else stays text (`choice` and `date`
- * options are text). The app refuses an option the report does not take, with the list it does.
+ * `--option key=value` (repeatable) and `--options-json '{...}'` into the report's option values. A
+ * `--option` value stays text here; coerceOptions turns it into a number only where the catalog says the
+ * option is an `int` (a `choice` whose values are digits stays text). `--options-json` keeps its JSON types.
+ * The app refuses an option the report does not take, with the list it does.
  */
 export function parseOptions(pairs: readonly string[] = [], jsonText?: string): Parsed<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
@@ -110,7 +111,10 @@ export function parseOptions(pairs: readonly string[] = [], jsonText?: string): 
       return { ok: false, error: '--options-json is not valid JSON.' };
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, error: '--options-json must be a JSON object.' };
-    Object.assign(out, parsed);
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') return { ok: false, error: `--options-json: "${k}" is not an option key.` };
+      out[k] = v;
+    }
   }
   for (const pair of pairs) {
     const i = pair.indexOf('=');
@@ -118,7 +122,19 @@ export function parseOptions(pairs: readonly string[] = [], jsonText?: string): 
     const key = pair.slice(0, i).trim();
     const value = pair.slice(i + 1).trim();
     if (!/^[A-Za-z0-9_]{1,64}$/.test(key)) return { ok: false, error: `--option ${pair}: "${key}" is not an option key.` };
-    out[key] = /^-?\d{1,15}$/.test(value) ? Number(value) : value;
+    out[key] = value;
+  }
+  return { ok: true, value: out };
+}
+
+/** Text from `--option` becomes a number where the report's catalog entry declares the option `int`. */
+export function coerceOptions(values: Record<string, unknown>, options: readonly CatalogOption[] | undefined): Parsed<Record<string, unknown>> {
+  const out: Record<string, unknown> = { ...values };
+  for (const o of options ?? []) {
+    const v = out[o.key];
+    if (o.type !== 'int' || typeof v !== 'string') continue;
+    if (!/^-?\d{1,15}$/.test(v.trim())) return { ok: false, error: `--option ${o.key}=${v}: ${o.key} is a whole number.` };
+    out[o.key] = Number(v.trim());
   }
   return { ok: true, value: out };
 }

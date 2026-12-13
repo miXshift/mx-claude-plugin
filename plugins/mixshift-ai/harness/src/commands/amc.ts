@@ -38,7 +38,7 @@ import {
   type CatalogReport,
   type RunState,
 } from '../lib/amc-reports/client.js';
-import { parseOptions, parseWindow } from '../lib/amc-reports/args.js';
+import { coerceOptions, parseOptions, parseWindow } from '../lib/amc-reports/args.js';
 import { reportsDir } from '../lib/paths/resolve.js';
 import { track, EventName } from '../lib/telemetry/index.js';
 
@@ -120,12 +120,14 @@ export function registerAmcCommands(program: Command): void {
     .option('--options-json <json>', "the report's options as one JSON object")
     .action(
       async (
-        reportId: string,
+        reportArg: string,
         opts: { advertiser: string; window?: string; start?: string; end?: string; timeZone?: string; option: string[]; optionsJson?: string },
         cmd: Command,
       ) => {
         const root = cmd.optsWithGlobals<RootOptions>();
         const startedAt = Date.now();
+        // The app's ids are upper case (R8); `amc reports --report r8` already matches either way.
+        const reportId = /^r\d{1,3}$/i.test(reportArg) ? reportArg.toUpperCase() : reportArg;
         const window = parseWindow({ window: opts.window, start: opts.start, end: opts.end, timeZone: opts.timeZone });
         if (!window.ok) return fail('run', { ok: false, kind: 'bad_request', friendly: window.error }, startedAt, root, { reportId });
         const options = parseOptions(opts.option, opts.optionsJson);
@@ -133,14 +135,24 @@ export function registerAmcCommands(program: Command): void {
         const advertiserId = opts.advertiser.trim();
         if (!advertiserId) return fail('run', { ok: false, kind: 'bad_request', friendly: '--advertiser is empty.' }, startedAt, root, { reportId });
 
-        const started = await startRun(reportId, { advertiserId, window: window.value, options: options.value }, { dataDirOverride: root.dataDir });
+        // A number only where the report declares the option a whole number (read before anything is started).
+        let optionValues = options.value;
+        if (opts.option.length > 0) {
+          const cat = await getCatalog({ dataDirOverride: root.dataDir });
+          if (!cat.ok) return fail('run', cat, startedAt, root, { reportId });
+          const typed = coerceOptions(optionValues, cat.reports.find((r) => r.id === reportId)?.options);
+          if (!typed.ok) return fail('run', { ok: false, kind: 'bad_request', friendly: typed.error }, startedAt, root, { reportId });
+          optionValues = typed.value;
+        }
+
+        const started = await startRun(reportId, { advertiserId, window: window.value, options: optionValues }, { dataDirOverride: root.dataDir });
         if (!started.ok) return fail('run', started, startedAt, root, { reportId, windowType: window.value.type });
         await track(
           {
             event_name: EventName.AmcReportRunStarted,
             outcome: 'ok',
             duration_ms: Date.now() - startedAt,
-            payload: { report_id: reportId, run_id: started.runId, window_type: window.value.type, options: Object.keys(options.value).length },
+            payload: { report_id: reportId, run_id: started.runId, window_type: window.value.type, options: Object.keys(optionValues).length },
           },
           root.dataDir,
         );
@@ -177,8 +189,8 @@ export function registerAmcCommands(program: Command): void {
       let savedTo: string | undefined;
       if (run.status === 'complete' && (!root.json || opts.out)) {
         savedTo = opts.out ? resolvePath(opts.out) : join(reportsDir(root.dataDir), 'amc', `${safeName(run.reportId ?? 'report')}-${safeName(runId)}.json`);
-        await mkdir(dirname(savedTo), { recursive: true });
-        await writeFile(savedTo, JSON.stringify(run, null, 2) + '\n', 'utf-8');
+        const saved = await saveFile(savedTo, JSON.stringify(run, null, 2) + '\n');
+        if (saved) return fail('get', saved, startedAt, root, { runId });
       }
       if (root.json) return writeJson({ ok: true, ...run, ...(got.retryAfter !== undefined ? { retry_after_s: got.retryAfter } : {}), ...(savedTo ? { saved_to: savedTo } : {}) });
       process.stdout.write(renderRun(run, got.retryAfter, savedTo));
@@ -194,8 +206,8 @@ export function registerAmcCommands(program: Command): void {
       const got = await getRunCsv(runId, { dataDirOverride: root.dataDir });
       if (!got.ok) return fail('csv', got, startedAt, root, { runId });
       const path = opts.out ? resolvePath(opts.out) : join(reportsDir(root.dataDir), 'amc', got.filename ?? `run-${safeName(runId)}.csv`);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, got.bytes);
+      const saved = await saveFile(path, got.bytes);
+      if (saved) return fail('csv', saved, startedAt, root, { runId });
       const lines = got.bytes.length === 0 ? 0 : got.bytes.toString('utf-8').split(/\r?\n/).filter((l) => l.length > 0).length;
       await track(
         { event_name: EventName.AmcReportCsvSaved, outcome: 'ok', duration_ms: Date.now() - startedAt, payload: { run_id: runId, bytes: got.bytes.length, lines } },
@@ -229,10 +241,24 @@ export function exitCodeFor(kind: AmcReportsFailureKind): number {
       return 8;
     case 'outcome_unknown':
       return 9;
+    case 'write_failed':
+      return 10;
     case 'insufficient_scope':
       return 11;
     default:
       return 1;
+  }
+}
+
+/** Write a file (making its folder); a failure comes back as a typed failure, never a stack trace. */
+async function saveFile(path: string, data: string | Buffer): Promise<AmcReportsFailure | null> {
+  try {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, data, typeof data === 'string' ? 'utf-8' : undefined);
+    return null;
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    return { ok: false, kind: 'write_failed', friendly: `Could not save ${path}: ${why}. Pass --out with a folder you can write to.` };
   }
 }
 
@@ -269,7 +295,7 @@ async function fail(
       payload: {
         op,
         failure_kind: f.kind,
-        ...(f.code ? { code: f.code } : {}),
+        ...(f.code ? { code: f.code.slice(0, 64) } : {}),
         ...(f.httpStatus ? { http_status: f.httpStatus } : {}),
         ...(f.requestOutcome ? { request_outcome: f.requestOutcome } : {}),
         ...(ctx.reportId && AMC_ID_RE.test(ctx.reportId) ? { report_id: ctx.reportId } : {}),

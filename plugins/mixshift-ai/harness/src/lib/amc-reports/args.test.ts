@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { monthWindow, normalizeDateTime, parseOptions, parseWindow } from './args.js';
+import { coerceOptions, monthWindow, normalizeDateTime, parseOptions, parseWindow } from './args.js';
 
 describe('parseWindow', () => {
   it('no window: the app default with the app zone', () => {
@@ -42,15 +42,26 @@ describe('parseWindow', () => {
 });
 
 describe('parseOptions', () => {
-  it('whole numbers become numbers, the rest stays text', () => {
+  it('keeps --option values as text', () => {
     expect(parseOptions(['lookback_days=30', 'conversion_event=purchase', 'start_date=2026-11-01'])).toEqual({
       ok: true,
-      value: { lookback_days: 30, conversion_event: 'purchase', start_date: '2026-11-01' },
+      value: { lookback_days: '30', conversion_event: 'purchase', start_date: '2026-11-01' },
     });
   });
 
-  it('options-json merges first, --option wins', () => {
-    expect(parseOptions(['a=2'], '{"a":1,"b":"x"}')).toEqual({ ok: true, value: { a: 2, b: 'x' } });
+  it('options-json merges first and keeps its types, --option wins', () => {
+    expect(parseOptions(['a=2'], '{"a":1,"b":"x","n":7}')).toEqual({ ok: true, value: { a: '2', b: 'x', n: 7 } });
+    expect(parseOptions([], '{"__proto__":{"x":1}}').ok).toBe(false);
+  });
+
+  it('coerceOptions: a number only where the catalog says int; a digit choice stays text', () => {
+    const opts = [
+      { key: 'lookback_days', type: 'int' },
+      { key: 'bucket', type: 'choice' },
+    ];
+    expect(coerceOptions({ lookback_days: '30', bucket: '30' }, opts)).toEqual({ ok: true, value: { lookback_days: 30, bucket: '30' } });
+    expect(coerceOptions({ lookback_days: 'thirty' }, opts).ok).toBe(false);
+    expect(coerceOptions({ lookback_days: 30 }, opts)).toEqual({ ok: true, value: { lookback_days: 30 } });
   });
 
   it('refuses malformed input', () => {

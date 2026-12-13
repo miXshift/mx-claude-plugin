@@ -38,7 +38,8 @@ export type AmcReportsFailureKind =
   | 'throttled'
   | 'unavailable'
   | 'outcome_unknown'
-  | 'service_error';
+  | 'service_error'
+  | 'write_failed';
 
 export interface AmcReportsFailure {
   ok: false;
@@ -72,15 +73,14 @@ export type WindowType = (typeof WINDOW_TYPES)[number];
 /** The app's run form sends this zone on every run; the plugin sends the same so the two windows match. */
 export const APP_TIME_ZONE = 'America/New_York';
 
-/** 503 codes that mean nothing was started: the gateway or the app refused before the run core ran. */
-const NOT_STARTED_503 = new Set([
-  'access_unverified',
-  'amc_assertion_unavailable',
-  'amc_reports_not_configured',
-  'amc_app_unavailable',
-  'gateway_unavailable',
-  'amc_unavailable',
-]);
+/**
+ * 503 codes that PROVE nothing was started: the gateway refused before calling the app (access could not be
+ * read, no assertion could be signed, no app origin set), or the app refused before the run core ran (it could
+ * not read the gateway's keys). `amc_app_unavailable` is not one: the gateway also sends it when the connection
+ * broke after the run start went out (anything but a timeout), so on a run start it is an unknown outcome. A
+ * 503 with no code, or one this build does not know, is unknown too.
+ */
+const NOT_STARTED_503 = new Set(['access_unverified', 'amc_assertion_unavailable', 'amc_reports_not_configured', 'gateway_unavailable']);
 
 function friendlyFor(kind: AmcReportsFailureKind): string {
   switch (kind) {
@@ -106,6 +106,8 @@ function friendlyFor(kind: AmcReportsFailureKind): string {
       return 'The AMC app is not available right now; nothing was started. Try again in a minute.';
     case 'outcome_unknown':
       return 'The run may have started: the answer was lost on the way back. Do not run it again until you check the Reports list in the AMC app.';
+    case 'write_failed':
+      return 'The file could not be saved.';
     default:
       return 'The MixShift service answered with an error.';
   }
@@ -138,7 +140,8 @@ export function classify(status: number, code: string | undefined, start: boolea
   if (status === 429) return 'throttled';
   if (status === 400 || status === 405 || status === 408 || status === 413 || status === 422) return 'bad_request';
   if (status >= 500) {
-    if (status === 503 && (!code || NOT_STARTED_503.has(code))) return 'unavailable';
+    if (status === 503 && code && NOT_STARTED_503.has(code)) return 'unavailable';
+    // An app 401 relayed by the gateway: the app refused the assertion, so the run core never ran.
     if (start && code !== 'amc_assertion_rejected') return 'outcome_unknown';
     return status === 503 ? 'unavailable' : 'service_error';
   }
@@ -427,8 +430,8 @@ export async function getRunCsv(
 /** The file name the app suggests, reduced to a safe base name (never a path). */
 export function filenameFrom(disposition: string | null): string | undefined {
   if (!disposition) return undefined;
-  const star = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(disposition);
-  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
+  const star = /(?:^|;)\s*filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(disposition);
+  const plain = /(?:^|;)\s*filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
   let name = star?.[1] ?? plain?.[1];
   if (!name) return undefined;
   try {
@@ -437,5 +440,7 @@ export function filenameFrom(disposition: string | null): string | undefined {
     // keep as sent
   }
   const base = name.replace(/^.*[\\/]/, '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120);
+  // A Windows device name (CON.csv, NUL.csv) would write to the device, not a file.
+  if (/^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)/i.test(base)) return undefined;
   return base && base !== '.' && base !== '..' && /\.csv$/i.test(base) ? base : undefined;
 }
