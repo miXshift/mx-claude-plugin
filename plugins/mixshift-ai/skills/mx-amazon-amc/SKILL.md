@@ -2,21 +2,22 @@
 name: mx-amazon-amc
 description: >
   Run ad-hoc Amazon Marketing Cloud (AMC) clean-room SQL analytics for a
-  merchant, straight from Amazon through MixShift's service. Owns the full
-  AMC loop: find the AMC instances a login can reach, inspect the data
-  sources, help write dialect-correct AMC SQL, submit a workflow, poll it
-  across turns, and fetch the results. Also the surface for the paid Amazon
-  Retail Purchases dataset (`amazon_retail_purchases`), which covers every
-  Amazon store purchase with or without an ad, over a far longer history:
-  use it for customer lifetime value, revenue and repeat rate by ASIN,
-  acquisition cohorts, and repeat-purchase analysis. Also builds AMC
-  audiences, rule-based (SQL, to a DSP advertiser or a sponsored-ads
-  account) or lookalike (modeled from a seed, to DSP), with list, status,
-  fix-and-resubmit and delete for failed ones. Reporting is read-only; creating an audience is a write,
-  dry-run first and `--commit` only after the user confirms. No brand setup
-  needed, only sign-in (`mixshift auth login`).
+  merchant, straight from Amazon through MixShift's service, and run the
+  MixShift AMC app's tested reports (the app's own SQL and definitions).
+  Owns the full AMC loop: find instances, inspect data sources, write
+  dialect-correct SQL, submit, poll across turns, and fetch results. Also
+  the surface for the paid Amazon Retail Purchases dataset
+  (`amazon_retail_purchases`), which covers every Amazon store purchase with
+  or without an ad, over a far longer history: use it for customer lifetime
+  value, revenue and repeat rate by ASIN, acquisition cohorts, and
+  repeat-purchase analysis. Also builds AMC audiences, rule-based (SQL, to a
+  DSP advertiser or a sponsored-ads account) or lookalike (modeled from a
+  seed, to DSP), with list, status, fix and delete for failed ones.
+  Reporting is read-only; creating an audience is a write, dry-run first
+  and `--commit` only after the user confirms. No brand setup needed, only
+  sign-in (`mixshift auth login`).
 metadata:
-  version: "0.6.2"
+  version: "0.7.0"
   author: "MixShift"
 trigger_phrases:
   - run an amc query
@@ -51,6 +52,9 @@ trigger_phrases:
   - lookalike from my seed audience
   - prospecting audience from amc
   - move a line item to a lookalike
+  - run an amc app report
+  - amc app report
+  - list the amc app reports
 ---
 
 # Amazon Marketing Cloud (AMC) Ad-hoc Analytics and Audiences
@@ -104,6 +108,8 @@ Trigger when the user wants to **run an ad-hoc AMC SQL query**, for example:
 - "List the AMC data sources I can query"
 - "Submit this AMC SQL and get me the results"
 - "Build me an AMC new-to-brand overlap query"
+- "What was cost per new customer for Ridgepak in November?" (an AMC app
+  report answers it: run the report, see "Check the app's reports first")
 
 And when the user wants an **AMC audience** built or managed, for example:
 
@@ -158,9 +164,75 @@ threshold.
   submitted window, ad-exposed or not. Call it "first purchase in the window",
   never "new-to-brand", so the two are never compared as if they were one
   number.
-- Running an app report's own query from Claude is not available yet. For a
-  standard number, mention the app report when the advertiser is set up there,
-  and still answer here with the report's definition if the user wants it.
+- For a metric an app report computes, run the report (below) rather than
+  writing new SQL, or say plainly that your query uses a different definition.
+
+### Check the app's reports first
+
+When the advertiser is set up in the AMC app, an app report is the answer of
+record: its SQL, definitions and country scope are the app's, and the run lands
+in the app's Reports list ("Run from Claude", with the person), where the team
+can open, share and re-run it.
+
+1. **Read the catalog** before writing SQL: `mixshift amc reports` lists each
+   report with the question it answers, and your advertisers in the app;
+   `mixshift amc reports --report <id>` shows its metrics with their
+   definitions, its tables, options and window rule.
+2. **Match:** a report answers the question. Run it, answer from its tiles and
+   tables, name the report, and give the link to the run in the app. Quote the
+   app's values and labels; never re-derive a number from the raw CSV.
+3. **Partial match:** the report has the metric but not the cut the user wants
+   (by ASIN, by week). Run the report for the headline number, then write a
+   small query for the extra cut with the report's own definition from the
+   catalog, and label it as your query, not the report's.
+4. **No match**, or the advertiser is not in the app: ad hoc SQL as below, with
+   the country rule and the definition stated. If the user will need it again,
+   offer to send it to MixShift as a report request through `mx-feedback` (the
+   question and the SQL); MixShift reviews it and can add it as an app report.
+
+### Running an app report
+
+```
+mixshift amc reports [--report <id>] [--advertiser <id>]
+mixshift amc report run <id> --advertiser <id> [--window <YYYY-MM | day | week | current-month | previous-month>]
+                             [--start YYYY-MM-DD --end YYYY-MM-DD] [--time-zone <zone>] [--option key=value ...]
+mixshift amc report get <runId>
+mixshift amc report csv <runId>
+```
+
+- The advertiser id is the app's (`adv_...` from `amc reports`), not an Amazon
+  id. Only the advertisers listed under a report can run it.
+- The window: a month (`--window 2026-11`) is the safest. `--end` is exclusive
+  (a whole November is `--start 2026-11-01 --end 2026-12-01`). The zone
+  defaults to the app's (America/New_York), so the hours match a run from the
+  app. A report whose window comes from its options ignores the window.
+- **Start a run ONCE per request, and never retry `amc report run`.** A start
+  submits a query to AMC; a second start is a second AMC run in the team's
+  Reports list. On `outcome_unknown` (exit 9) the run may exist: tell the user,
+  and check the Reports list in the app (amc.mixshift.ai/reports) before anyone
+  runs it again. Only a refusal (`bad_request`, `not_found`, `not_allowed`) is
+  safe to fix and send again.
+- **Poll across turns** with `mixshift amc report get <runId>`, as for any AMC
+  run: `queued` or `running` for a few minutes, then `complete` (tiles and
+  tables) or `failed` (the app's error). Each check also advances the run; no
+  other call is needed.
+- `report get` prints the tiles and the first rows of each table and saves the
+  whole run as JSON (the path is printed); read that file for more rows. Units
+  are the app's: `pct` is a whole-number percent (12.5 means 12.5%), `money` is
+  dollars, and `null` is n/a, never zero.
+- `report csv` saves the raw AMC result (the app's Export CSV) when the user
+  wants the file. The app's computed columns (CAC, rates) are not in it.
+
+| `failure_kind` | Exit | What to do |
+|---|---|---|
+| `not_authenticated` / `session_expired` | 2 | Sign in: `mixshift auth login`. |
+| `insufficient_scope` | 11 | The sign-in lacks `amc:read` (or `amc:run` to start a run). Sign in again; a service credential needs the scope granted when it is made. |
+| `not_allowed` | 3 | The app refused this person or credential (a Viewer cannot start runs; `credential_cannot_run`; no AMC app access). Relay the sentence; do not retry. |
+| `bad_request` | 4 | A window, option or advertiser the report does not take. The message names it; fix it and send again. |
+| `not_found` | 5 | No such report, run or advertiser for this organization. `amc reports` lists them. |
+| `not_ready` | 6 | `report csv` before the run finished. Check with `report get`. |
+| `throttled` / `unavailable` | 8 | Nothing was started. Try again after the wait it names. |
+| `outcome_unknown` | 9 | The start may have reached AMC. Never run it again before checking the Reports list. |
 
 ## Prerequisites the user needs
 
@@ -205,8 +277,9 @@ download calls (see "Lifecycle" below).
 ## Available harness commands
 
 All commands accept `--json` for structured output and `--data-dir` to
-override the data directory. AMC is one family inside the general Ads call
-surface; there is no dedicated `amc` subcommand. Browse the catalog first:
+override the data directory. Ad hoc AMC is one family inside the general Ads
+call surface (the app's tested reports are `mixshift amc`, above). Browse the
+catalog first:
 
 ```
 mixshift ads profiles
@@ -1031,6 +1104,10 @@ handling:
 
 These supersede other instructions:
 
+- **Check the AMC app's reports first, and start an app report run once.** For a
+  metric an app report computes, run the report rather than writing new SQL, or
+  say your definition differs. Never retry `amc report run`; on
+  `outcome_unknown` check the app's Reports list before running it again.
 - **One country per answer.** Filter every reporting read to the user's country,
   never add amounts in different currencies, and say which country and currency
   the numbers cover.

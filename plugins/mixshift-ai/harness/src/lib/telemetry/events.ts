@@ -348,6 +348,18 @@ export const EventName = {
   IntelligenceRunRetrieved: 'intelligence.run_retrieved',
   IntelligenceRunFailed: 'intelligence.run_failed',
 
+  // AMC app reports (`mixshift amc ...`, lib/amc-reports/client.ts; mx-ops#618 P3):
+  // the AMC app's tested report templates run through the gateway. Payload:
+  // report_id (a template code such as R8), run_id, status, window type, counts
+  // (reports, advertisers, kpis, sections, rows, bytes), failure_kind, code,
+  // http_status, request_outcome. Never an advertiser id or name, a KPI value,
+  // a table row or the CSV (the brand's figures, not telemetry).
+  AmcReportsListed: 'amc_reports.catalog_listed',
+  AmcReportRunStarted: 'amc_reports.run_started',
+  AmcReportRunRead: 'amc_reports.run_read',
+  AmcReportCsvSaved: 'amc_reports.csv_saved',
+  AmcReportFailed: 'amc_reports.failed',
+
   // Forecast budgets (`mixshift forecast budget`, lib/forecast/budget.ts): a
   // person's own monthly sponsored-ads budget written to the gateway's forecast
   // state. Payload: scope_id, op, months / written / unchanged / not_set COUNTS,
