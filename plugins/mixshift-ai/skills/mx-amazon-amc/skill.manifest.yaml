@@ -1,10 +1,12 @@
 schema_version: 1
 skill_id: mx-amazon-amc
 display_name: Amazon Marketing Cloud Ad-hoc Analytics
-version: "0.6.2"
+version: "0.7.0"
 description: >
   Run ad-hoc Amazon Marketing Cloud (AMC) SQL analytics for a merchant, on
-  demand, straight from Amazon through MixShift's service. Drives the full AMC
+  demand, straight from Amazon through MixShift's service, and run the MixShift
+  AMC app's tested reports through the gateway (the app's own SQL, country
+  scope and definitions; the run is recorded in the app). Drives the full AMC
   loop: discover the AMC instances an advertising login can reach, inspect the
   data sources, author dialect-correct AMC SQL, submit a workflow execution,
   poll it to completion across turns, and fetch the CSV results. Also the
@@ -39,9 +41,13 @@ side_effect_policy: write_gated   # audience create/update/delete via `--commit`
 review_required: always            # audience writes require explicit user confirmation of the preview
 sql_ids: []   # AMC SQL is authored ad-hoc per request; no library SQL
 
-# Harness commands the skill calls (AMC is the AMC family inside `ads call`;
-# there is no dedicated `amc` subcommand).
+# Harness commands the skill calls. Ad hoc AMC is the AMC family inside
+# `ads call`; the AMC app's tested reports are `mixshift amc` (mx-ops#618).
 harness_commands:
+  - mixshift amc reports [--report <id>] [--advertiser <id>]
+  - mixshift amc report run <reportId> --advertiser <id> [--window <window>] [--start <date> --end <date>] [--time-zone <zone>] [--option <key=value>]
+  - mixshift amc report get <runId>
+  - mixshift amc report csv <runId>
   - mixshift ads profiles
   - mixshift ads operations --family AMC
   - mixshift ads call amc.list_accounts
@@ -97,6 +103,9 @@ trigger_phrases:
   - why did my amc audience fail
   - resubmit an amc audience
   - delete a failed amc audience
+  - run an amc app report
+  - amc app report
+  - list the amc app reports
 notes: >
   Audiences (the write side): amc.create_audience / list_audiences /
   get_audience / update_audience / delete_audience. The audience header model
