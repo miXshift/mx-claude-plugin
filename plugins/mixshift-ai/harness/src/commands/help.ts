@@ -121,6 +121,7 @@ const CATALOG: HubGroup[] = [
       { id: 'mx-monthly-report', say: 'write the monthly report for <brand>', what: 'MoM and YoY performance narrative' },
       { id: 'mx-max-report', say: 'prep my call with <brand>', what: 'client brief plus private call notes, any cadence' },
       { id: 'mx-max-forecast', say: 'what should I expect from <brand> next quarter', what: 'a forecast explained, with its measured accuracy' },
+      { id: 'mx-dsp-plan', say: 'plan DSP for <brand> next month', what: 'a DSP plan by customer stage and persona, with the AMC audiences and a holdout that shows what DSP added' },
       // Deliberately a SECOND row for mx-amazon-amc, which is also listed under
       // the Amazon surfaces above as "run an AMC query". That row only finds
       // someone who already knows what AMC is. The questions this answers get

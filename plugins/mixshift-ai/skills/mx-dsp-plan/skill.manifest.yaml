@@ -1,0 +1,89 @@
+schema_version: 1
+skill_id: mx-dsp-plan
+display_name: DSP Plan with AMC (stages, personas, holdout)
+version: "0.1.0"
+description: >
+  Plan a month or quarter of Amazon DSP aimed at defined customer stages and
+  personas, with one holdout that shows what DSP added. Checks the AMC datasets
+  the plan needs, reads what the DSP account and brand already run, audits past
+  DSP including where it served, sets the bar from the brand's own margins,
+  profiles customer pools and persona traits, writes a bottom-line-up-front plan
+  page, and builds the AMC audiences behind it, previewed and created only on
+  the user's yes. Builds nothing in DSP itself; the line build goes to
+  mx-amazon-dsp.
+
+# Orchestrates mx-amazon-amc (reporting and audience writes), mx-amazon-dsp
+# (account reads and history) and mx-data-explore (Search Query Performance,
+# warehouse DSP history). Tier 2: writes a plan page, corpus files and a
+# brand-context stake; its only external writes are AMC audiences, which go
+# through mx-amazon-amc's preview-then-commit flow.
+run_kind: per_account
+cadence: on_demand
+risk_tier: 2
+allowed_tools: [db_read, file_read, file_write]
+side_effect_policy: write_gated   # AMC audience creates via `mixshift ads call amc.create_audience --commit` (and create_lookalike_audience); preview default, user-confirmed. Brand-context pushes only after the user agrees.
+review_required: always
+sql_ids: []   # AMC SQL is templated in references/sql-templates.md and references/audience-templates.md; no warehouse library SQL
+
+harness_commands:
+  - mixshift context amc-instance show <instance_id>
+  - mixshift ads call amc.get_data_source --path instanceId= --path entityId= --path dataSourceName=
+  - mixshift ads call amc.list_audiences --path instanceId= --path entityId=
+  - mixshift ads call amc.create_workflow_execution --path instanceId= --path entityId= --body-file <file>
+  - mixshift ads call amc.get_workflow_execution --path workflowExecutionId=
+  - mixshift ads call amc.get_download_urls --path workflowExecutionId=
+  - mixshift ads call amc.create_audience --path instanceId= --path entityId= --body-file <file> [--commit]
+  - mixshift ads call amc.create_lookalike_audience --path instanceId= --path entityId= --body-file <file> [--commit]
+  - mixshift ads call amc.get_audience --path instanceId= --path entityId= --path audienceExecutionId=
+  - mixshift data query --sql <sql>
+  - mixshift timeline add
+  - mixshift timeline corroborate
+  - mixshift context push --brand <slug>
+
+required_context_fields:
+  - management.primary_metric
+optional_context_fields:
+  - management.acos_target_pct
+  - management.tacos_goal_pct
+  - goals.monthly_total_sales_target
+  - accounts
+  - brand_terms
+  - campaign_structure
+  - sub_brands
+  - structural_events
+artifacts:
+  - name: dsp-plan-page
+    type: report_html
+  - name: amc-audience-definitions
+    type: json_artifact
+verdict_range: [OBSERVATIONAL]
+pricing_tier: enterprise
+trigger_phrases:
+  - plan dsp
+  - build a dsp plan
+  - dsp plan for next month
+  - plan next quarter's dsp
+  - measurable dsp plan
+  - dsp holdout plan
+  - who should dsp target
+  - dsp personas
+  - customer personas from amc
+  - amc personas
+  - dsp audience plan
+  - dsp strategy
+  - plan dsp with amc
+escalation_conditions:
+  - No AMC instance reachable for the brand
+  - Amazon Retail Purchases or the audience segment tables are not available and the user cannot subscribe
+  - No contribution margin known and the user cannot supply one (no bar can be set)
+notes: >
+  Phases: readiness (instance, datasets, brand context), the bar (break-even and
+  new-buyer ceiling from the brand's margins), read what exists (DSP lines,
+  existing AMC audiences, sponsored structure, store pages), audit past DSP by
+  country, demand and repurchase timing, pools and personas (with the optional
+  population baseline, about three hours of AMC time, disclosed before running),
+  the plan, the measurement design (one holdout audience built the day before
+  the period and excluded on every line; Performance+ cannot take exclusions),
+  the audience build (size, compile-check as a reporting dry run, preview,
+  commit on yes), the BLUF plan page, and the brand-context record. Never carries
+  one brand's personas or numbers into another brand's plan.
