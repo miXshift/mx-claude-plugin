@@ -660,7 +660,7 @@ describe('--person-label is ignored and hidden (mx-ops#650)', () => {
     const passed = vi.mocked(runAuthLogin).mock.calls[0]![0];
     expect(passed).not.toHaveProperty('personLabel');
     expect(JSON.stringify(passed)).not.toContain('named.person@acmeco.com');
-    const stderrText = stderrSpy.mock.calls.map((c) => String(c[0])).join('');
+    const stderrText = (stderrSpy.mock.calls as unknown[][]).map((c) => String(c[0])).join('');
     expect(stderrText).toContain('--person-label is ignored');
   });
 
