@@ -64,7 +64,7 @@ Full step-by-step in the install docs.
 
 ## Available skills
 
-The plugin ships **35 skills**. Each is invoked naturally in chat: say what you want and Claude picks the right one. Two tiers, based on whether the skill needs a brand-context build first:
+The plugin ships **36 skills**. Each is invoked naturally in chat: say what you want and Claude picks the right one. Two tiers, based on whether the skill needs a brand-context build first:
 
 ### Available right after sign-in (no brand setup needed)
 
@@ -103,6 +103,7 @@ The plugin ships **35 skills**. Each is invoked naturally in chat: say what you 
 | `mx-budget-balance` | Weekly Sponsored Products budget-mix pass: budget-capped efficient campaigns to raise, efficient underspenders to widen (bids, advisory), poor performers to cap, each with a reason. Changes stay within a per-change limit, preview first, applied only after you confirm; scheduled runs file a proposal a person approves. Say "demo budget balance". |
 | `mx-monthly-report` | MoM / YoY performance report in MixShift's analytical voice, H-Bridge efficiency, item-group highlights, forecast beat/miss, Looking Ahead. |
 | `mx-max-report` | The max tier of MixShift reporting: a client-ready brief plus a private internal companion (talking points, numbers to keep off the call, last call's commitments checked against the data), on any cadence. Intelligence-served core figures, page-view-weighted Buy Box, live featured-offer diagnosis; works out of the box on brand-new or empty accounts. |
+| `mx-dsp-plan` | Plan a month or quarter of Amazon DSP with Amazon Marketing Cloud: checks the AMC datasets it needs, audits past DSP (including where it actually served), sets the bar from your margins, profiles customer pools and the persona traits that set buyers apart, writes a bottom-line-up-front plan page, and builds the AMC audiences behind each line plus one holdout that shows what DSP added. Audiences preview first and are created only on your confirmation. |
 | `mx-portfolio-quick-scan` | Multi-brand daily triage. One status card per brand: do I need to log in today? GREEN / YELLOW / RED verdicts. |
 | `mx-search-term-negation` | Search-term irrelevance analysis + surgical negative keywords. |
 | `mx-search-term-harvest` | Promote high-performing auto / broad search terms to explicit keyword targeting. |
