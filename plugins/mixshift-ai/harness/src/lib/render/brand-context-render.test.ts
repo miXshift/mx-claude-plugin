@@ -127,16 +127,19 @@ describe('brand-context render — provenance correctness', () => {
     expect(f.sub_brands.level).toBe('confirmed');
     expect(f.protected_terms.level).toBe('confirmed');
     // Tier-2 brain-only fields → pre-filled, with a fetched_at stamp.
-    expect(f.monthly_budget.level).toBe('prefilled');
     expect(f.recent_spend_30d.level).toBe('prefilled');
     expect(f.hero_asins.level).toBe('prefilled');
     expect(typeof f.recent_spend_30d.fetched_at).toBe('string');
+    // The monthly budget is context-only (mx-ops#656): this fixture's brain
+    // still carries a legacy seller.monthly_budget, but the context has no
+    // goals.monthly_budget, so it is a gap ("not set yet"), not pre-filled.
+    expect(f.monthly_budget.level).toBe('gap');
     // ACOS-primary fixture has no tacos goal → gap.
     expect(f.tacos_goal_pct.level).toBe('gap');
     // Counts are internally consistent.
     const { confirmed, prefilled, gap } = review.confidence;
     expect(confirmed + prefilled + gap).toBe(BRAND_FIELD_KEYS.length);
-    expect(prefilled).toBe(5); // the 5 brain-only registry fields
+    expect(prefilled).toBe(4); // the 4 brain-only registry fields
   });
 
   it('vc-tacos: tacos goal is confirmed (TACOS-primary, via the legacy tacos_target_pct alias)', async () => {
@@ -147,7 +150,88 @@ describe('brand-context render — provenance correctness', () => {
     // resolve as confirmed under the canonical tacos_goal_pct key.
     expect(f.tacos_goal_pct.level).toBe('confirmed');
     expect(f.primary_metric.level).toBe('confirmed');
-    expect(f.monthly_budget.level).toBe('prefilled');
+    expect(f.monthly_budget.level).toBe('gap');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Monthly budget (mx-ops#656, #449 slice S1): read from goals.monthly_budget
+// in brand context only. The brain's legacy seller.monthly_budget is frozen
+// and never shown, not even as a pre-fill.
+// ---------------------------------------------------------------------------
+
+/** Compose the sc-acos fixture with its goals block patched. `budget` null
+ *  leaves goals.monthly_budget unset. */
+async function composeWithBudget(budget: number | null): Promise<Composed> {
+  const slug = 'goldenbrand-sc-acos';
+  const dir = await mkdtemp(join(tmpdir(), 'mx-budget-'));
+  try {
+    const dest = join(dir, 'clients', slug);
+    await cp(join(DATA_DIR, 'clients', slug), dest, { recursive: true });
+    if (budget !== null) {
+      const ctxPath = join(dest, 'context.yaml');
+      const raw = await readFile(ctxPath, 'utf-8');
+      const patched = raw.replace(
+        /monthly_total_sales_target: 480000/,
+        `monthly_total_sales_target: 480000\n  monthly_budget: ${budget}`,
+      );
+      expect(patched).not.toBe(raw); // the fixture anchor must still match
+      await writeFile(ctxPath, patched, 'utf-8');
+    }
+    const res = await composeBrandContextReport({
+      brandSlug: slug,
+      brandName: 'Tidewell Hydration',
+      runDate: '2026-06-18',
+      theme: 'light',
+      dataDirOverride: dir,
+    });
+    const [html, reviewRaw] = await Promise.all([
+      readFile(res.html_path, 'utf-8'),
+      readFile(res.review_path, 'utf-8'),
+    ]);
+    return { html, review: JSON.parse(reviewRaw), verdict: res.verdict };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** The confidence-list row for the "Monthly budget" label. */
+function budgetRow(html: string): string {
+  const rows = html
+    .split('<li class="is-')
+    .slice(1)
+    .map((r) => 'is-' + r.slice(0, r.indexOf('</li>')))
+    .filter((r) => r.includes('<span class="rc-conf-field">Monthly budget</span>'));
+  expect(rows).toHaveLength(1);
+  return rows[0];
+}
+
+describe('brand-context render — monthly budget comes from brand context only', () => {
+  it('goals.monthly_budget in context is confirmed and shown as money', async () => {
+    const { html, review } = await composeWithBudget(36500);
+    expect(review.confidence.fields.monthly_budget).toEqual({ level: 'confirmed', source: 'context' });
+    const row = budgetRow(html);
+    expect(row).toContain('is-confirmed');
+    expect(row).toContain('$36,500');
+  });
+
+  it('no goals.monthly_budget: "not set yet", never the legacy brain value', async () => {
+    const brainYaml = await readFile(
+      join(DATA_DIR, 'clients', 'goldenbrand-sc-acos', 'brand-brain.yaml'),
+      'utf-8',
+    );
+    // The fixture brain really does carry a legacy budget, so this test
+    // proves it is ignored rather than absent.
+    const legacy = brainYaml.match(/monthly_budget:\s*([\d.]+)/);
+    expect(legacy).not.toBeNull();
+    const { html, review } = await composeWithBudget(null);
+    expect(review.confidence.fields.monthly_budget.level).toBe('gap');
+    const row = budgetRow(html);
+    expect(row).toContain('is-gap');
+    expect(row).toContain('not set yet');
+    expect(row).toContain('set monthly_budget for goldenbrand-sc-acos');
+    const legacyMoney = `$${Math.round(Number(legacy![1])).toLocaleString('en-US')}`;
+    expect(row).not.toContain(legacyMoney);
   });
 });
 
@@ -206,7 +290,7 @@ describe('brand-context render — placeholder ACoS target is never confirmed', 
     expect(f.primary_metric.level).toBe('confirmed');
     const { confirmed, prefilled, gap } = review.confidence;
     expect(confirmed + prefilled + gap).toBe(BRAND_FIELD_KEYS.length);
-    expect(prefilled).toBe(7); // the 5 brain-only fields + the 2 placeholder rows
+    expect(prefilled).toBe(6); // the 4 brain-only fields + the 2 placeholder rows
     // The page says it is a placeholder and how to confirm it.
     expect(html).toContain(PLACEHOLDER_NOTE);
     expect(html).toContain('set acos_target_pct for goldenbrand-sc-acos');
@@ -335,8 +419,10 @@ describe('brand-context render — brain-only early state (FIX 2)', () => {
     const f = review.confidence.fields;
     // Brain supplies these (seller row) → pre-filled.
     expect(f.acos_target_pct.level).toBe('prefilled');
-    expect(f.monthly_budget.level).toBe('prefilled');
     expect(f.marketplace.level).toBe('prefilled');
+    // The seller row's MonthlyBudget (28000) is legacy: with no context the
+    // budget is a gap, not a pre-fill (mx-ops#656).
+    expect(f.monthly_budget.level).toBe('gap');
     // Tier-3-only fields with no context → gaps (not errors).
     expect(f.primary_metric.level).toBe('gap');
     expect(f.protected_terms.level).toBe('gap');

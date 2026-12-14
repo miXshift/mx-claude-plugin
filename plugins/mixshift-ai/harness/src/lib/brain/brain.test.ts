@@ -743,9 +743,19 @@ describe('getBrandField / resolveBrandFields (accessor seam)', () => {
     posture: { stance: 'scale', multiplier: 0.5 },
   };
 
+  /** The same context with the account's marketplace removed, so the
+   *  both-tier `marketplace` field falls through to the brain's seller row. */
+  function withoutMarketplace<T extends { accounts: Array<Record<string, unknown>> }>(c: T): T {
+    return {
+      ...c,
+      accounts: c.accounts.map(({ marketplace: _m, ...rest }) => rest),
+    };
+  }
+
   async function withFixtures(
     withContext: boolean,
     fn: (dir: string) => Promise<void>,
+    context: unknown = validContext,
   ): Promise<void> {
     const dir = await mkdtemp(join(tmpdir(), 'mx-brain-'));
     try {
@@ -756,7 +766,7 @@ describe('getBrandField / resolveBrandFields (accessor seam)', () => {
         await mkdir(brandDir, { recursive: true });
         await writeFile(
           join(brandDir, 'context.yaml'),
-          stringifyYaml(validContext),
+          stringifyYaml(context),
           'utf-8',
         );
       }
@@ -784,11 +794,50 @@ describe('getBrandField / resolveBrandFields (accessor seam)', () => {
     });
   });
 
-  it('resolves a Tier-2-only field from the brain (monthly_budget)', async () => {
+  // mx-ops#656 / #449 slice S1: the monthly budget comes from the brand's
+  // context (goals.monthly_budget) only. The brain still carries the legacy
+  // seller.MonthlyBudget value (18000 here), and it must never be used.
+  it('monthly_budget: goals.monthly_budget in context wins, the legacy brain value is ignored', async () => {
+    await withFixtures(
+      true,
+      async (dir) => {
+        const r = await getBrandField('foragers-pantry', 'monthly_budget', dir);
+        expect(r).toEqual({ value: 25000, source: 'context' });
+      },
+      { ...validContext, goals: { monthly_total_sales_target: 400000, monthly_budget: 25000 } },
+    );
+  });
+
+  it('monthly_budget: null (not set yet) when context has none, even though the brain has a legacy value', async () => {
     await withFixtures(true, async (dir) => {
-      const r = await getBrandField('foragers-pantry', 'monthly_budget', dir);
-      expect(r).toMatchObject({ value: 18000, source: 'brain' });
+      expect(await getBrandField('foragers-pantry', 'monthly_budget', dir)).toBeNull();
     });
+    // No context.yaml at all: still null, never the brain's 18000.
+    await withFixtures(false, async (dir) => {
+      expect(await getBrandField('foragers-pantry', 'monthly_budget', dir)).toBeNull();
+    });
+  });
+
+  it('monthly_budget: a zero budget is a value, not a gap', async () => {
+    await withFixtures(
+      true,
+      async (dir) => {
+        const r = await getBrandField('foragers-pantry', 'monthly_budget', dir);
+        expect(r).toEqual({ value: 0, source: 'context' });
+      },
+      { ...validContext, goals: { monthly_budget: 0 } },
+    );
+  });
+
+  it('resolves a both-tier field from the brain when context lacks it (marketplace)', async () => {
+    await withFixtures(
+      true,
+      async (dir) => {
+        const r = await getBrandField('foragers-pantry', 'marketplace', dir);
+        expect(r).toMatchObject({ value: 'Amazon.com', source: 'brain' });
+      },
+      withoutMarketplace(validContext),
+    );
   });
 
   it('resolves a Tier-3-only field from context, null when absent', async () => {
@@ -809,7 +858,9 @@ describe('getBrandField / resolveBrandFields (accessor seam)', () => {
     await withFixtures(true, async (dir) => {
       const all = await resolveBrandFields('foragers-pantry', dir);
       expect(all.acos_target_pct).toMatchObject({ value: 22, source: 'context' });
-      expect(all.monthly_budget).toMatchObject({ source: 'brain' });
+      expect(all.recent_spend_30d).toBeNull(); // no recent-activity source in this brain
+      expect(all.monthly_budget).toBeNull(); // context-only; the legacy brain value is not used
+      expect(all.marketplace).toMatchObject({ value: 'Amazon.com', source: 'context' });
       expect(all.primary_metric).toMatchObject({ value: 'ACOS', source: 'context' });
       // a Tier-3-only field not set in this context => gap (null)
       expect(all.protected_terms).toBeNull();
@@ -854,6 +905,7 @@ describe('getBrandField / resolveBrandFields (accessor seam)', () => {
   async function withBoundFixtures(
     brain: unknown,
     fn: (dir: string) => Promise<void>,
+    context: unknown = boundContext,
   ): Promise<void> {
     const dir = await mkdtemp(join(tmpdir(), 'mx-brain-'));
     try {
@@ -862,7 +914,7 @@ describe('getBrandField / resolveBrandFields (accessor seam)', () => {
       await mkdir(brandDir, { recursive: true });
       await writeFile(
         join(brandDir, 'context.yaml'),
-        stringifyYaml(boundContext),
+        stringifyYaml(context),
         'utf-8',
       );
       await fn(dir);
@@ -871,21 +923,38 @@ describe('getBrandField / resolveBrandFields (accessor seam)', () => {
     }
   }
 
-  it("flags a bound brand's account-wide-only brain field (monthly_budget: seller source, never label-aware)", async () => {
-    await withBoundFixtures(boundBrain(), async (dir) => {
-      const r = await getBrandField('foragers-pantry', 'monthly_budget', dir);
-      expect(r).toMatchObject({ value: 18000, source: 'brain', account_wide: true });
-    });
+  // marketplace with no context value falls through to the brain's seller
+  // row (BRAIN-SELLER, never label-aware). It stood in for monthly_budget
+  // here once monthly_budget became context-only (mx-ops#656).
+  it("flags a bound brand's account-wide-only brain field (marketplace: seller source, never label-aware)", async () => {
+    await withBoundFixtures(
+      boundBrain(),
+      async (dir) => {
+        const r = await getBrandField('foragers-pantry', 'marketplace', dir);
+        expect(r).toMatchObject({ value: 'Amazon.com', source: 'brain', account_wide: true });
+      },
+      withoutMarketplace(boundContext),
+    );
   });
 
   it('does NOT flag the same field for an UNBOUND brand (byte-identical to before F2)', async () => {
-    await withFixtures(true, async (dir) => {
-      const r = await getBrandField('foragers-pantry', 'monthly_budget', dir);
-      expect(r).toMatchObject({ value: 18000, source: 'brain' });
-      expect(r).not.toHaveProperty('account_wide');
-      // The whole resolveBrandFields payload must carry the key nowhere.
-      const all = await resolveBrandFields('foragers-pantry', dir);
-      expect(JSON.stringify(all)).not.toContain('account_wide');
+    await withFixtures(
+      true,
+      async (dir) => {
+        const r = await getBrandField('foragers-pantry', 'marketplace', dir);
+        expect(r).toMatchObject({ value: 'Amazon.com', source: 'brain' });
+        expect(r).not.toHaveProperty('account_wide');
+        // The whole resolveBrandFields payload must carry the key nowhere.
+        const all = await resolveBrandFields('foragers-pantry', dir);
+        expect(JSON.stringify(all)).not.toContain('account_wide');
+      },
+      withoutMarketplace(validContext),
+    );
+  });
+
+  it('a bound brand never shows the legacy brain budget (monthly_budget is context-only)', async () => {
+    await withBoundFixtures(boundBrain(), async (dir) => {
+      expect(await getBrandField('foragers-pantry', 'monthly_budget', dir)).toBeNull();
     });
   });
 

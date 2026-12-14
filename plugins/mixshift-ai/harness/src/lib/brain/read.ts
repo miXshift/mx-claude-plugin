@@ -253,6 +253,11 @@ const BRAND_FIELD_REGISTRY = {
   posture_multiplier: { contextPath: 'posture.multiplier' },
   monthly_total_sales_target: { contextPath: 'goals.monthly_total_sales_target' },
   quarterly_total_sales_target: { contextPath: 'goals.quarterly_total_sales_target' },
+  // Context only, on purpose (mx-ops#656, #449 slice S1). The brain's
+  // seller.monthly_budget comes from the legacy seller.MonthlyBudget column,
+  // which nothing syncs any more, so it is never used as a pre-fill: an empty
+  // goals.monthly_budget shows as "not set yet", not a frozen legacy value.
+  monthly_budget: { contextPath: 'goals.monthly_budget' },
   protected_terms: { contextPath: 'negation.protected_terms' },
   lane_rules: { contextPath: 'negation.lane_rules' },
   campaign_naming_pattern: { contextPath: 'campaign_structure.naming_pattern' },
@@ -262,7 +267,6 @@ const BRAND_FIELD_REGISTRY = {
   // sources are label-aware (BRAIN-SELLER / BRAIN-HERO-SC / BRAIN-RECENT-
   // ACTIVITY carry no label param) — a bound brand's value is ALWAYS
   // account-wide (F2's explicit remediation list).
-  monthly_budget: { brainPath: 'seller.monthly_budget', brainSource: 'seller', brainQueryId: 'account_wide' },
   recent_spend_30d: { brainPath: 'recent_activity.spend_30d', brainSource: 'recent_activity', brainQueryId: 'account_wide' },
   recent_acos_30d: { brainPath: 'recent_activity.acos_30d', brainSource: 'recent_activity', brainQueryId: 'account_wide' },
   // Same merged-source rule as sub_brands above: SC + VC both contribute.
