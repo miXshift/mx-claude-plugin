@@ -844,3 +844,53 @@ management:
     }
   });
 });
+
+// mx-ops#656 / #449 slice S1: goals.monthly_budget is declared on the goals
+// block, in the monthly_total_sales_target shape. Before it was, the plain
+// zod object dropped the key on load, so the Brand Context registry could
+// never read it.
+describe('goals.monthly_budget', () => {
+  function withGoals(goals: Record<string, unknown>): Record<string, unknown> {
+    const ctx = contextWithEvent({ id: 'e', type: 'other', interpretation: 'x', kind: 'probe' });
+    delete ctx.structural_events;
+    return { ...ctx, goals };
+  }
+
+  it('is kept by the schema, next to monthly_total_sales_target', () => {
+    const r = contextSchema.safeParse(
+      withGoals({ monthly_total_sales_target: 400000, monthly_budget: 36500 }),
+    );
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.goals?.monthly_budget).toBe(36500);
+      expect(r.data.goals?.monthly_total_sales_target).toBe(400000);
+    }
+  });
+
+  it('takes the same shape as monthly_total_sales_target: a non-negative number', () => {
+    expect(contextSchema.safeParse(withGoals({ monthly_budget: 0 })).success).toBe(true);
+    expect(contextSchema.safeParse(withGoals({ monthly_budget: -1 })).success).toBe(false);
+    expect(contextSchema.safeParse(withGoals({ monthly_budget: '36500' })).success).toBe(false);
+    for (const v of [0, 1.5, -1, '36500', null]) {
+      expect(
+        contextSchema.safeParse(withGoals({ monthly_budget: v })).success,
+        `monthly_budget ${JSON.stringify(v)}`,
+      ).toBe(contextSchema.safeParse(withGoals({ monthly_total_sales_target: v })).success);
+    }
+  });
+
+  it('survives validateBrandContext from a context.yaml on disk', async () => {
+    const testDir = await mkdtemp(join(tmpdir(), 'mx-goals-budget-'));
+    try {
+      const brandDir = join(testDir, 'clients', 'budget-brand');
+      await mkdir(brandDir, { recursive: true });
+      const ctx = { ...withGoals({ monthly_budget: 12000 }), brand_slug: 'budget-brand' };
+      await writeFile(join(brandDir, 'context.yaml'), stringifyYaml(ctx), 'utf-8');
+      const result = await validateBrandContext('budget-brand', testDir);
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.context.goals?.monthly_budget).toBe(12000);
+    } finally {
+      await rm(testDir, { recursive: true, force: true });
+    }
+  });
+});

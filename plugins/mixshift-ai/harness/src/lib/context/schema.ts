@@ -161,6 +161,11 @@ const bidHealthSchema = z.object({
 const goalsSchema = z.object({
   monthly_total_sales_target: z.number().nonnegative().optional(),
   quarterly_total_sales_target: z.number().nonnegative().optional(),
+  // The brand's monthly ad budget, USD. Same shape as
+  // monthly_total_sales_target. The Brand Context registry reads it from here
+  // only (mx-ops#656, #449 slice S1): the legacy seller.MonthlyBudget value in
+  // the brand brain is frozen and never pre-fills it.
+  monthly_budget: z.number().nonnegative().optional(),
   tacos_goal_pct: z.number().positive().optional(),
 });
 
