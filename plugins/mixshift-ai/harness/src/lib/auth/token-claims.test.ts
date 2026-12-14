@@ -35,22 +35,27 @@ describe('decodeAccessTokenClaims', () => {
       actor: 'jordan.lee@acmeco.com',
       idv: 'member',
       org: 'org_42',
+      org_claim: 'org_42',
     });
   });
 
-  it('ignores an idv value other than member, and an org without idv', () => {
+  it('ignores an idv value other than member, and an org without idv (org_claim still records it)', () => {
     expect(decodeAccessTokenClaims(makeJwt({ actor: 'a@b.com', idv: 'admin', org: 'org_1' }))).toEqual({
       user_id: undefined,
       email: undefined,
       actor: 'a@b.com',
+      org_claim: 'org_1',
     });
-    expect(decodeAccessTokenClaims(makeJwt({ actor: 'a@b.com', org: 'org_1' })).org).toBeUndefined();
+    const noIdv = decodeAccessTokenClaims(makeJwt({ actor: 'a@b.com', org: 'org_1' }));
+    expect(noIdv.org).toBeUndefined();
+    expect(noIdv.org_claim).toBe('org_1');
   });
 
   it('keeps idv but drops an empty or non-string org', () => {
     const claims = decodeAccessTokenClaims(makeJwt({ actor: 'a@b.com', idv: 'member', org: 7 }));
     expect(claims.idv).toBe('member');
     expect(claims.org).toBeUndefined();
+    expect(claims.org_claim).toBeUndefined();
   });
 
   it('falls back to a legacy user_id claim when sub is absent', () => {

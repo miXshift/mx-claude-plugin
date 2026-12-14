@@ -234,7 +234,8 @@ describe('device login instructions', () => {
     const t = deviceLoginInstructions('https://auth.example.test/login?device_code=ABCD-EFGH', 'ABCD-EFGH');
     expect(t).toContain('1. Open this URL in any browser:\n     https://auth.example.test/login?device_code=ABCD-EFGH');
     expect(t).toContain('3. When the page asks for your code, type: ABCD-EFGH');
-    expect(t).toContain('2. Sign in with Google or Microsoft (or your team login).');
+    expect(t).toContain('2. Sign in as yourself with your Google or Microsoft work account.');
+    expect(t).not.toMatch(/team login/i);
     expect(t.indexOf('ABCD-EFGH', t.indexOf('2. Sign in'))).toBeGreaterThan(-1);
   });
 });

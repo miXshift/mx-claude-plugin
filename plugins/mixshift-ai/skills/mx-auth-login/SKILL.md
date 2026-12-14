@@ -8,14 +8,13 @@ description: >
   runs like scheduled Cowork tasks and CI, and a paste-token direct
   mode for claude.ai web where no shell exists. Never asks for a work
   email: on the interactive paths the sign-in page decides who you are
-  (Sign in with Google or Microsoft, or a shared team login that asks
-  for the work email on the page). `mixshift auth status` shows who you
-  are signed in as.
+  (each person signs in as themselves with Sign in with Google or
+  Microsoft). `mixshift auth status` shows who you are signed in as.
   Replaces the retired legacy
   raw-MySQL path; the CLI `mixshift auth setup` command exists only
   for backward compatibility and should not be recommended.
 metadata:
-  version: "0.2.6"
+  version: "0.2.7"
   author: "MixShift"
 trigger_phrases:
   - sign in to mixshift
@@ -62,9 +61,9 @@ One or two sentences, then move. Don't repeat the framing at each step.
 
 ## Step 1: don't ask for an email, the sign-in page decides who you are [Paths A and D]
 
-Start the sign-in straight away. **Never ask for a work email first, and don't pass `--person-label`.** The person proves who they are on the sign-in page, so the plugin has nothing to collect. An organization still on a shared team login asks for the work email on that page; that typed email is the name admins see against the person's actions. (Path C is different: service credentials carry their own `svc:` label, chosen by the admin at creation.)
+Start the sign-in straight away. **Never ask for a work email first, and don't pass `--person-label`.** The person proves who they are on the sign-in page, so the plugin has nothing to collect. The CLI ignores `--person-label`: a typed address is never who someone is, and it is not sent or stored. (Path C is different: service credentials carry their own `svc:` label, chosen by the admin at creation.)
 
-**If your organization uses member sign-in,** the sign-in page lets you choose **Sign in with Google** or **Sign in with Microsoft** (whichever your organization uses), or **Continue as \<you\>**. Doing so proves who you are, so your actions are recorded under your verified identity and your organization's role and limits apply to you. `mixshift auth status` shows whether your session is verified, your organization and role, and anything you are not allowed to do. If you are unsure, send people to the page and let them pick; do not guess for them.
+Each person signs in as themselves: the sign-in page lets them choose **Sign in with Google** or **Sign in with Microsoft** (whichever their organization uses), or **Continue as \<you\>**. Doing so proves who they are, so their actions are recorded under their verified identity and their organization's role and limits apply to them. Never suggest a shared team login, and never sign in for someone else. `mixshift auth status` shows whether your session is verified, your organization and role, and anything you are not allowed to do. If you are unsure, send people to the page and let them pick; do not guess for them.
 
 ## Path A — Interactive sign-in (Cowork, Claude Code, the claude.ai app, terminal)
 
@@ -105,7 +104,7 @@ If the JSON also carries `"superseded_earlier_code": true` and a `notice`, this 
 
 > *"Open this link to sign in: \<login_url\>*
 > *Your code: **\<device_code\>** (the page asks for it after you sign in with Google or Microsoft)*
-> *Choose "Sign in with Google" or "Sign in with Microsoft". If your organization still uses a shared team login, use that and type your own work email on the page. Your sign-in stays on that page; the plugin only keeps a token after.*
+> *Choose "Sign in with Google" or "Sign in with Microsoft" and sign in with your own work account. Your sign-in stays on that page; the plugin only keeps a token after.*
 > *Tell me when you're done."*
 
 Always relay BOTH the link and the `device_code`, the code on its own line, in the SAME message, in Cowork and in Claude Code chat. Never wait for the person to ask for the code. Signing in with Google or Microsoft always ends on a "Continue as \<you\>" step that asks them to TYPE the code shown on their device (so a forwarded link cannot sign someone in), so they will need it every time. Only the team-login password form reads the code from the URL and never asks. The code is the `device_code` value from `device-init` (a short code like `ABCD-EFGH`); there is no separate user code.
@@ -239,7 +238,7 @@ If the user gets stuck mid-flow:
 
 ## Hard rules
 
-- **Never ask for a work email to start a sign-in.** The sign-in page decides who the person is: Sign in with Google or Microsoft proves it, and an organization still on a shared team login asks for the work email on that page.
+- **Never ask for a work email to start a sign-in, and never pass `--person-label`.** The sign-in page decides who the person is: Sign in with Google or Microsoft proves it. A typed address is never who someone is.
 - **Never ask the user to paste credentials in chat.** Passwords belong in the browser; service-credential secrets belong in a file or env var. If a secret lands in chat anyway, finish the job and then recommend rotation.
 - **Never echo tokens or secrets.** Refer to the user by email or label, never by token value. Never cat the credentials file or the secret file into chat output.
 - **Credentials stay local.** Use the storage-anchor phrasings above. Never imply they leave the machine.

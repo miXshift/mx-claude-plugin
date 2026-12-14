@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-auth-login
 display_name: MixShift Auth Login
-version: "0.2.6"
+version: "0.2.7"
 description: >
   Authenticate against the MixShift warehouse via the mx-legacy-auth
   service (token-based). Routes by scenario: interactive sign-in
@@ -12,8 +12,8 @@ description: >
   CI, and a paste-token direct mode (/login?mode=direct) on claude.ai
   web where no shell exists. Never asks for a work email on
   interactive paths: the sign-in page decides who the person is
-  (Google or Microsoft sign-in, or a shared team login that asks for
-  the work email on the page); service credentials attribute via
+  (each person signs in as themselves with Google or Microsoft; the
+  CLI ignores a typed --person-label); service credentials attribute via
   their admin-chosen svc: label. Replaces the retired legacy chat-driven raw-MySQL flow; the
   CLI `mixshift auth setup` command exists only for backward
   compatibility and should not be recommended.
@@ -82,5 +82,7 @@ notes: >
 
   The CLI emits the wire-level events (`auth.started`,
   `auth.login_completed`, `auth.refresh_failed`, `user.identified`,
-  post-login `brand.discovered`). The skill emits the chat-orchestration
+  post-login `brand.discovered`). `auth.login_completed` and
+  `user.identified` carry `identity_source` and `org_id`, read from the
+  new access token. The skill emits the chat-orchestration
   envelope (`skill.invoked`, `skill.completed`).

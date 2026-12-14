@@ -14,7 +14,7 @@ description: >
   wants to solve a setup problem, that is mx-help; this skill is for reporting and
   venting, not troubleshooting.
 metadata:
-  version: "0.2.1"
+  version: "0.2.2"
   author: "MixShift"
 trigger_phrases:
   - send feedback
@@ -164,7 +164,14 @@ capability that was missing>"   --category capability_gap   --skill <current-ski
 
 ## Prerequisites
 
-- The user must have signed in (`mixshift auth login`) so we have an email to attach to the feedback. If they're not signed in, surface that and offer to walk them through the mx-auth-login skill first. (Without an email, the harness rejects feedback with a clear error — but it's friendlier to catch this upfront.)
+Check sign-in before filing, so the feedback is attributed to the person who sent it and MixShift can reply to them.
+
+1. Run `mixshift auth status --json` (read-only: it never signs in or prompts).
+2. If `signed_in` is `true`, go on to the Flow below.
+3. If `signed_in` is `false` (or the command printed "Not signed in"), tell the user and offer to sign them in first: *"You're not signed in to MixShift, so this would go in without your name and we couldn't reply to you. Want me to sign you in first? It takes about 30 seconds."* If they say yes, run the mx-auth-login skill (Path A: `mixshift auth device-init`, then `mixshift auth device-poll`; in a terminal, `mixshift auth login`), then come back here and file the feedback.
+4. If they would rather not sign in, file it anyway. The CLI accepts feedback without a sign-in by design and sends it without a name; it never rejects feedback for a missing email. Never drop feedback because the user is not signed in.
+
+In a scheduled task or any unattended run, do not start a sign-in; file the feedback as it is (capability gaps have their own no-send rule above).
 
 ## Flow
 
@@ -205,7 +212,7 @@ mixshift feedback "<the user's message>" --category <category> [--skill <id>] [-
 ```
 
 The harness:
-1. Looks up the user's email from `~/.mixshift/profile.yaml`.
+1. Attributes it to the signed-in person, read from the sign-in token (no sign-in: it goes without a name).
 2. Posts a structured message to MixShift's Discord ops channel (real-time human attention).
 3. Logs the feedback to Supabase (analyzable feedback firehose).
 4. Returns success / failure.

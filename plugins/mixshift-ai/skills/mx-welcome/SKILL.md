@@ -5,7 +5,7 @@ description: >
   "welcome", asks "what is this plugin", asks how to get started, or is new
   and needs orientation on credential retrieval + initial setup steps.
 metadata:
-  version: "0.1.4"
+  version: "0.1.5"
   author: "MixShift"
 trigger_phrases:
   - welcome
@@ -91,7 +91,7 @@ The welcome copy already told the user: *"I'll set up a sign-in link for you rig
 
 **If the user says they have no MixShift account** (or asks how to get one), do not drive the sign-in; there is nothing to sign in to yet. The rendered welcome already includes the "No MixShift account yet?" pointer. Reinforce it conversationally: create an account at https://www.mydashapplications.com/auth/registration, then connect Amazon accounts and activate ads + retail data (walkthrough: https://know.mixshift.io/en/articles/9584082-getting-started-with-mixshift). Set the expectation that most accounts are fully populated within 24-48 hours of activation, large catalogs can take longer, and MixShift emails them when data is ready. Invite them back: say "welcome" then and sign-in continues from Step 1 here. Emit `skill.completed --outcome ok` (the registration handoff is the correct outcome for a brand-new user) and end the turn.
 
-Don't ask for their work email first: the sign-in page decides who they are (Sign in with Google or Microsoft, or a shared team login that asks for the work email on the page).
+Don't ask for their work email first, and don't pass `--person-label`: the sign-in page decides who they are (each person signs in as themselves with Sign in with Google or Microsoft).
 
 1. **Initialize the sign-in flow.** Run `mixshift auth device-init` via Bash. If `mixshift` isn't found, run the same args via `node "$MIXSHIFT_CLI"`. If `$MIXSHIFT_CLI` is empty (normal in Cowork), use the path the welcome render already resolved, or resolve it again with the scan in "Fallback if the CLI fails" above. Being off PATH is not "not installed": say the CLI could not be found only after that scan has run to the end and printed no path (a scan that timed out has not finished; run it again). You are signing the user in here, so a "No credentials found" or `not_authenticated` message from any earlier command is expected and is exactly what this step fixes; never report it as the plugin or connector not being installed.
    - **On success**, the JSON carries `device_code` and `login_url`; capture both and continue to step 2, where you relay both (the code on its own line). Run device-init once per sign-in: if the JSON also carries `superseded_earlier_code: true`, relay its `notice` with the new link (use the new link; say so if sign-in already finished on the earlier one). If the person says they finished on the earlier link, poll the earlier code once before the new one; otherwise poll only the new code.
@@ -99,7 +99,7 @@ Don't ask for their work email first: the sign-in page decides who they are (Sig
 2. **Prep the user + send them the link** in one chat reply:
    > *"Click this to sign in: \<login_url\>*
    > *Your code: **\<device_code\>** (the page asks for it after you sign in with Google or Microsoft)*
-   > *Choose Sign in with Google or Sign in with Microsoft. If your organization still uses a shared team login, use that and type your own work email on the page. Tell me when you're done."*
+   > *Choose Sign in with Google or Sign in with Microsoft and sign in with your own work account. Tell me when you're done."*
 
    Always send the code in the same message as the link; never wait to be asked. Google and Microsoft sign-in always end on a step that asks for it.
 

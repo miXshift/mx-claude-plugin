@@ -1,4 +1,4 @@
-import type { Command } from 'commander';
+import { Option, type Command } from 'commander';
 import { readFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import { input, password, confirm } from '@inquirer/prompts';
@@ -56,6 +56,24 @@ interface LoginOptions {
   apiBase?: string;
   mode?: string;
   noFallback?: boolean;
+}
+
+/**
+ * What `--person-label` gets now (mx-ops#650): nothing. A self-typed address is
+ * never an identity, an attribution or an auth input, so the flag is hidden from
+ * help, not sent to the service and not stored. It is still accepted, so older
+ * scripts and skill text that pass it keep working, and a one-line note says so.
+ */
+export const PERSON_LABEL_IGNORED_NOTE =
+  'note: --person-label is ignored. Who you are comes from the sign-in itself ' +
+  '(your own Google or Microsoft work account), never from a typed address.\n';
+
+function ignoredPersonLabelOption(): Option {
+  return new Option('--person-label <email>', 'Ignored; kept so older scripts do not fail.').hideHelp();
+}
+
+function noteIgnoredPersonLabel(value: string | undefined): void {
+  if (value !== undefined) process.stderr.write(PERSON_LABEL_IGNORED_NOTE);
 }
 
 export function registerAuthCommands(program: Command): void {
@@ -318,12 +336,7 @@ function registerLoginSubcommand(auth: Command): void {
         'Recommended over `auth setup` for new installs — no IP whitelist, no ' +
         'raw MySQL credentials.',
     )
-    .option(
-      '--person-label <email>',
-      'Optional. Your work email, to pre-fill the sign-in page. Not needed: on the page ' +
-        'you choose "Sign in with Google" or "Sign in with Microsoft" and the sign-in ' +
-        'itself proves who you are; a shared team login asks for your work email there.',
-    )
+    .addOption(ignoredPersonLabelOption())
     .option(
       '--device-label <label>',
       'Friendly device name shown on the login confirmation page ' +
@@ -363,8 +376,8 @@ function registerLoginSubcommand(auth: Command): void {
 
       try {
         const mode = parseLoginMode(opts.mode);
+        noteIgnoredPersonLabel(opts.personLabel);
         const result = await runAuthLogin({
-          personLabel: opts.personLabel,
           deviceLabel: opts.deviceLabel,
           clientId: opts.clientId,
           apiBase: opts.apiBase,
@@ -870,18 +883,15 @@ function registerDeviceInitSubcommand(auth: Command): void {
         'a `notice` to relay (use the new link; say so if sign-in already finished on the earlier one). Humans ' +
         'should use `auth login` instead.',
     )
-    .option(
-      '--person-label <email>',
-      'Optional. Your work email, to pre-fill the sign-in page. Not needed: a Google or Microsoft sign-in proves who you are on the page, and a shared team login asks for your work email there.',
-    )
+    .addOption(ignoredPersonLabelOption())
     .option('--device-label <label>', 'Device hostname-style label.')
     .option('--client-id <slug>', 'Surface-attribution client_id.')
     .option('--api-base <url>', 'mx-legacy-auth service URL.')
     .action(async (opts: DeviceInitCliOptions, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
       try {
+        noteIgnoredPersonLabel(opts.personLabel);
         const result = await initDeviceFlow({
-          personLabel: opts.personLabel,
           deviceLabel: opts.deviceLabel,
           clientId: opts.clientId,
           apiBase: opts.apiBase,
@@ -923,10 +933,7 @@ function registerDevicePollSubcommand(auth: Command): void {
         'approved, persists tokens + runs post-login discovery. Used by the ' +
         'chat skill after the user completes sign-in in their browser.',
     )
-    .option(
-      '--person-label <email>',
-      'Optional; the same value given to device-init, if any. Who you are comes from the sign-in itself.',
-    )
+    .addOption(ignoredPersonLabelOption())
     .option('--device-label <label>', 'Device label (match device-init).')
     .option('--client-id <slug>', 'client_id (match device-init).')
     .option('--api-base <url>', 'mx-legacy-auth service URL.')
@@ -949,9 +956,9 @@ function registerDevicePollSubcommand(auth: Command): void {
               `--max-wait-ms must be an integer >= 1000 (got "${opts.maxWaitMs}").`,
             );
           }
+          noteIgnoredPersonLabel(opts.personLabel);
           const result = await pollDeviceFlow({
             deviceCode,
-            personLabel: opts.personLabel,
             deviceLabel: opts.deviceLabel,
             clientId: opts.clientId,
             apiBase: opts.apiBase,

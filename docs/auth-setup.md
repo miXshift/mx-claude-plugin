@@ -22,7 +22,7 @@ In one sentence: opens your browser, has you sign in with your MixShift account,
 Concretely:
 
 1. **Opens a browser tab** at `https://mcp.mixshift.io/login`. Nothing is asked first: the sign-in page decides who you are.
-2. **You sign in** with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login and type your own work email on the page, so your session is recorded as you. Your credentials stay between you and the sign-in page: the plugin never sees them.
+2. **You sign in as yourself.** Choose "Sign in with Google" or "Sign in with Microsoft" (whichever your organization uses) with your own work account, or "Continue as <you>" when already signed in on the web, so your session is recorded as you. Your credentials stay between you and the sign-in page: the plugin never sees them.
 3. **The sign-in page returns** a token pair (24h access + 30d refresh) to the plugin's local callback.
 4. **Tokens are written** to `~/.mixshift/auth/credentials` at mode `0600`.
 6. **Profile is updated** — `~/.mixshift/profile.yaml` gets your email so downstream commands (telemetry, feedback) know who you are.
@@ -58,11 +58,10 @@ The chat-driven path handles sign-in inline: it gives you a sign-in link, and co
 
 ```
 You:    welcome
-Claude: Welcome to the MixShift plugin. You'll need your MixShift
-        account (team login, or Sign in with Google or Microsoft if your
-        organization uses member sign-in). I'll set up a sign-in link for you in a moment.
+Claude: Welcome to the MixShift plugin. You'll sign in as yourself
+        with Google or Microsoft. I'll set up a sign-in link for you in a moment.
 Claude: Click this to sign in: https://mcp.mixshift.io/login?device_code=...
-        Use your MixShift login. Tell me when you're done.
+        Sign in with your own work account. Tell me when you're done.
 You:    [browser opens, you sign in with MixShift credentials, click confirm]
 You:    done
 Claude: ✓ Signed in as you@yourcompany.com. You have 8 active brands.
@@ -78,10 +77,10 @@ This is also how you sign in from a remote or cloud session (Claude Code on the 
 If you're in your own terminal:
 
 ```bash
-mixshift auth login --person-label you@yourcompany.com
+mixshift auth login
 ```
 
-This opens your default browser via PKCE (Proof Key for Code Exchange), spins up a local callback server, and waits for you to complete sign-in. Returns when the browser callback hits. The wait is bounded: if the browser has not come back within 5 minutes, sign-in stops and tells you to sign in with a code instead (`--mode device`) if your browser cannot reach this machine, or to run it again if you were still signing in.
+It asks for nothing first: the sign-in page decides who you are. (`--person-label` is ignored: a typed address is never who you are.) This opens your default browser via PKCE (Proof Key for Code Exchange), spins up a local callback server, and waits for you to complete sign-in. Returns when the browser callback hits. The wait is bounded: if the browser has not come back within 5 minutes, sign-in stops and tells you to sign in with a code instead (`--mode device`) if your browser cannot reach this machine, or to run it again if you were still signing in.
 
 In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork, an SSH shell, or a Linux machine with no display) your browser cannot reach the local callback, so the default `--mode auto` skips the browser and goes straight to the device-code flow, saying so in one line. It also falls back to device-code when the browser cannot be opened. Either way it prints a link and a code you can use on any device:
 
@@ -89,7 +88,7 @@ In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork,
 MixShift device-code login
   1. Open this URL in any browser:
      https://mcp.mixshift.io/login?device_code=...
-  2. Sign in with Google or Microsoft (or your team login).
+  2. Sign in as yourself with your Google or Microsoft work account.
   3. When the page asks for your code, type: ABCD-EFGH
   4. This terminal continues automatically once you're done.
 ```
@@ -102,7 +101,6 @@ The auto-detection in Method 2 makes most scripted use work without changes. To 
 
 ```bash
 mixshift auth login \
-  --person-label you@yourcompany.com \
   --mode device       # or `pkce`, `auto` (default)
 ```
 
@@ -110,7 +108,6 @@ For development against a non-prod auth service:
 
 ```bash
 mixshift auth login \
-  --person-label dev@example.com \
   --api-base http://localhost:8080 \
   --client-id mx-claude-plugin-dev
 ```

@@ -38,11 +38,15 @@
  * auth-setup chat flow), and emits AuthLoginCompleted telemetry.
  *
  * Notes for callers:
- *   - person_label is OPTIONAL. Given, it must be an email and pre-fills
- *     the work-email field of the team-login page (actor_hint). Absent,
- *     the sign-in page decides who the person is (Google / Microsoft, or
- *     the work email typed on the team-login page), and the saved person
- *     comes from the token's actor claim.
+ *   - person_label is IGNORED (mx-ops#650). A self-typed address is not an
+ *     identity: it is never sent to the service (no actor_hint, no actor URL
+ *     parameter) and never stored or reported as the person. The sign-in page
+ *     decides who the person is, and the saved person comes from the token's
+ *     actor claim (else the login's own email). The option is still accepted
+ *     so older scripts and skill text do not fail.
+ *   - Every successful login stamps identity_source and org_id, read from the
+ *     new access token, on auth.login_completed and user.identified, so a
+ *     sign-in audit can be repeated from telemetry.
  *   - device_label defaults to os.hostname().
  *   - client_id resolves via resolveClientId() (CLI flag > env > default).
  *   - api_base defaults to https://mcp.mixshift.io.
@@ -60,6 +64,7 @@ import { datahubCredsSchema, type DatahubCreds } from './schema.js';
 import { loadProfile } from '../profile/load.js';
 import { saveProfile } from '../profile/save.js';
 import { track, EventName } from '../telemetry/index.js';
+import type { ActorIdentity } from '../telemetry/attribution.js';
 import {
   runDiscoveryAndPersist,
   countByActivity,
@@ -93,8 +98,8 @@ const HTTP_REQUEST_TIMEOUT_MS = 30_000;
 
 export interface RunAuthLoginOptions {
   apiBase?: string;
-  /** Optional work-email hint that pre-fills the sign-in page. Never required: a Google or Microsoft
-   *  sign-in proves who the person is, and a shared-login page asks for the email itself. */
+  /** Ignored (mx-ops#650): a self-typed address is never an identity or an auth input.
+   *  Accepted only so older callers do not fail; it is not sent and not stored. */
   personLabel?: string;
   deviceLabel?: string;
   clientId?: string;
@@ -130,8 +135,6 @@ export interface AuthLoginResult {
 
 interface ResolvedOptions {
   apiBase: string;
-  /** The optional prefill hint (undefined = none). */
-  personLabel?: string;
   deviceLabel: string;
   clientId: string;
   mode: 'pkce' | 'device' | 'auto';
@@ -163,7 +166,7 @@ interface ResolvedOptions {
 
 export interface InitDeviceFlowOptions {
   apiBase?: string;
-  /** Optional prefill hint for the sign-in page; see RunAuthLoginOptions.personLabel. */
+  /** Ignored (mx-ops#650); see RunAuthLoginOptions.personLabel. */
   personLabel?: string;
   deviceLabel?: string;
   clientId?: string;
@@ -177,8 +180,6 @@ export interface InitDeviceFlowResult {
   expires_at: string;
   /** Echoed back so the chat skill doesn't have to re-pass these to poll. */
   api_base: string;
-  /** Present only when a prefill hint was given. */
-  person_label?: string;
   device_label: string;
   client_id: string;
   /** Present (true) only when this init replaced a code from this machine
@@ -190,17 +191,11 @@ export interface InitDeviceFlowResult {
 export async function initDeviceFlow(
   opts: InitDeviceFlowOptions,
 ): Promise<InitDeviceFlowResult> {
-  const personLabel = checkedPersonLabel(opts.personLabel);
   const apiBase = opts.apiBase ?? (await resolveDefaultApiBase());
   const deviceLabel = opts.deviceLabel ?? hostname();
   const clientId = resolveClientId(opts.clientId);
 
-  const init = await deviceInitFetch(
-    apiBase,
-    deviceLabel,
-    personLabel,
-    clientId,
-  );
+  const init = await deviceInitFetch(apiBase, deviceLabel, clientId);
   const replaced = await recordIssuedDeviceCode(
     init.deviceCode,
     init.expiresAt,
@@ -212,7 +207,6 @@ export async function initDeviceFlow(
     login_url: init.loginUrl,
     expires_at: init.expiresAt,
     api_base: apiBase,
-    ...(personLabel ? { person_label: personLabel } : {}),
     device_label: deviceLabel,
     client_id: clientId,
     ...(replaced
@@ -224,7 +218,7 @@ export async function initDeviceFlow(
 export interface PollDeviceFlowOptions {
   apiBase?: string;
   deviceCode: string;
-  /** Optional; the stored person comes from the signed-in token (see signedInPersonLabel). */
+  /** Ignored (mx-ops#650); the stored person comes from the signed-in token (see signedInPersonLabel). */
   personLabel?: string;
   deviceLabel?: string;
   clientId?: string;
@@ -295,7 +289,6 @@ export async function pollDeviceFlow(
       // existing helpers (toDatahubCreds, post-login discovery).
       const resolved: ResolvedOptions = {
         apiBase,
-        personLabel: opts.personLabel,
         deviceLabel,
         clientId,
         mode: 'device',
@@ -322,6 +315,7 @@ export async function pollDeviceFlow(
         clientId: poll.client_id ?? clientId,
         durationMs: Date.now() - startedAt,
       };
+      const stamp = loginIdentityStamp(datahub.access_token);
 
       await track(
         {
@@ -335,6 +329,7 @@ export async function pollDeviceFlow(
             api_base: apiBase,
             client_id: clientId,
             orchestration: 'two_phase_chat',
+            ...stamp,
           },
         },
         opts.dataDirOverride,
@@ -350,6 +345,7 @@ export async function pollDeviceFlow(
           event_name: EventName.UserIdentified,
           email: result.email,
           person_label: result.personLabel,
+          payload: { ...stamp },
         },
         opts.dataDirOverride,
       );
@@ -380,15 +376,14 @@ export async function pollDeviceFlow(
 async function deviceInitFetch(
   apiBase: string,
   deviceLabel: string,
-  personLabel: string | undefined,
   clientId: string,
 ): Promise<DeviceInitResponse> {
+  // No actor_hint (mx-ops#650): a self-typed address is never an auth input.
   const res = await fetch(`${apiBase}/auth/device/init`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       device_label: deviceLabel,
-      ...(personLabel ? { actor_hint: personLabel } : {}),
       client_id: clientId,
     }),
     signal: AbortSignal.timeout(HTTP_REQUEST_TIMEOUT_MS),
@@ -463,11 +458,9 @@ export async function runAuthLogin(
   opts: RunAuthLoginOptions,
 ): Promise<AuthLoginResult> {
   const startedAt = Date.now();
-  const personLabel = checkedPersonLabel(opts.personLabel);
 
   const resolved: ResolvedOptions = {
     apiBase: opts.apiBase ?? (await resolveDefaultApiBase()),
-    personLabel,
     deviceLabel: opts.deviceLabel ?? hostname(),
     clientId: resolveClientId(opts.clientId),
     mode: opts.mode ?? 'auto',
@@ -478,7 +471,7 @@ export async function runAuthLogin(
     pkceCallbackTimeoutMs: opts.pkceCallbackTimeoutMs ?? PKCE_CALLBACK_TIMEOUT_MS,
   };
 
-  let result: AuthLoginResult;
+  let signedIn: SignedIn;
   let chosenMode: 'pkce' | 'device';
   // auto only: the remote-session signal that sent it straight to device-code.
   let remoteSignal: string | undefined;
@@ -492,10 +485,10 @@ export async function runAuthLogin(
 
   if (resolved.mode === 'pkce') {
     chosenMode = 'pkce';
-    result = await runPkceLogin(resolved);
+    signedIn = await runPkceLogin(resolved);
   } else if (resolved.mode === 'device') {
     chosenMode = 'device';
-    result = await runDeviceLogin(resolved);
+    signedIn = await runDeviceLogin(resolved);
   } else if (remote.remote) {
     process.stderr.write(
       `\nThis looks like ${remote.reason ?? 'a remote session'}, where your browser cannot reach ` +
@@ -503,12 +496,12 @@ export async function runAuthLogin(
     );
     chosenMode = 'device';
     remoteSignal = remote.signal;
-    result = await runDeviceLogin(resolved);
+    signedIn = await runDeviceLogin(resolved);
   } else {
     // auto: PKCE first, device-code fallback on browser-open failure
     try {
       chosenMode = 'pkce';
-      result = await runPkceLogin(resolved);
+      signedIn = await runPkceLogin(resolved);
     } catch (err) {
       if (resolved.noFallback || !isPkceBrowserOpenError(err)) {
         throw err;
@@ -520,11 +513,13 @@ export async function runAuthLogin(
           `Open the URL below on any machine to complete login.\n\n`,
       );
       chosenMode = 'device';
-      result = await runDeviceLogin(resolved);
+      signedIn = await runDeviceLogin(resolved);
     }
   }
 
+  const { result } = signedIn;
   result.durationMs = Date.now() - startedAt;
+  const stamp = loginIdentityStamp(signedIn.accessToken);
 
   await track(
     {
@@ -538,6 +533,7 @@ export async function runAuthLogin(
         api_base: resolved.apiBase,
         client_id: resolved.clientId,
         ...(remoteSignal ? { remote_session: remoteSignal } : {}),
+        ...stamp,
       },
     },
     resolved.dataDirOverride,
@@ -553,6 +549,7 @@ export async function runAuthLogin(
       event_name: EventName.UserIdentified,
       email: result.email,
       person_label: result.personLabel,
+      payload: { ...stamp },
     },
     resolved.dataDirOverride,
   );
@@ -585,7 +582,13 @@ interface PkceBundle {
   state: string;
 }
 
-async function runPkceLogin(opts: ResolvedOptions): Promise<AuthLoginResult> {
+/** A finished sign-in: the public result, plus the new access token for the identity stamp (never printed). */
+interface SignedIn {
+  result: AuthLoginResult;
+  accessToken: string;
+}
+
+async function runPkceLogin(opts: ResolvedOptions): Promise<SignedIn> {
   const pkce = generatePkce();
   const { server, port, callbackPromise } = await startCallbackServer(
     pkce.state,
@@ -620,14 +623,17 @@ async function runPkceLogin(opts: ResolvedOptions): Promise<AuthLoginResult> {
     await saveDatahub(datahub, opts.dataDirOverride);
 
     return {
-      ok: true,
-      mode: 'pkce',
-      apiBase: opts.apiBase,
-      personLabel: datahub.person_label,
-      email: exchanged.email,
-      userId: exchanged.user_id,
-      clientId: exchanged.client_id ?? opts.clientId,
-      durationMs: 0,
+      result: {
+        ok: true,
+        mode: 'pkce',
+        apiBase: opts.apiBase,
+        personLabel: datahub.person_label,
+        email: exchanged.email,
+        userId: exchanged.user_id,
+        clientId: exchanged.client_id ?? opts.clientId,
+        durationMs: 0,
+      },
+      accessToken: datahub.access_token,
     };
   } finally {
     await closeServer(server);
@@ -659,11 +665,11 @@ function buildLoginUrl(
   // Both URL params (pre-fill the login form) AND body fields (sent on
   // POST /auth/login by the page) carry these — server validates body
   // is authoritative; URL is for the user-visible confirmation chrome.
+  // No `actor` parameter (mx-ops#650): the sign-in page decides who the person is.
   const params = new URLSearchParams({
     challenge: pkce.challenge,
     state: pkce.state,
     device_label: opts.deviceLabel,
-    ...(opts.personLabel ? { actor: opts.personLabel } : {}),
     client_id: opts.clientId,
     redirect_uri: redirectUri,
   });
@@ -892,7 +898,7 @@ export function deviceLoginInstructions(loginUrl: string, code: string): string 
   return (
     `\nMixShift device-code login\n` +
     `  1. Open this URL in any browser:\n     ${loginUrl}\n` +
-    `  2. Sign in with Google or Microsoft (or your team login).\n` +
+    `  2. Sign in as yourself with your Google or Microsoft work account.\n` +
     `  3. When the page asks for your code, type: ${code}\n` +
     `  4. This terminal continues automatically once you're done.\n\n`
   );
@@ -900,7 +906,7 @@ export function deviceLoginInstructions(loginUrl: string, code: string): string 
 
 async function runDeviceLogin(
   opts: ResolvedOptions,
-): Promise<AuthLoginResult> {
+): Promise<SignedIn> {
   const init = await deviceInit(opts);
   const replaced = await recordIssuedDeviceCode(
     init.deviceCode,
@@ -924,14 +930,17 @@ async function runDeviceLogin(
       await saveDatahub(datahub, opts.dataDirOverride);
       await forgetDeviceCodes(init.deviceCode, opts.dataDirOverride);
       return {
-        ok: true,
-        mode: 'device',
-        apiBase: opts.apiBase,
-        personLabel: datahub.person_label,
-        email: poll.email,
-        userId: poll.user_id,
-        clientId: poll.client_id ?? opts.clientId,
-        durationMs: 0,
+        result: {
+          ok: true,
+          mode: 'device',
+          apiBase: opts.apiBase,
+          personLabel: datahub.person_label,
+          email: poll.email,
+          userId: poll.user_id,
+          clientId: poll.client_id ?? opts.clientId,
+          durationMs: 0,
+        },
+        accessToken: datahub.access_token,
       };
     }
     // state === 'pending'; loop
@@ -946,9 +955,9 @@ async function deviceInit(opts: ResolvedOptions): Promise<DeviceInitResponse> {
   const res = await fetch(`${opts.apiBase}/auth/device/init`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    // No actor_hint (mx-ops#650): a self-typed address is never an auth input.
     body: JSON.stringify({
       device_label: opts.deviceLabel,
-      ...(opts.personLabel ? { actor_hint: opts.personLabel } : {}),
       client_id: opts.clientId,
     }),
     signal: AbortSignal.timeout(HTTP_REQUEST_TIMEOUT_MS),
@@ -1013,7 +1022,7 @@ function toDatahubCreds(
     refresh_expires_at: resp.refresh_expires_at,
     user_id: resp.user_id,
     email: resp.email,
-    person_label: signedInPersonLabel(resp.access_token, opts.personLabel, resp.email),
+    person_label: signedInPersonLabel(resp.access_token, resp.email),
     device_label: opts.deviceLabel,
     client_id: opts.clientId,
   };
@@ -1101,42 +1110,41 @@ async function postLoginDiscoverBestEffort(
 
 /**
  * The person the new session belongs to, for the stored `person_label` and the
- * login telemetry. The optional `--person-label` is only a hint: under member
- * sign-in (Google or Microsoft) the person proves who they are on the sign-in
- * page and the gateway stamps that verified address as the token's `actor`
- * claim, which can differ from the hint. Under the shared login the actor is
- * the address typed on the sign-in page. Falls back to the hint, then to the
- * login's own email, when the token is opaque or its actor would not pass the
- * stored field's own schema: a value that fails it would make saveCredentials
- * throw after the old session is already revoked, and every retry would get
- * the same actor (for example an unusual Microsoft address), locking the
- * person out.
+ * login telemetry. Only the signed-in token says who that is: under member
+ * sign-in (Google or Microsoft) the gateway stamps the verified address as the
+ * token's `actor` claim. A self-typed `--person-label` is never used, not even
+ * as a fallback (mx-ops#650). When the token is opaque or its actor would not
+ * pass the stored field's own schema, the login's own email is stored instead:
+ * a value that fails the schema would make saveCredentials throw after the old
+ * session is already revoked, and every retry would get the same actor (for
+ * example an unusual Microsoft address), locking the person out.
  */
-function signedInPersonLabel(accessToken: string, typed: string | undefined, loginEmail: string): string {
-  const valid = (v: string | undefined): v is string =>
-    !!v && datahubCredsSchema.shape.person_label.safeParse(v).success;
+function signedInPersonLabel(accessToken: string, loginEmail: string): string {
   const actor = decodeAccessTokenClaims(accessToken).actor;
-  if (valid(actor)) return actor;
-  if (valid(typed)) return typed;
+  if (actor && datahubCredsSchema.shape.person_label.safeParse(actor).success) return actor;
   return loginEmail;
 }
 
 /**
- * The optional prefill hint, trimmed: undefined when not given, an error only when
- * something was given that is not an email address.
+ * How a new sign-in identified the person, read from its access token, for
+ * the auth.login_completed and user.identified payloads (mx-ops#650 ask 5), so
+ * an audit of who completed sign-in, and through which kind of login, can be
+ * repeated from telemetry alone.
+ *  - identity_source: 'member_sign_in' (token `idv: member`), 'shared_login'
+ *    (an actor claim without `idv`) or 'stored_label' (no readable actor), the
+ *    same values as payload.actor.identity on every other event.
+ *  - org_id: the token's `org` claim whatever `idv` says, or null when the
+ *    token carries none. Always present, so "not recorded" and "no org" differ.
+ * Reads claims only; never an authorization decision.
  */
-function checkedPersonLabel(raw: string | undefined): string | undefined {
-  const v = raw?.trim();
-  if (!v) return undefined;
-  if (!isLikelyEmail(v)) {
-    throw new Error(`--person-label must be an email address (got "${v}").`);
-  }
-  return v;
-}
-
-function isLikelyEmail(s: string): boolean {
-  // Lightweight check; the schema parse downstream validates further.
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+export function loginIdentityStamp(accessToken: string): {
+  identity_source: ActorIdentity;
+  org_id: string | null;
+} {
+  const claims = decodeAccessTokenClaims(accessToken);
+  const identity_source: ActorIdentity =
+    claims.actor === undefined ? 'stored_label' : claims.idv === 'member' ? 'member_sign_in' : 'shared_login';
+  return { identity_source, org_id: claims.org_claim ?? null };
 }
 
 // ---------------------------------------------------------------------------

@@ -126,7 +126,7 @@ describe('mx-ops#320: mx-auth-login Step 0 and Path D keep Cowork with Bash off 
   it('keeps the skill and manifest versions in step', () => {
     const v = a.match(/^\s+version: "([^"]+)"/m)?.[1];
     const m = read(join(SKILLS, 'mx-auth-login', 'skill.manifest.yaml')).match(/^version: "([^"]+)"/m)?.[1];
-    expect(v).toBe('0.2.6');
+    expect(v).toBe('0.2.7');
     expect(m).toBe(v);
   });
 });
@@ -135,7 +135,7 @@ describe('mx-ops#320: mx-welcome version', () => {
   it('keeps the skill and manifest versions in step', () => {
     const v = skill('mx-welcome').match(/^\s+version: "([^"]+)"/m)?.[1];
     const m = read(join(SKILLS, 'mx-welcome', 'skill.manifest.yaml')).match(/^version: "([^"]+)"/m)?.[1];
-    expect(v).toBe('0.1.4');
+    expect(v).toBe('0.1.5');
     expect(m).toBe(v);
   });
 });

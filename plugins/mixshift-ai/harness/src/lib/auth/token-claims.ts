@@ -45,6 +45,12 @@ export interface AccessTokenClaims {
   idv?: 'member';
   /** JWT `org` claim: the organization the member signed in to. Present only with `idv`. */
   org?: string;
+  /**
+   * The JWT `org` claim as the token carries it, whatever `idv` says. For the
+   * sign-in audit stamp only (login-flow.ts loginIdentityStamp, mx-ops#650):
+   * attribution keeps using `org`, which counts only for a member sign-in.
+   */
+  org_claim?: string;
 }
 
 function nonEmptyString(v: unknown): string | undefined {
@@ -75,6 +81,7 @@ export function decodeAccessTokenClaims(
       actor: nonEmptyString(obj.actor),
       ...(obj.idv === 'member' ? { idv: 'member' as const } : {}),
       ...(obj.idv === 'member' && nonEmptyString(obj.org) ? { org: obj.org as string } : {}),
+      ...(nonEmptyString(obj.org) ? { org_claim: obj.org as string } : {}),
     };
   } catch {
     return {};
