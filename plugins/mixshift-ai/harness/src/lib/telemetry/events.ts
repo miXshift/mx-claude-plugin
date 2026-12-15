@@ -423,6 +423,13 @@ export const EventName = {
   // or result, and counts only. Never the instance id or a brand slug.
   ContextAmcInstanceShown: 'context_sync.amc_instance_shown',
   ContextAmcInstanceAssigned: 'context_sync.amc_instance_assigned',
+  // `mixshift context propose` (mx-ops#18). Payload: result or refusal reason,
+  // op counts by kind, the source kind (session | meeting | user), whether a
+  // skill proposed it, and a decline reason code. Never the brand, a path, a
+  // value or any text.
+  ContextProposalPreviewed: 'context_sync.proposal_previewed',
+  ContextProposalCommitted: 'context_sync.proposal_committed',
+  ContextProposalDeclined: 'context_sync.proposal_declined',
   // One row per autosync invocation, tagged payload.trigger: the implicit
   // resolveBrandFields preflight emits for attempts that clear the guards
   // ('preflight'; throttled/early-skip stays silent so the per-skill-step

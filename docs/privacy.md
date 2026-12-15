@@ -32,6 +32,7 @@ This page explains exactly what we collect, what we don't, and how to opt out.
 - Trigger phrases that activated a skill (the natural-language phrase you used to invoke a skill). These are bounded to phrases declared in our skill manifests, i.e. what's already public surface, not arbitrary chat content.
 - Demos: which skill's demo you asked for, whether it has one, how many steps it has, and how many were shown when it finished
 - Which brand a DSP advertiser or AMC instance belongs to (`mixshift context dsp-advertiser`, `mixshift context amc-instance`): whether you looked one up, assigned or unassigned it, whether it was a preview or committed, the result (for example unassigned, assigned, or refused and why), and counts. Never the advertiser or instance id or the brand
+- Brand context proposals (`mixshift context propose`): whether a proposal was previewed, committed or declined, the result (for example a preview, committed, or refused and why), how many changes of each kind it held (set, add, remove, delete, append a note), whether it came from a session, a meeting or a person, and a decline reason code. Never the brand, which fields changed, the values or any text. A committed proposal also adds a note to that brand's timeline in your team's MixShift workspace saying what changed and where it came from
 - Report history sync (Report Max): whether the plugin pulled, pushed or checked a brand's report history, the outcome, and how many files changed. Never the brand, a file name, file contents or a link
 
 **Warehouse query events:**

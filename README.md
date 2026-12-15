@@ -64,7 +64,7 @@ Full step-by-step in the install docs.
 
 ## Available skills
 
-The plugin ships **36 skills**. Each is invoked naturally in chat: say what you want and Claude picks the right one. Two tiers, based on whether the skill needs a brand-context build first:
+The plugin ships **37 skills**. Each is invoked naturally in chat: say what you want and Claude picks the right one. Two tiers, based on whether the skill needs a brand-context build first:
 
 ### Available right after sign-in (no brand setup needed)
 
@@ -97,6 +97,7 @@ The plugin ships **36 skills**. Each is invoked naturally in chat: say what you 
 
 | Skill | What it does |
 |---|---|
+| `mx-meeting-intake` | Turn recorded meetings (Fireflies first) into follow-ups and brand context you approve: sets up by interview, connects and tests your task tool (or uses the brand timeline), offers only clear tasks, and learns from your edits. Say "process my meetings" or "turn this call into tasks". |
 | `mx-daily-health-check` | Comprehensive daily exception-based account review — spend / ACoS anomalies via percentile-based confidence intervals, broken into campaign-type / objective / item-group cuts. |
 | `mx-runaway-spend-check` | Acute daily keyword-level overspend detection — flags T-1 spikes + zero-conversion runaways. |
 | `mx-keyword-bid-health` | Weekly keyword-level bid review — scale-up candidates with proven conversions, pullback candidates on high-ACoS. |
