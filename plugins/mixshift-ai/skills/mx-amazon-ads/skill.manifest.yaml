@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-amazon-ads
 display_name: Amazon Ads (live account state + audited writes)
-version: "0.2.10"
+version: "0.2.11"
 description: >
   Read and write the live Amazon Ads API for any advertiser the signed-in
   MixShift tenant is connected to, through the bundled harness CLI. The Ads
@@ -131,7 +131,14 @@ notes: >
   and confirm moderation with sd.list_creative_moderations before saying
   it is live. SB theme targets: sb.list_themes, then
   sb.update_themes (state and bid; a theme cannot be archived, pause it
-  instead). insufficient_scope (exit 11) =
+  instead). SP Review Requests (unified v1, ENGAGEMENT goal) has its own
+  ops, in this order: sp.create_review_request_campaigns,
+  sp.create_review_request_ad_groups, sp.create_review_request_targets,
+  sp.create_review_request_ads. Review Requests ads use
+  sp.create_review_request_ads, never sp.create_product_ads (a v3 product
+  ad, which fails there). One ads[] item per ASIN; many items may share one
+  adGroupId (up to 200 per call), so a variation's child ASINs go into one
+  ad group. insufficient_scope (exit 11) =
   credential cannot write; hand the user the change list. SP writes are
   proven (updates, creation incl. negatives, deletes via id-filter bodies
   where the pre-delete snapshot is the recreate-from source). SB/SD writes
