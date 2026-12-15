@@ -7,6 +7,8 @@ import {
   emitAdsCommitEvent,
   extractEntityIds,
   resolveBrandSlugForSeller,
+  pickBrandForSeller,
+  hasLabelScopedBinding,
   ADS_EMIT_TIMEOUT_MS,
   ENTITY_IDS_CAP,
 } from './ads-emit.js';
@@ -46,7 +48,7 @@ function account(sellerId: number): Record<string, unknown> {
 }
 
 async function writeRegistry(
-  brands: Array<{ slug: string; sellerIds: number[] }>,
+  brands: Array<{ slug: string; sellerIds: number[]; coldStartedAt?: string | null }>,
 ): Promise<void> {
   const clientsDir = join(testDir, 'clients');
   await mkdir(clientsDir, { recursive: true });
@@ -61,14 +63,45 @@ async function writeRegistry(
         ads_active: true,
         retail_active: true,
         is_dormant: false,
-        cold_started: false,
-        cold_started_at: null,
+        cold_started: b.coldStartedAt != null,
+        cold_started_at: b.coldStartedAt ?? null,
         accounts: b.sellerIds.map(account),
       })),
     }),
     'utf8',
   );
 }
+
+/**
+ * Write a brand's local context.yaml shaped like `brand promote` output
+ * (promote.ts buildBindingBlock): `label` set gives a sub_brand binding on
+ * that label; null gives an unbound, account-wide brand.
+ */
+async function writeContext(slug: string, label: string | null): Promise<void> {
+  const dir = join(testDir, 'clients', slug);
+  await mkdir(dir, { recursive: true });
+  const doc: Record<string, unknown> = {
+    schema_version: 1,
+    brand_slug: slug,
+    brand_name: slug,
+    last_updated: '2026-12-01',
+    accounts: [{ seller_id: 574 }],
+  };
+  if (label !== null) {
+    doc.binding = {
+      kind: 'sub_brand',
+      amazon_seller_id: 'A1EXAMPLE',
+      seller_ids: [574],
+      retail_label: { source: 'mws_items.Brand', value: label },
+      ads_label: { source: 'campaign.Brand', value: label },
+      scope_note: `This brand is a sub-brand: it is scoped to the "${label}" label.`,
+    };
+  }
+  await writeFile(join(dir, 'context.yaml'), stringifyYaml(doc), 'utf8');
+}
+
+const OLD_CREATED = '2026-03-01T00:00:00.000Z';
+const SUB_CREATED = '2026-12-10T00:00:00.000Z';
 
 function capturingClient(
   result: PostTimelineEventResult = { ok: true, id: 'evt_9' },
@@ -338,6 +371,138 @@ describe('resolveBrandSlugForSeller', () => {
     await mkdir(clientsDir, { recursive: true });
     await writeFile(join(clientsDir, 'index.yaml'), '{ not yaml !!!', 'utf8');
     expect(await resolveBrandSlugForSeller(574, testDir)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The seller rule (mx-ops#664): a promoted sub-brand pair on one seller
+// ---------------------------------------------------------------------------
+
+describe('resolveBrandSlugForSeller after a sub-brand promote (mx-ops#664)', () => {
+  it('promote_label alone: resolves to the old account-wide brand, not the label-scoped sub-brand', async () => {
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: OLD_CREATED },
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
+    ]);
+    await writeContext('acme', null);
+    await writeContext('acme-zing', 'Zing');
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBe('acme');
+  });
+
+  it('promote_label alone: the old brand wins even when it is the newer row or has no time', async () => {
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: null },
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: OLD_CREATED },
+    ]);
+    await writeContext('acme', null);
+    await writeContext('acme-zing', 'Zing');
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBe('acme');
+  });
+
+  it('promote_label plus rebind_old_brand: both label-scoped, so the first-created brand (the one promoted out of) answers', async () => {
+    await writeRegistry([
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
+      { slug: 'acme', sellerIds: [574], coldStartedAt: OLD_CREATED },
+    ]);
+    await writeContext('acme', 'Acme');
+    await writeContext('acme-zing', 'Zing');
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBe('acme');
+  });
+
+  it('every declarer label-scoped with a missing or equal creation time resolves to null', async () => {
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: null },
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
+    ]);
+    await writeContext('acme', 'Acme');
+    await writeContext('acme-zing', 'Zing');
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBeNull();
+
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: SUB_CREATED },
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
+    ]);
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBeNull();
+  });
+
+  it('two sub-brands out of one rebound brand: the first-created of the three answers', async () => {
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: OLD_CREATED },
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
+      { slug: 'acme-bolt', sellerIds: [574], coldStartedAt: '2026-12-11T00:00:00.000Z' },
+    ]);
+    await writeContext('acme', 'Acme');
+    await writeContext('acme-zing', 'Zing');
+    await writeContext('acme-bolt', 'Bolt');
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBe('acme');
+  });
+
+  it('two account-wide brands on one seller stay null (a real conflict, not a promote)', async () => {
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: OLD_CREATED },
+      { slug: 'zenco', sellerIds: [574], coldStartedAt: SUB_CREATED },
+    ]);
+    await writeContext('acme', null);
+    await writeContext('zenco', null);
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBeNull();
+  });
+
+  it('a retired (parked) old brand still counts: its registry row stays, its folder reads as not scoped, so it answers', async () => {
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: OLD_CREATED },
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
+    ]);
+    // retire_old_brand parks clients/acme as clients/acme.parked: no context.yaml at the slug.
+    await writeContext('acme-zing', 'Zing');
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBe('acme');
+  });
+
+  it('emitAdsCommitEvent posts to the old brand after a promote instead of skipping with no_brand', async () => {
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: OLD_CREATED },
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
+    ]);
+    await writeContext('acme', null);
+    await writeContext('acme-zing', 'Zing');
+    const { client, posts } = capturingClient();
+    const result = await emitAdsCommitEvent(
+      { operation: 'sp.update_keywords', legacySellerId: 574, auditId: 'audit_p' },
+      { dataDirOverride: testDir, client, env: {} },
+    );
+    expect(result).toEqual({ posted: true, id: 'evt_9', brand_slug: 'acme' });
+    expect(posts[0]!.brand_slug).toBe('acme');
+  });
+});
+
+describe('pickBrandForSeller (the gateway rule, gw#724)', () => {
+  const f = (labelScoped: boolean, createdAt: string | null) => ({ labelScoped, createdAt });
+  it('none or one declarer, unscoped preference, first-created among scoped', () => {
+    expect(pickBrandForSeller(undefined, new Map())).toBeNull();
+    expect(pickBrandForSeller(new Set(), new Map())).toBeNull();
+    expect(pickBrandForSeller(new Set(['a']), new Map())).toBe('a');
+    expect(
+      pickBrandForSeller(new Set(['a', 'b']), new Map([['a', f(true, OLD_CREATED)], ['b', f(false, SUB_CREATED)]])),
+    ).toBe('b');
+    expect(
+      pickBrandForSeller(new Set(['a', 'b']), new Map([['a', f(true, SUB_CREATED)], ['b', f(true, OLD_CREATED)]])),
+    ).toBe('b');
+    expect(
+      pickBrandForSeller(new Set(['a', 'b']), new Map([['a', f(false, OLD_CREATED)], ['b', f(false, SUB_CREATED)]])),
+    ).toBeNull();
+    expect(
+      pickBrandForSeller(new Set(['a', 'b']), new Map([['a', f(true, 'not a date')], ['b', f(true, OLD_CREATED)]])),
+    ).toBeNull();
+  });
+});
+
+describe('hasLabelScopedBinding', () => {
+  it('counts a binding as label-scoped only with a retail_label or ads_label that names a value', () => {
+    expect(hasLabelScopedBinding('brand_slug: a\n')).toBe(false);
+    expect(hasLabelScopedBinding('binding:\n  kind: sub_brand\n  amazon_seller_id: A1\n')).toBe(false);
+    expect(hasLabelScopedBinding('binding:\n  retail_label:\n    source: mws_items.Brand\n    value: Zing\n')).toBe(true);
+    expect(hasLabelScopedBinding('binding:\n  ads_label:\n    source: campaign.Brand\n    value: Zing\n')).toBe(true);
+    expect(hasLabelScopedBinding('binding:\n  ads_label:\n    source: campaign.Brand\n    value: "  "\n')).toBe(false);
+    expect(hasLabelScopedBinding('binding: [unclosed\n')).toBe(false);
   });
 });
 

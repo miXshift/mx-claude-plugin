@@ -10,8 +10,9 @@
  *     timeout and every failure is swallowed (debug log via MIXSHIFT_DEBUG
  *     at most). The function never throws.
  *   - Never guesses the brand: the committed profile's legacySellerId must
- *     map to exactly ONE brand in the local registry (index.yaml). Zero or
- *     multiple matches → skip emission silently.
+ *     resolve to ONE brand in the local registry (index.yaml) by the seller
+ *     rule (pickBrandForSeller, mx-ops#664, the gateway's rule). No match, or
+ *     several the rule cannot pick between → skip emission silently.
  *   - AMC (`amc.*`) operations are never emitted from here either (D-193): the
  *     instance, not the selected seller, says which brand they belong to, and the
  *     server records them against it.
@@ -34,7 +35,10 @@
  * invoking the harness; they land on the event verbatim.
  */
 
+import { readFile } from 'node:fs/promises';
+import { parse as parseYaml } from 'yaml';
 import { readIndex } from '../clients/index.js';
+import { contextPath } from '../paths/resolve.js';
 import { createTimelineClient, type TimelineClient } from './client.js';
 import { DEADLINE, raceDeadline } from '../utils/deadline.js';
 import type { PostTimelineEventInput } from './types.js';
@@ -170,9 +174,15 @@ export async function emitAdsCommitEvent(
 }
 
 /**
- * Map a legacy seller id to the ONE brand whose registry accounts contain
- * it. Null when the registry is missing/unreadable, no brand matches, or —
- * defensively — more than one does (never guess).
+ * Map a legacy seller id to ONE brand by the seller rule (mx-ops#664,
+ * pickBrandForSeller), over every registry brand whose accounts contain it.
+ * Null when the registry is missing/unreadable, no brand matches, or the
+ * rule cannot pick one (it never guesses).
+ *
+ * Before #664 any second declarer gave null. After `brand promote` both the
+ * old brand and the new sub-brand carry the same seller accounts (promote.ts
+ * upsertIndexRow), so every CLI Ads commit for that seller was skipped with
+ * reason `no_brand`.
  */
 export async function resolveBrandSlugForSeller(
   legacySellerId: number,
@@ -186,10 +196,112 @@ export async function resolveBrandSlugForSeller(
   } catch {
     return null; // malformed registry — the discover flow owns that error
   }
+  // Every registry row counts, retired ones included (a retired brand's row
+  // stays; retire_old_brand only parks its local folder). See pickBrandForSeller.
   const matches = brands.filter((b) =>
     b.accounts.some((a) => a.seller_id === legacySellerId),
   );
-  return matches.length === 1 ? matches[0]!.slug : null;
+  if (matches.length === 0) return null;
+  if (matches.length === 1) return matches[0]!.slug;
+  const facts = new Map<string, SellerBrandFacts>();
+  for (const b of matches) {
+    facts.set(b.slug, {
+      labelScoped: await brandHasLabelScopedBinding(b.slug, dataDirOverride),
+      createdAt: b.cold_started_at ?? null,
+    });
+  }
+  return pickBrandForSeller(new Set(matches.map((b) => b.slug)), facts);
+}
+
+/** What the seller rule needs to know about one brand that declares a seller. */
+export interface SellerBrandFacts {
+  /** The brand's context.yaml has a label-scoped binding (hasLabelScopedBinding). */
+  labelScoped: boolean;
+  /**
+   * When the brand's context was created, or null when unknown. The plugin
+   * cannot read the org-store doc's created_at (the context wire carries only
+   * updated_at), so it uses the registry's `cold_started_at`: stamped when
+   * `brand add` bootstraps the brand and when `brand promote` writes the new
+   * sub-brand's row, and carried forward by every discovery refresh.
+   */
+  createdAt: string | null;
+}
+
+/**
+ * THE SELLER RULE (mx-ops#664). The same rule as the gateway's
+ * `pickBrandForSeller` (mx-gateway src/context/store.ts, gw#724 at 4c11771),
+ * so a CLI timeline event and the server's own record of the same commit land
+ * on the same brand. Given every brand that declares the seller:
+ *
+ *   1. One brand declares it: that brand (unchanged).
+ *   2. Several do, and exactly one has no label-scoped binding: that one. An
+ *      Ads commit carries no label, so it is account-wide, and a label-scoped
+ *      sub-brand's own scope_note says account-wide numbers must never be
+ *      attributed to it. This is the state after `brand promote` with
+ *      `promote_label` alone: the old brand keeps the account.
+ *   3. Several do and EVERY one is label-scoped: the one created first. That
+ *      is the brand the others were promoted out of (`promote_label` plus
+ *      `rebind_old_brand`), so the seller's events stay where its history
+ *      already lives. A missing or equal creation time gives null.
+ *   4. Two or more brands WITHOUT a label scope declare it: null, as before.
+ *      Two account-wide brands on one seller is a real conflict, not a promote.
+ *
+ * Retired brands still count as declarers, as in the gateway: dropping one
+ * would leave a seller whose only brand was retired with no brand at all.
+ */
+export function pickBrandForSeller(
+  brands: ReadonlySet<string> | undefined,
+  facts: ReadonlyMap<string, SellerBrandFacts>,
+): string | null {
+  if (!brands || brands.size === 0) return null;
+  const list = [...brands];
+  if (list.length === 1) return list[0]!;
+  const unscoped = list.filter((b) => !facts.get(b)?.labelScoped);
+  if (unscoped.length === 1) return unscoped[0]!;
+  if (unscoped.length > 1) return null;
+  const dated = list.map((b) => ({ b, t: Date.parse(facts.get(b)?.createdAt ?? '') }));
+  if (dated.some((d) => !Number.isFinite(d.t))) return null;
+  dated.sort((x, y) => x.t - y.t);
+  return dated[0]!.t < dated[1]!.t ? dated[0]!.b : null;
+}
+
+/**
+ * Whether a context.yaml text carries a LABEL-SCOPED binding: a top-level
+ * `binding` with a `retail_label` or `ads_label` that names a value. Same
+ * test as the gateway's hasLabelScopedBinding. Any parse failure reads as
+ * not scoped (the brand is still a declarer).
+ */
+export function hasLabelScopedBinding(content: string): boolean {
+  if (!/^binding:/m.test(content)) return false; // cheap gate: most docs have no binding
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(content);
+  } catch {
+    return false;
+  }
+  if (!parsed || typeof parsed !== 'object') return false;
+  const binding = (parsed as Record<string, unknown>).binding;
+  if (!binding || typeof binding !== 'object') return false;
+  const named = (v: unknown): boolean => {
+    if (!v || typeof v !== 'object') return false;
+    const value = (v as Record<string, unknown>).value;
+    return typeof value === 'string' && value.trim() !== '';
+  };
+  const b = binding as Record<string, unknown>;
+  return named(b.retail_label) || named(b.ads_label);
+}
+
+/** Read one brand's local context.yaml and test it. A missing, unreadable or
+ *  parked (retired) folder reads as not scoped. Never throws, never logs. */
+async function brandHasLabelScopedBinding(
+  slug: string,
+  dataDirOverride?: string,
+): Promise<boolean> {
+  try {
+    return hasLabelScopedBinding(await readFile(contextPath(slug, dataDirOverride), 'utf-8'));
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
