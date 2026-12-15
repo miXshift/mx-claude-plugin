@@ -1,5 +1,5 @@
 /**
- * `mixshift context <status|pull|push|sync|migrate|dsp-advertiser|amc-instance>` — org-shared brand
+ * `mixshift context <status|pull|push|sync|migrate|dsp-advertiser|amc-instance|propose>` — org-shared brand
  * context sync. The server (/api/context on mx-legacy-auth) is the source
  * of truth; the local files under ~/.mixshift/clients/<brand>/ are the
  * cache the skills read. All logic lives in lib/context-sync/; this file
@@ -24,6 +24,7 @@ import {
 } from '../lib/context-sync/autosync.js';
 import { registerDspAdvertiserCommands } from './context-dsp-advertiser.js';
 import { registerAmcInstanceCommands } from './context-amc-instance.js';
+import { registerProposeCommand } from './context-propose.js';
 import { brandDirExists, listLocalBrands } from '../lib/context-sync/local.js';
 import {
   loadRegisteredBrands,
@@ -255,6 +256,7 @@ export function registerContextCommands(program: Command): void {
 
   registerDspAdvertiserCommands(context, { resolveBrandsAndManifest });
   registerAmcInstanceCommands(context, { resolveBrandsAndManifest });
+  registerProposeCommand(context, { resolveBrandsAndManifest });
 
   context
     .command('migrate')

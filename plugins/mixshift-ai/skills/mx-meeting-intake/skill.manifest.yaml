@@ -1,0 +1,68 @@
+# Machine-readable descriptor for mx-meeting-intake.
+# Turns recorded meetings into approved follow-ups (in the team's task tool or
+# on the brand timeline) and approved brand context changes (through
+# `mixshift context propose`). Never creates a task or writes context without a
+# person's approval in the conversation; unattended runs only stage proposals.
+
+schema_version: 1
+skill_id: mx-meeting-intake
+display_name: "Meeting Intake"
+version: "0.1.0"
+description: >
+  Turn recorded meetings into follow-ups and brand context that a person approves.
+  Setup by interview (user story, definition of done, which meetings belong to the
+  brand, the team's task tool, connected and tested), then stage and review:
+  tasks, check-backs, open questions, facts and dated events, each linked to the
+  moment in the meeting.
+
+run_kind: per_account
+cadence: on_demand
+risk_tier: 2
+allowed_tools:
+  - file_read
+  - file_write
+side_effect_policy: context_write
+review_required: always
+pricing_tier: free
+
+sql_ids: []
+required_context_fields: []
+optional_context_fields:
+  - structural_events
+  - open_gaps
+  - item_lifecycle
+artifacts: []
+verdict_range:
+  - OBSERVATIONAL
+
+upstream_skills:
+  - mx-brand-context
+  - mx-scheduled-task
+
+trigger_phrases:
+  - process my meetings
+  - review my meetings
+  - turn this call into tasks
+  - turn this meeting into follow-ups
+  - meeting follow-ups
+  - what came out of the meeting
+  - update brand context from the meeting
+  - set up meeting intake
+  - connect fireflies to clickup
+  - send meeting action items to my task tool
+
+# Documentation only (not schema-enforced): harness surface this skill drives.
+harness_commands:
+  - mixshift context propose --brand [brand-slug] --file [proposal.json] --json
+  - mixshift context propose --brand [brand-slug] --file [proposal.json] --commit --expect [plan_hash] --json
+  - mixshift context propose --brand [brand-slug] --file [proposal.json] --decline --reason [code]
+  - mixshift context pull --brand [brand-slug]
+  - mixshift timeline add --brand [brand-slug] --kind comment --ts [due] --note [text]
+
+notes: >
+  The meeting recorder and the task tool are the user's own connectors (Fireflies
+  first; any task tool whose connector can create, search including closed tasks,
+  and read status). Follow-up keys are minted once per meeting item and searched
+  before every create, because re-extracted wording changes. Brand context is read
+  from the shared copy and changed only through a previewed, approved
+  `context propose`. Personal remarks about people are never extracted.

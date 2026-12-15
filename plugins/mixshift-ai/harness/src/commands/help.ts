@@ -64,6 +64,7 @@ const CATALOG: HubGroup[] = [
       { id: 'mx-brand-context', say: 'find the sub-brands in my account', what: 'discover the brands hiding under one seller account' },
       { id: 'mx-brand-context', say: 'build a promotion plan', what: 'plan which sub-brand labels become real brands' },
       { id: 'mx-brand-context', say: 'retire <brand>', what: 'stop showing a brand your team no longer works on (undo any time)' },
+      { id: 'mx-meeting-intake', say: 'process my meetings', what: 'turn recorded meetings into follow-ups and brand context you approve' },
       { id: 'mx-update', say: 'update the plugin', what: 'guide the update and walk post-update catch-up actions' },
     ],
   },

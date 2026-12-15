@@ -468,6 +468,19 @@ describe('shelf tracking lines vs labels lines and other shelf subcommands (seco
   });
 });
 
+describe('redactArgs: context propose --file (a path on the person machine)', () => {
+  it('drops the value of --file in both flag forms and keeps the rest', () => {
+    expect(
+      redactArgs(['--json', 'context', 'propose', '--brand', 'acme', '--file', 'C:/Users/someone/p.json', '--commit', '--expect', 'abc123abc123']),
+    ).toEqual(['--json', 'context', 'propose', '--brand', 'acme', '--file', '<redacted>', '--commit', '--expect', 'abc123abc123']);
+    expect(redactArgs(['context', 'propose', '--file=/home/someone/p.json'])).toEqual(['context', 'propose', '--file=<redacted>']);
+  });
+
+  it('does not touch --file on other commands', () => {
+    expect(redactArgs(['report', 'run', '--file', 'keep.csv'])).toEqual(['report', 'run', '--file', 'keep.csv']);
+  });
+});
+
 describe('redactArgs: cli locate --root (a folder path on the person machine)', () => {
   it('drops the value of --root in both flag forms and keeps the rest', () => {
     expect(redactArgs(['cli', 'locate', '--root', '/Users/someone/Library/x', '--list'])).toEqual(['cli', 'locate', '--root', '<redacted>', '--list']);
