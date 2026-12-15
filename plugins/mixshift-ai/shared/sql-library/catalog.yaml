@@ -503,6 +503,36 @@ queries:
       business_reports_dpst_date. Not a skill sql_ids entry: it is read on
       demand, not prefetched.
 
+  - id: LIB-BRAND-SALES-01
+    file: LIB-BRAND-SALES-01.sql
+    purpose: Daily Seller Central sales for one sub-brand label at SKU grain (business_reports_dpst_sku with each SKU's own mws_items.Brand), with unmapped and other-label sales, the SKU-table total, the account total from business_reports_dpst_date and the label's ad spend (campaign.Brand). The TACOS sales and spend for a label-scoped sub-brand.
+    consumers: [mx-daily-health-check, mx-max-report, mx-portfolio-quick-scan, mx-data-explore]
+    tier: 1
+    notes: |
+      Use for TACOS on a bound sub-brand (context.yaml binding with
+      retail_label.source mws_items.Brand) instead of the account-wide
+      day table. Params: seller_id, start_date and end_date (inclusive
+      days), retail_brand_label (binding.retail_label.value),
+      ads_brand_label (binding.ads_label.value, or NULL). One row per
+      day: sum the days for any window. brand_sales + unmapped_sales +
+      other_label_sales = sku_table_sales; compare sku_table_sales with
+      account_sales_dpst_date and quote the gap. Grain is SKU: an
+      ASIN-grain read can label the same sales differently. Prefetched
+      by mx-daily-health-check, which takes the labels from the binding
+      (lib/binding/brand-sales.ts) and leaves it deferred on an unbound
+      brand; the other consumers read it on demand.
+
+  - id: LIB-BRAND-SALES-02
+    file: LIB-BRAND-SALES-02.sql
+    purpose: Monthly twin of LIB-BRAND-SALES-01 over MPR-04's window (reported month, the month before it, the same month a year earlier) - sub-brand label sales at SKU grain, remainder, SKU-table and day-table totals, label ad spend.
+    consumers: [mx-monthly-report]
+    tier: 1
+    notes: |
+      Prefetched by mx-monthly-report, which takes the labels from the
+      binding and leaves it deferred on an unbound brand. Params:
+      seller_id, prior_month_start, current_month_end, prior_year_month,
+      retail_brand_label, ads_brand_label (or NULL).
+
   - id: LIB-INVENTORY-01
     file: LIB-INVENTORY-01.sql
     purpose: Daily Seller Central FBA stock per ASIN for one seller over a date range (optional single-ASIN filter), from mws_inventory_history with each FNSKU pool's units counted once per day; fulfillable, inbound, reserved and unfulfillable, merchant-fulfilled rows left out.

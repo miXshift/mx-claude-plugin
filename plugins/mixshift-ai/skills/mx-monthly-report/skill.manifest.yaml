@@ -19,6 +19,7 @@ sql_ids:
   - MPR-04   # SC accounts only (revenue and units from business_reports_dpst_date)
   - MPR-05   # both account types (Full-Funnel and Review Requests coverage from campaignmetric)
   - LIB-PT-01   # conditional: when structural_events includes an active price_test
+  - LIB-BRAND-SALES-02   # conditional: only on a label-scoped sub-brand (binding.retail_label from mws_items.Brand); deferred otherwise
 pre_execution:
   enabled: true
   artifact_path: "runs/{brand_slug}/{skill_id}/{run_date}/data.json"
@@ -32,11 +33,13 @@ pre_execution:
         Both ad queries return rows on any account; the revenue query for the other account type returns none. The skill uses only the pair for the account type. Future: extend batch_plan to support per-entry account_type
         filtering so we don't waste a round trip.
     - round: 2
-      parallel: [LIB-PT-01]
+      parallel: [LIB-PT-01, LIB-BRAND-SALES-02]
       notes: >
-        Conditional: only when structural_events includes an active price_test.
+        LIB-PT-01 is conditional: only when structural_events includes an active price_test.
         Returns empty when no event is active; skill discards. Future: extend
         batch_plan to support per-entry requires_event filtering.
+        LIB-BRAND-SALES-02 is conditional: the runner gives it the binding's labels on a
+        label-scoped sub-brand (mx-ops#660) and it defers on every other brand.
 required_context_fields:
   - accounts[*].seller_id
   - accounts[*].account_type
@@ -80,6 +83,8 @@ notes: >
   OBSERVATIONAL verdict applies for VC accounts without ACOS targets or first-month runs
   without MoM comparison data.
   LIB-PT-01 fires only when structural_events includes an active price_test.
+  LIB-BRAND-SALES-02 fires only on a label-scoped sub-brand: its TACOS uses that brand's
+  SKU-level sales and label spend instead of the account-wide MPR-02/MPR-04 figures (mx-ops#660).
   TACOS-primary accounts do not require implied/reference TACOS fields; use
   management.tacos_goal_pct (canonical; the deprecated management.tacos_target_pct
   alias still normalizes onto it) when present and treat forecast/bridge

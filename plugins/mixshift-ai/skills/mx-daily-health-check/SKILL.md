@@ -159,7 +159,7 @@ A missing row is not a real zero. When campaignmetric has fewer campaigns than u
 ### Step 2: Load Account Configuration
 
 Determine the account type from brand context:
-- **Seller Central (SC):** Use `business_reports_dpst_date` for Total Sales and TACOS windows. SC has a 1-day data lag.
+- **Seller Central (SC):** Use `business_reports_dpst_date` for Total Sales and TACOS windows. SC has a 1-day data lag. On a label-scoped sub-brand, TACOS takes the brand's SKU-level sales instead (Step 5, "Sub-brand TACOS").
 - **Vendor Central (VC):** Use `vendor_sales_manufacturing_asin` for Ordered Revenue. The VC lag varies (2 days is common, longer happens), so VC windows end at the latest loaded VC date, not at a fixed lag. DHC-03 finds that date and returns it as `vc_window_end`.
 
 Do not mix sources or discover the path mid-run. If account type is missing, stop and update brand context first.
@@ -191,6 +191,7 @@ This file contains pre-executed results for all queries, keyed by query ID:
 - `DHC-13` — Completeness gate, one row per CampaignType: `max_date` (latest loaded day), `campaigns_t1`, `campaigns_t2`, `campaigns_t3` (distinct campaigns reported on T-1, T-2 and T-3), `baseline_days`, `baseline_avg`, `baseline_min` (distinct campaigns per day over T-17 to T-4), and `short_t1`, `short_t2`, `short_t3` (1 = that day is short). Read in Step 3b before anything else.
 - `DHC-12` — Inventory snapshot (latest per ASIN, FBA-only): ASINs at risk by SellableQuantity / DaysOfSupply / Alert. Note: as of 2026-05-21, the SQL was patched to filter to the latest snapshot per ASIN — earlier behavior returned all historical OOS rows mixed with current state, producing false stockout alarms. If this query still surfaces every active SKU as zero-quantity, log a data-quality flag (do not draw inventory conclusions).
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test` (plus `sessions_prior, sessions_test`, not used here) for tested vs. untested sub-lines
+- `LIB-BRAND-SALES-01` — Sub-brand sales at SKU grain (conditional — runs only on a label-scoped sub-brand whose `binding.retail_label.source` is `mws_items.Brand`; on any other brand it is listed as deferred, which is expected): one row per day, `brand_sales, brand_units, unmapped_sales, other_label_sales, sku_table_sales, account_sales_dpst_date, brand_ad_spend, brand_ad_sales`. Read it in Step 5, "Sub-brand TACOS".
 
 All queries share the join key: `(SellerID, date)` at account level; dimensional queries use `(SellerID, CampaignName/Objective/ItemGroup, date)` as appropriate.
 
@@ -274,6 +275,16 @@ From Batch D daily actuals:
 - `tacos_mtd` = spend_mtd_window / total_sales_mtd_window × 100
 - **SC:** spend from DHC-01's `spend_t2` / `*_tacos_window` columns, sales from DHC-02 (both end at T-2).
 - **VC:** spend and revenue both from DHC-03, which ends every window at `vc_window_end`: `tacos_t1 = spend_t1_vc_window / ordered_rev_t1`, `tacos_t7 = spend_t7_vc_window / ordered_rev_t7_total`, `tacos_t30 = spend_t30_vc_window / ordered_rev_t30_total`, `tacos_mtd = spend_mtd_vc_window / ordered_rev_mtd`. Never divide DHC-01's `*_tacos_window` spend by VC revenue: those end at T-2 whatever the VC lag is, so the two sides would cover different days. If the MTD columns are null, MTD TACoS is `--`.
+
+**Sub-brand TACOS (label-scoped brand).** A brand is label-scoped when its `context.yaml` has a `binding` block (the prefetch prints a "Sub-brand label lens" line, and it lists DHC-01 and DHC-02 as ACCOUNT-WIDE). DHC-02's `business_reports_dpst_date` has no brand column, so on such a brand it is the whole account's sales, never the brand's. Take TACOS from `LIB-BRAND-SALES-01` instead:
+- **Sales:** `brand_sales` (`business_reports_dpst_sku` joined to each SKU's own `mws_items.Brand`, filtered to `binding.retail_label.value`), summed over the same days as the account windows: T-1 is the T-2 date, T-7 is T-8 through T-2, T-30 is T-31 through T-2, MTD is month start through T-2.
+- **Spend:** `brand_ad_spend` over the same days (campaign spend where `campaign.Brand` is `binding.ads_label.value`). Never divide DHC-01's account spend by brand sales.
+- **Grain:** say "SKU grain" next to the figure. Each SKU keeps its own label, so an ASIN whose SKUs carry different labels is split by SKU; an ASIN-grain figure (one label per ASIN, as in mx-data-explore Pattern 3c or the Report Max retail segment) can differ.
+- **Coverage:** beside the TACOS line, give the T-30 `unmapped_sales` share of `sku_table_sales` (sales of SKUs with no brand label) and the gap between `sku_table_sales` and `account_sales_dpst_date` (within about 0.5% the two tables agree; a gap in the last few days is a reporting lag).
+- **Label:** title the row "TACOS (sub-brand <label>, SKU-level sales)" and judge it against `tacos_target`.
+- **Fall back to account-wide only with a stated reason.** Use the account TACOS above, title it "TACOS (ACCOUNT-WIDE, not <slug>)", do not judge it against the sub-brand's `tacos_target`, and give the reason in one line, when: the account is VC (this query is Seller Central only); `binding.retail_label` is missing or its source is not `mws_items.Brand`; `LIB-BRAND-SALES-01` is deferred or failed; `brand_ad_spend` is null (the binding has no `campaign.Brand` ads label); or `brand_sales` is 0 over T-30 while `sku_table_sales` is not (the label matches no SKU: check the spelling in Brand Context).
+- The completeness gate (Step 3b) applies to `brand_ad_spend` the same way it applies to DHC-01.
+- In the sidecar, `context_snapshot.tacos_scope` is `sub_brand_sku` when TACOS came from `LIB-BRAND-SALES-01`, `account_wide_fallback` when a label-scoped brand fell back, and `account` for an unbound brand; `headline_metrics.tacos_t30` is the figure the report showed.
 
 **Pacing projection (universal rule for SC and VC):**
 - `days_remaining` = (month_end_day - last_available_data_date_day) — NOT (month_end_day - run_date_day)
@@ -549,6 +560,7 @@ Before delivering output:
 - [ ] VC accounts: Adj. ACOS row present with all five columns (T-1, T-7, T-30, MTD, Pacing)
 - [ ] VC accounts: Ordered Revenue pacing computed (never `--`)
 - [ ] VC accounts: Reference TACOS pacing line present in Bottom Line
+- [ ] Label-scoped sub-brand: TACOS is brand_ad_spend / brand_sales from LIB-BRAND-SALES-01, titled with "SKU-level sales" and the grain, with the unmapped share and table gap; or titled ACCOUNT-WIDE with the reason, and not judged against the sub-brand's target
 - [ ] Prior run format anchored (section count, narrative length, column format, naming consistency)
 - [ ] Prior day trend comparisons use fresh DB queries on settled dates, not prior run HTML captures
 - [ ] Data lag check completed (campaign vs. keyword spend difference noted)
@@ -591,7 +603,8 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick DHC
     "attribution_window_days": 14,
     "tacos_goal_pct": 5,
     "posture_stance": "scale|efficiency|defend|clear_bleed",
-    "posture_multiplier": 0
+    "posture_multiplier": 0,
+    "tacos_scope": "account|sub_brand_sku|account_wide_fallback"   // see Step 5 "Sub-brand TACOS"; account = unbound brand
   },
   "headline_metrics": {
     "spend_t1": 0,
@@ -623,6 +636,7 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick DHC
     {"id": "DHC-13", "params": {"seller_id": 0, "yesterday": "YYYY-MM-DD"}}
     // Optional: DHC-09 when sub_brands segmentation is active
     // Optional: LIB-PT-01 when structural_events includes an active price_test
+    // Optional: LIB-BRAND-SALES-01 when it ran (label-scoped sub-brand)
   ],
   "artifacts": {
     "report_html_path": "<path-to-rendered-output>"

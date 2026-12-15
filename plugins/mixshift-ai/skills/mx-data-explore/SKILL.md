@@ -330,6 +330,30 @@ If an ASIN has no `mws_items` row at all (common for Brand Analytics catalog
 ASINs, which are not necessarily listed), that is expected, not a bug: see
 mx-amazon-retail's Catalog Items lookup for a live title source in that case.
 
+**Grain: the query above labels sales per ASIN.** It gives a whole ASIN one
+Brand (its latest `mws_items` row). Two SKUs of one ASIN can carry different
+`Brand` values, and then an ASIN-grain total puts all of that ASIN's sales
+under one label. Say which grain a branded figure uses.
+
+**Sales for one sub-brand label, and its TACOS: SKU grain.** For one label's
+sales over time, or a sub-brand's TACOS, use the plugin's
+`shared/sql-library/LIB-BRAND-SALES-01.sql` (daily) instead of writing the
+join by hand. It labels each `business_reports_dpst_sku` row by that SKU's own
+`mws_items` row (latest `dtUpdatedOn`, tie-broken on `ID`), keeps every sale
+(`unmapped_sales` for SKUs with no label, `other_label_sales` for other
+labels, adding up to `sku_table_sales`), returns the account's
+`business_reports_dpst_date` sales beside it so you can quote the gap between
+the two tables, and the label's ad spend from `campaign.Brand`. Put the seller,
+the two dates, the retail label (`binding.retail_label.value` in the brand
+context) and the ads label (`binding.ads_label.value`, or NULL) into it as
+literals and run it as a custom query (Pattern 4). Sub-brand TACOS =
+SUM(`brand_ad_spend`) / SUM(`brand_sales`) × 100 over the same days; never
+divide account spend by brand sales. Label it "TACOS (sub-brand <label>,
+SKU-level sales)" and quote the `unmapped_sales` share. TACOS from
+`business_reports_dpst_date` alone is the whole account's, so on a sub-brand
+call it "ACCOUNT-WIDE" and say why if you have to use it (for example, a
+Vendor Central account, which this query does not cover).
+
 **Product lists for ads, DSP conversion tracking and AMC audiences come from
 the catalog, never from an activation list.** "Every ASIN this seller sells"
 is `mws_items` with `InCatalog = 1` (SC) or `vendor_items` (VC). Do not build

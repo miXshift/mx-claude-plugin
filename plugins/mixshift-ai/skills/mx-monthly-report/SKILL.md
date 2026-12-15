@@ -158,6 +158,7 @@ This file contains pre-executed results for all queries, keyed by query ID:
 - `MPR-04`: SC account-level monthly revenue and units (`business_reports_dpst_date`): `ops, units` per month for the reported month, the month before it, and the same month a year earlier
 - `MPR-05`: Full-Funnel and Review Requests coverage (`campaignmetric`, both account types): per month and `CampaignType`, `first_day, last_day, spend` for the reported month, the month before it, and the same month a year earlier (rule 1d)
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test, sessions_prior, sessions_test` for tested vs. untested sub-lines (sessions are on selling days only)
+- `LIB-BRAND-SALES-02` — Sub-brand sales at SKU grain (conditional — runs only on a label-scoped sub-brand whose `binding.retail_label.source` is `mws_items.Brand`; on any other brand it is listed as deferred, which is expected): per month for the same three months as MPR-04, `brand_sales, brand_units, unmapped_sales, other_label_sales, sku_table_sales, account_sales_dpst_date, brand_ad_spend, brand_ad_sales`. Read it in Step 1a, "Sub-brand TACOS".
 
 The prefetch runs all five. Both ad queries return rows on any account; the revenue query for the other account type returns none. Use only the pair for the account type: MPR-01 with MPR-03 for Vendor Central, MPR-02 with MPR-04 for Seller Central. A month with no row had no rows loaded: report it as no data, not zero. MPR-05 applies to both account types.
 
@@ -184,6 +185,14 @@ The 7d/14d CASE block in MPR-02 is the canonical SC attribution rule. It must ma
 - AOV = ad_sales / orders
 
 MPR-01 names these columns `total_spend`, `total_ad_sales` and `total_orders`; MPR-02 names them `ad_spend`, `ad_sales` and `orders`. `ops` and `units` are the columns of MPR-03 (VC) or MPR-04 (SC), joined to the ad rows on the month.
+
+**Sub-brand TACOS (label-scoped brand).** A brand is label-scoped when its `context.yaml` has a `binding` block (the prefetch prints a "Sub-brand label lens" line, and it lists MPR-02 and MPR-04 as ACCOUNT-WIDE). MPR-04's `business_reports_dpst_date` has no brand column, so on such a brand `ops` is the whole account's sales, never the brand's. Take TACOS from `LIB-BRAND-SALES-02` instead, per month:
+- **Sales:** `brand_sales` (`business_reports_dpst_sku` joined to each SKU's own `mws_items.Brand`, filtered to `binding.retail_label.value`).
+- **Spend:** `brand_ad_spend` (campaign spend where `campaign.Brand` is `binding.ads_label.value`, the same column rule 1b uses for sub-brand ACOS). Never divide MPR-02's account spend by brand sales.
+- **Grain:** say "SKU grain" next to the figure. Each SKU keeps its own label, so an ASIN whose SKUs carry different labels is split by SKU; an ASIN-grain figure (one label per ASIN, as in mx-data-explore Pattern 3c or the Report Max retail segment) can differ.
+- **Coverage:** give the month's `unmapped_sales` share of `sku_table_sales` (sales of SKUs with no brand label) and the gap between `sku_table_sales` and `account_sales_dpst_date` (within about 0.5% the two tables agree; a gap in the last few days of the month is a reporting lag).
+- **Label:** write it "TACOS (sub-brand <label>, SKU-level sales)", and use `brand_sales` as the brand's OPS in the bottom line, labeled the same way. MoM and YoY TACOS deltas compare these figures month to month, never a brand month with an account month.
+- **Fall back to account-wide only with a stated reason.** Use MPR-02 and MPR-04, label the figures "ACCOUNT-WIDE, not <slug>", and give the reason in one line, when: the account is VC (this query is Seller Central only); `binding.retail_label` is missing or its source is not `mws_items.Brand`; `LIB-BRAND-SALES-02` is deferred or failed; `brand_ad_spend` is null (the binding has no `campaign.Brand` ads label); or `brand_sales` is 0 in a month where `sku_table_sales` is not (the label matches no SKU: check the spelling in Brand Context).
 
 **Cross-check:** After computing blended ACOS, verify it matches MixShift platform output. If diverges >0.2 pts, stop and check attribution window.
 

@@ -39,6 +39,7 @@ import {
   type LensSummary,
   type QueryLensOutcome,
 } from '../binding/lens.js';
+import { BRAND_SALES_QUERY_IDS, brandSalesParams } from '../binding/brand-sales.js';
 import { runDispatched, MissingParamsError } from '../data/dispatch.js';
 import { type DataQueryResult } from '../data/query-runner.js';
 import { writePrefetchArtifacts, type QueryRunOutput } from './artifacts.js';
@@ -177,7 +178,17 @@ export async function runPrefetch(opts: PrefetchOptions): Promise<PrefetchResult
   // silently read as sub-brand rows.
   const binding = context.binding ?? null;
   const lensDecisions: LensDecision[] = [];
+  // Sub-brand TACOS sales (mx-ops#660): LIB-BRAND-SALES-01/02 filter on the
+  // binding's labels in their own SQL text, so they take them as params here
+  // and record no lens decision. When the binding cannot scope them (unbound,
+  // no mws_items.Brand retail label) nothing is added, :retail_brand_label is
+  // missing, and the query settles as `deferred`: the skill then reports
+  // ACCOUNT-WIDE TACOS with that reason.
   const paramsFor = (id: string): ParamMap => {
+    if (BRAND_SALES_QUERY_IDS.has(id)) {
+      const extra = brandSalesParams(id, binding, params);
+      return extra ? { ...params, ...extra } : params;
+    }
     const lens = lensFor(id, binding);
     if (!lens) return params;
     lensDecisions.push(lens.decision);
