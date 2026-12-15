@@ -560,6 +560,30 @@ Sub-brand splits follow the LABELS the brand context designates (`sub_brands[]`:
 names for ads, `CustomBrand` or `Brand` for retail), never the vendor codes: pass them with
 `--brands`, and a label that spans two codes is one sub-brand in the roll-up.
 
+**Sub-brand TACOS (label-scoped brand).** When the brand context has a `binding` block, the brand
+is one label inside a shared Seller Central account. The battery's TACOS (`totals`,
+`account_ads`, `account_retail`) divides by the account's `business_reports_dpst_date` sales,
+which have no brand column, and the battery computes no TACOS per label. So on a label-scoped
+Seller Central brand, take TACOS from `shared/sql-library/LIB-BRAND-SALES-01.sql`: put the seller,
+the aligned window's first and last day (each period separately), `binding.retail_label.value` and
+`binding.ads_label.value` (or NULL) into it as literals and run it as a custom query (mx-data-explore
+Pattern 4). Sum the days of each period:
+- TACOS = SUM(`brand_ad_spend`) / SUM(`brand_sales`) × 100. `brand_sales` is
+  `business_reports_dpst_sku` joined to each SKU's own `mws_items.Brand`; `brand_ad_spend` is spend
+  on campaigns whose `campaign.Brand` is the ads label. Never divide account spend by brand sales.
+- Say the grain next to the figure: "SKU grain". `segment_retail` labels sales per ASIN (one label per ASIN), so its `cur_ops`
+  for the same label can differ from `brand_sales` where an ASIN's SKUs carry different labels;
+  quote one basis per figure and name it. `segment_ads` labels spend by campaign name, not
+  `campaign.Brand`, so do not mix it into this ratio.
+- Quote the `unmapped_sales` share of `sku_table_sales` and the gap between `sku_table_sales` and
+  `account_sales_dpst_date` once, in the method notes.
+- Label the figure "TACOS (sub-brand <label>, SKU-level sales)".
+- Fall back to the battery's account TACOS only with the label "ACCOUNT-WIDE, not <slug>" and a
+  one-line reason: the account is Vendor Central; `binding.retail_label` is missing or its source is
+  not `mws_items.Brand`; the query failed; `brand_ad_spend` is null (no `campaign.Brand` ads label);
+  or `brand_sales` is 0 while `sku_table_sales` is not (the label matches no SKU). Record the query
+  in the run record like any query beyond the battery.
+
 The call can run for a few minutes on a large brand (the service allows up to four), so
 give the shell at least five. It writes `figures.json` in the current directory by default.
 If the whole call fails with no document (the service not deployed yet, a timeout, a

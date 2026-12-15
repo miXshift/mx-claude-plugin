@@ -32,6 +32,7 @@ sql_ids:
   - DHC-12
   - DHC-13      # completeness gate: per-CampaignType MAX(DateTime) and distinct campaigns vs a trailing baseline
   - LIB-PT-01   # conditional: only when context.yaml::structural_events includes an active price_test
+  - LIB-BRAND-SALES-01   # conditional: only on a label-scoped sub-brand (binding.retail_label from mws_items.Brand); deferred otherwise
 pre_execution:
   enabled: true
   artifact_path: "runs/{brand_slug}/{skill_id}/{run_date}/data.json"
@@ -43,8 +44,11 @@ pre_execution:
         skill model uses whichever applies. DHC-09 conditional on sub-brand segmentation.
         DHC-13 is the completeness gate the skill reads before asserting any T-1 breach.
     - round: 2
-      parallel: [LIB-PT-01]
-      notes: "Conditional: only when structural_events includes an active price_test."
+      parallel: [LIB-PT-01, LIB-BRAND-SALES-01]
+      notes: >
+        LIB-PT-01 is conditional: only when structural_events includes an active price_test.
+        LIB-BRAND-SALES-01 is conditional: the runner gives it the binding's labels on a
+        label-scoped sub-brand (mx-ops#660) and it defers on every other brand.
 required_context_fields:
   - accounts[*].seller_id
   - accounts[*].account_type
@@ -75,6 +79,8 @@ notes: >
   DHC-02 applies to SC accounts; DHC-03 applies to VC accounts (never both in one run).
   DHC-09 fires only when brand context documents sub-brand segmentation.
   LIB-PT-01 fires only when structural_events includes an active price_test entry.
+  LIB-BRAND-SALES-01 fires only on a label-scoped sub-brand: its TACOS uses that brand's
+  SKU-level sales and label spend instead of the account-wide DHC-01/DHC-02 figures (mx-ops#660).
   DHC-13 gates completeness: a CampaignType whose T-1 is short (fewer distinct campaigns
   than every day of its trailing 14-day baseline and under 90% of its average) makes T-1
   spend, ACoS and TACoS unavailable, not 0.00, and no breach is asserted that day (mx-ops#54).
