@@ -57,7 +57,6 @@ harness_commands:
   - mixshift context propose --brand [brand-slug] --file [proposal.json] --commit --expect [plan_hash] --json
   - mixshift context propose --brand [brand-slug] --file [proposal.json] --decline --reason [code]
   - mixshift context pull --brand [brand-slug]
-  - mixshift context push --brand [brand-slug]
   - mixshift timeline add --brand [brand-slug] --kind comment --ts [due] --note [text]
 
 notes: >

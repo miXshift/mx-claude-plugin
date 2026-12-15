@@ -13,28 +13,28 @@ management:
   acos_target_pct: 22  # agreed with the client in March
   primary_metric: ACOS
 structural_events:
-  - id: plan-2027
+  - id: plan-next-year
     type: portfolio_decision
     tags:
-      - 2027-plan
+      - next-year
       - pricing
     interpretation: |
-      Plan inputs changed on Dec 9.
+      Plan inputs changed in spring.
         Indented detail line.
       Ad spend: still flat.
-  - id: launch-gel
+  - id: launch-widget
     type: launch
-    interpretation: Gels launch on Amazon in May.
+    interpretation: Widgets launch in spring.
 pacing:
   order: [bids, placements, budgets]
   flag_threshold_pct: 2  # paces tight
 negation:
   competitor_brands:
-    - LMNT                # 138 clicks
-    - Nuun                # 90 clicks
+    - Rival One           # 38 clicks
+    - Rival Two           # 20 clicks
 item_lifecycle:
-  B0TEST0001: {state: planned_replacement, note: "OPEN: new UPC may force a new ASIN"}
-  B0TEST0002: {state: seasonal, note: "Fall only"}
+  B0TEST0001: {state: planned_replacement, note: "OPEN: packaging change pending"}
+  B0TEST0002: {state: seasonal, note: "Seasonal only"}
 open_gaps:
   - id: gap-one
     note: |
@@ -61,35 +61,35 @@ function changedLines(a: string, b: string): string[] {
 describe('planProposal: splices without disturbing the rest of the file', () => {
   it('appends a sourced note to a | block and keeps every other byte', () => {
     const r = plan([
-      { op: 'append_note', path: 'structural_events[id=plan-2027].interpretation', text: 'DEC 10 CALL (Fireflies x): new ASIN confirmed.' },
+      { op: 'append_note', path: 'structural_events[id=plan-next-year].interpretation', text: 'MEETING NOTE (source x): supplier confirmed.' },
     ]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(changedLines(FIXTURE, r.content)).toEqual(['+       DEC 10 CALL (Fireflies x): new ASIN confirmed.']);
+    expect(changedLines(FIXTURE, r.content)).toEqual(['+       MEETING NOTE (source x): supplier confirmed.']);
     const doc = parseYaml(r.content);
     expect(doc.structural_events[0].interpretation).toBe(
-      'Plan inputs changed on Dec 9.\n  Indented detail line.\nAd spend: still flat.\nDEC 10 CALL (Fireflies x): new ASIN confirmed.\n',
+      'Plan inputs changed in spring.\n  Indented detail line.\nAd spend: still flat.\nMEETING NOTE (source x): supplier confirmed.\n',
     );
     expect(r.content).toContain('acos_target_pct: 22  # agreed with the client in March');
   });
 
   it('turns a single-line note into a | block when appending', () => {
-    const r = plan([{ op: 'append_note', path: 'structural_events[id=launch-gel].interpretation', text: 'May 1 could move.' }]);
+    const r = plan([{ op: 'append_note', path: 'structural_events[id=launch-widget].interpretation', text: 'The date could move.' }]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(parseYaml(r.content).structural_events[1].interpretation).toBe('Gels launch on Amazon in May.\nMay 1 could move.');
+    expect(parseYaml(r.content).structural_events[1].interpretation).toBe('Widgets launch in spring.\nThe date could move.');
   });
 
   it('adds to a block list, keeping aligned trailing comments', () => {
-    const r = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'DripDrop' }]);
+    const r = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'Rival Three' }]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(changedLines(FIXTURE, r.content)).toEqual(['+     - DripDrop']);
-    expect(r.content).toContain('    - LMNT                # 138 clicks');
+    expect(changedLines(FIXTURE, r.content)).toEqual(['+     - Rival Three']);
+    expect(r.content).toContain('    - Rival One           # 38 clicks');
   });
 
   it('treats a same-string add (any case) as a no-op', () => {
-    const r = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'lmnt' }]);
+    const r = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'rival one' }]);
     expect(r.ok && !r.changed).toBe(true);
     if (r.ok) expect(r.results[0]!.outcome).toBe('noop');
   });
@@ -102,14 +102,14 @@ describe('planProposal: splices without disturbing the rest of the file', () => 
   });
 
   it('sets a value inside a { } map', () => {
-    const r = plan([{ op: 'set', path: 'item_lifecycle.B0TEST0001.note', value: 'New ASIN and new UPC (confirmed Dec 10).' }]);
+    const r = plan([{ op: 'set', path: 'item_lifecycle.B0TEST0001.note', value: 'Packaging change confirmed.' }]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(parseYaml(r.content).item_lifecycle.B0TEST0001).toEqual({
       state: 'planned_replacement',
-      note: 'New ASIN and new UPC (confirmed Dec 10).',
+      note: 'Packaging change confirmed.',
     });
-    expect(r.content).toContain('B0TEST0002: {state: seasonal, note: "Fall only"}');
+    expect(r.content).toContain('B0TEST0002: {state: seasonal, note: "Seasonal only"}');
   });
 
   it('sets a scalar and keeps its trailing comment', () => {
@@ -121,13 +121,13 @@ describe('planProposal: splices without disturbing the rest of the file', () => 
 
   it('adds a new map item to a list of maps (a new open gap)', () => {
     const r = plan([
-      { op: 'add', path: 'open_gaps', value: { id: 'lemon-lime-stock', note: 'How long does the current Lemon Lime stay in stock?' } },
+      { op: 'add', path: 'open_gaps', value: { id: 'widget-stock', note: 'How long does the current widget stay in stock?' } },
     ]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const doc = parseYaml(r.content);
     expect(doc.open_gaps).toHaveLength(3);
-    expect(doc.open_gaps[2]).toEqual({ id: 'lemon-lime-stock', note: 'How long does the current Lemon Lime stay in stock?' });
+    expect(doc.open_gaps[2]).toEqual({ id: 'widget-stock', note: 'How long does the current widget stay in stock?' });
   });
 
   it('deletes a list item by selector (closing a gap)', () => {
@@ -146,29 +146,29 @@ describe('planProposal: splices without disturbing the rest of the file', () => 
   });
 
   it('adds to a list that does not exist yet', () => {
-    const r = plan([{ op: 'add', path: 'negation.protected_terms', value: 'skratch' }]);
+    const r = plan([{ op: 'add', path: 'negation.protected_terms', value: 'acme' }]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(parseYaml(r.content).negation.protected_terms).toEqual(['skratch']);
+    expect(parseYaml(r.content).negation.protected_terms).toEqual(['acme']);
   });
 
   it('removes a list item', () => {
-    const r = plan([{ op: 'remove', path: 'structural_events[id=plan-2027].tags', value: 'pricing' }]);
+    const r = plan([{ op: 'remove', path: 'structural_events[id=plan-next-year].tags', value: 'pricing' }]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(parseYaml(r.content).structural_events[0].tags).toEqual(['2027-plan']);
+    expect(parseYaml(r.content).structural_events[0].tags).toEqual(['next-year']);
   });
 
   it('stamps an existing last_updated when something changed, and not otherwise', () => {
-    const changed = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'Nectar' }], FIXTURE, '2026-12-15');
+    const changed = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'Rival Four' }], FIXTURE, '2026-12-15');
     expect(changed.ok && changed.content.includes('last_updated: 2026-12-15')).toBe(true);
-    const noop = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'Nuun' }], FIXTURE, '2026-12-15');
+    const noop = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'Rival Two' }], FIXTURE, '2026-12-15');
     expect(noop.ok && noop.content === FIXTURE).toBe(true);
   });
 
   it('keeps CRLF line endings', () => {
     const crlf = FIXTURE.replace(/\n/g, '\r\n');
-    const r = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'DripDrop' }], crlf);
+    const r = plan([{ op: 'add', path: 'negation.competitor_brands', value: 'Rival Three' }], crlf);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.content.includes('\r\n')).toBe(true);
@@ -177,17 +177,17 @@ describe('planProposal: splices without disturbing the rest of the file', () => 
 
   it('applies several changes in order', () => {
     const r = plan([
-      { op: 'add', path: 'negation.competitor_brands', value: 'DripDrop' },
-      { op: 'add', path: 'negation.competitor_brands', value: 'Nectar' },
-      { op: 'set', path: 'item_lifecycle.B0TEST0002.note', value: 'Fall seasonal, returning' },
-      { op: 'append_note', path: 'open_gaps[id=gap-two].note', text: 'Asked again Dec 10.' },
+      { op: 'add', path: 'negation.competitor_brands', value: 'Rival Three' },
+      { op: 'add', path: 'negation.competitor_brands', value: 'Rival Four' },
+      { op: 'set', path: 'item_lifecycle.B0TEST0002.note', value: 'Seasonal, returning' },
+      { op: 'append_note', path: 'open_gaps[id=gap-two].note', text: 'Asked again later.' },
     ]);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.changed_count).toBe(4);
     const doc = parseYaml(r.content);
-    expect(doc.negation.competitor_brands).toEqual(['LMNT', 'Nuun', 'DripDrop', 'Nectar']);
-    expect(doc.open_gaps[1].note).toBe('Second gap.\nAsked again Dec 10.\n');
+    expect(doc.negation.competitor_brands).toEqual(['Rival One', 'Rival Two', 'Rival Three', 'Rival Four']);
+    expect(doc.open_gaps[1].note).toBe('Second gap.\nAsked again later.\n');
   });
 });
 
@@ -212,7 +212,7 @@ describe('planProposal: fails closed', () => {
   it('marks later changes as not tried after a failure, and writes nothing', () => {
     const r = plan([
       { op: 'set', path: 'negation.competitor_brands', value: 'x' },
-      { op: 'add', path: 'negation.competitor_brands', value: 'DripDrop' },
+      { op: 'add', path: 'negation.competitor_brands', value: 'Rival Three' },
     ]);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.results[1]!.message).toMatch(/not tried/);
@@ -287,5 +287,74 @@ describe('lineDiff', () => {
     const a = Array.from({ length: 30 }, (_, i) => `l${i}`).join('\n');
     const b = a.replace('l2', 'L2').replace('l25', 'L25');
     expect(lineDiff(a, b, 2).hunks).toHaveLength(2);
+  });
+});
+
+describe('review fixes', () => {
+  it('rejects control and direction-override characters, reserved keys, and binding', () => {
+    const bad = parseProposal({
+      summary: 'x',
+      source: { kind: 'session' },
+      ops: [
+        { op: 'append_note', path: 'a', text: 'bell\u0007here' },
+        { op: 'set', path: 'b', value: 'esc\u001b[31mred' },
+        { op: 'set', path: 'c', value: 'rtl\u202Eoverride' },
+        { op: 'add', path: 'd', value: { __proto__x: 1 } },
+        { op: 'set', path: '__proto__.polluted', value: 1 },
+        { op: 'set', path: 'binding.amazon_seller_id', value: 'A2' },
+      ],
+    });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      const all = bad.issues.join('\n');
+      expect(all).toMatch(/ops\[0\]\.text contains/);
+      expect(all).toMatch(/ops\[1\]\.value must be plain data/);
+      expect(all).toMatch(/ops\[2\]\.value must be plain data/);
+      expect(all).toMatch(/reserved name/);
+      expect(all).toMatch(/"binding" cannot be changed/);
+    }
+    const proto = parseProposal({ summary: 'x', source: { kind: 'session' }, ops: [{ op: 'add', path: 'd', value: JSON.parse('{"__proto__": {"x": 1}}') }] });
+    expect(proto.ok).toBe(false);
+  });
+
+  it('refuses to create an unknown top-level field but edits an existing one', () => {
+    const known = new Set(['negation', 'open_gaps']);
+    const created = planProposal(FIXTURE, proposal([{ op: 'set', path: 'made_up_field.x', value: 1 }]), undefined, { knownTopLevel: known });
+    expect(created.ok).toBe(false);
+    if (!created.ok) expect(created.results[0]!.message).toMatch(/not a brand context field/);
+    const existing = planProposal(FIXTURE, proposal([{ op: 'add', path: 'pacing.order', value: 'dayparting' }]), undefined, { knownTopLevel: known });
+    expect(existing.ok).toBe(true);
+  });
+
+  it('refuses to edit an anchored node', () => {
+    const src = 'base: &b\n  - one\nother: *b\n';
+    const r = planProposal(src, proposal([{ op: 'add', path: 'base', value: 'two' }]));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.results[0]!.message).toMatch(/anchor/);
+  });
+
+  it('refuses a dotted path that collides with a key containing dots', () => {
+    const src = 'm:\n  a.b: 1\n  c: 2\n';
+    const r = planProposal(src, proposal([{ op: 'set', path: 'm.a.b', value: 3 }]));
+    expect(r.ok).toBe(false);
+  });
+
+  it('appends a note that only appears inside a longer line', () => {
+    const r = plan([{ op: 'append_note', path: 'structural_events[id=plan-next-year].interpretation', text: 'Ad spend' }]);
+    expect(r.ok && r.changed).toBe(true);
+  });
+});
+
+describe('lineDiff on long files', () => {
+  it('keeps a top stamp and a bottom edit as two small hunks', () => {
+    const a = Array.from({ length: 5000 }, (_, i) => `k${i}: ${i}`);
+    const b = [...a];
+    b[1] = 'k1: changed';
+    b.splice(4990, 0, 'new: item');
+    const d = lineDiff(a.join('\n'), b.join('\n'), 2);
+    expect(d.hunks).toHaveLength(2);
+    expect(d.removed).toBe(1);
+    expect(d.added).toBe(2);
+    expect(d.hunks.reduce((n, h) => n + h.lines.length, 0)).toBeLessThan(15);
   });
 });

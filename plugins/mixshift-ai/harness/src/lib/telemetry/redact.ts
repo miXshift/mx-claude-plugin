@@ -98,6 +98,16 @@ function isCliLocate(argv: readonly string[]): boolean {
 const CLI_ROOT_VALUE_FLAG = /^root$/;
 
 /**
+ * `context propose --file <path>`: the proposal file is a path on the person's machine (home
+ * folder, user name), so its value is dropped, in both flag forms.
+ */
+function isContextPropose(argv: readonly string[]): boolean {
+  return hasSubcommandLater(argv, 'context', 'propose');
+}
+
+const PROPOSE_FILE_VALUE_FLAG = /^file$/;
+
+/**
  * The same for `forecast sub-brand ...`: the VALUES of `--name`, `--item-label` and
  * `--campaign-label` are the brand's own names and labels, which the privacy page
  * says are not collected (red team 2026-10-12 on #215, P1).
@@ -161,6 +171,7 @@ function redactGeneric(argv: readonly string[]): string[] {
   const labels = isLabelsSearch(argv);
   const cliLocate = isCliLocate(argv);
   const assetUpload = isAdsUploadImage(argv);
+  const contextPropose = isContextPropose(argv);
   const valueFlag = budget
     ? BUDGET_VALUE_FLAG
     : subBrand
@@ -171,14 +182,16 @@ function redactGeneric(argv: readonly string[]): string[] {
           ? CLI_ROOT_VALUE_FLAG
           : assetUpload
             ? ASSET_UPLOAD_VALUE_FLAG
-            : null;
+            : contextPropose
+              ? PROPOSE_FILE_VALUE_FLAG
+              : null;
   const redactValue = (name: string, value: string) => (budget ? redactBudgetValue(name, value) : REDACTED);
   // Under `labels search` and `forecast sub-brand` the token after a bare value flag IS its value
   // whatever it starts with (commander takes `--value -Spring` and `--value --promo` as the value),
   // so it is redacted without the "looks like a flag" exception the budget flags keep.
   // Never for `forecast budget`: its flags keep the "looks like a flag" exception even when
   // the line also carries an upload-ish word.
-  const strictValue = !budget && (subBrand || labels || cliLocate || assetUpload);
+  const strictValue = !budget && (subBrand || labels || cliLocate || assetUpload || contextPropose);
   // Set by a business-value flag (`--set` / `--note` under `forecast budget`,
   // `--name` / `--item-label` / `--campaign-label` under `forecast sub-brand`, `--value` under `labels search`).
   let budgetFlag: string | null = null;

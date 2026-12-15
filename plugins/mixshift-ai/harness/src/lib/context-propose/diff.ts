@@ -1,7 +1,7 @@
 /**
  * A small line diff for the proposal preview. Proposals touch a few places in
- * a long file, so the common prefix and suffix are trimmed first and only the
- * middle runs through an LCS table; that keeps a 2,000-line brand file cheap.
+ * a long file: the common prefix and suffix are trimmed, and the middle runs
+ * through a Myers diff, whose cost follows the number of changed lines.
  */
 
 export interface DiffHunk {
@@ -20,7 +20,80 @@ export interface LineDiff {
 
 type Edit = { kind: ' ' | '-' | '+'; text: string; oldLine: number; newLine: number };
 
-const MAX_MIDDLE_CELLS = 4_000_000;
+/** Edit-distance budget for the Myers diff. Proposals change a handful of lines; past this, show one block. */
+const MAX_EDIT_DISTANCE = 4_000;
+
+/**
+ * Myers O(ND) diff: returns the edit script (' ' keep, '-' remove, '+' add), removals before
+ * additions at the same spot, or null when the edit distance exceeds the budget. Cost grows
+ * with the number of changed lines, not the file length, so a stamp near the top and an edit
+ * near the bottom of a long file stay cheap and readable.
+ */
+function myers(a: string[], b: string[]): Array<' ' | '-' | '+'> | null {
+  const n = a.length;
+  const m = b.length;
+  const max = Math.min(n + m, MAX_EDIT_DISTANCE);
+  const offset = max + 1;
+  let v = new Int32Array(2 * max + 3);
+  const trace: Int32Array[] = [];
+  for (let d = 0; d <= max; d += 1) {
+    trace.push(v.slice());
+    const next = v.slice();
+    for (let k = -d; k <= d; k += 2) {
+      let x: number;
+      // Prefer a removal (move right in a) when both paths reach the same diagonal.
+      if (k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!)) x = v[offset + k + 1]!;
+      else x = v[offset + k - 1]! + 1;
+      let y = x - k;
+      while (x < n && y < m && a[x] === b[y]) {
+        x += 1;
+        y += 1;
+      }
+      next[offset + k] = x;
+      if (x >= n && y >= m) {
+        trace.push(next);
+        return backtrack(trace, a.length, b.length, offset);
+      }
+    }
+    v = next;
+  }
+  return null;
+}
+
+function backtrack(trace: Int32Array[], n: number, m: number, offset: number): Array<' ' | '-' | '+'> {
+  const script: Array<' ' | '-' | '+'> = [];
+  let x = n;
+  let y = m;
+  for (let d = trace.length - 2; d >= 0; d -= 1) {
+    const v = trace[d]!;
+    const k = x - y;
+    let prevK: number;
+    if (k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!)) prevK = k + 1;
+    else prevK = k - 1;
+    const prevX = d === 0 ? 0 : v[offset + prevK]!;
+    const prevY = prevX - prevK;
+    while (x > prevX && y > prevY) {
+      script.push(' ');
+      x -= 1;
+      y -= 1;
+    }
+    if (d > 0) {
+      if (x === prevX) {
+        script.push('+');
+        y -= 1;
+      } else {
+        script.push('-');
+        x -= 1;
+      }
+    }
+  }
+  while (x > 0 && y > 0) {
+    script.push(' ');
+    x -= 1;
+    y -= 1;
+  }
+  return script.reverse();
+}
 
 export function lineDiff(oldText: string, newText: string, context = 2): LineDiff {
   const a = oldText.replace(/\r\n/g, '\n').split('\n');
@@ -35,28 +108,20 @@ export function lineDiff(oldText: string, newText: string, context = 2): LineDif
   const edits: Edit[] = [];
   for (let i = 0; i < pre; i += 1) edits.push({ kind: ' ', text: a[i]!, oldLine: i + 1, newLine: i + 1 });
 
-  if (am.length * bm.length > MAX_MIDDLE_CELLS) {
-    // Too big to align line by line: show it as one replaced block.
+  const script = myers(am, bm);
+  if (script === null) {
+    // Too different to align within the edit budget: show it as one replaced block.
     am.forEach((t, i) => edits.push({ kind: '-', text: t, oldLine: pre + i + 1, newLine: pre + 1 }));
     bm.forEach((t, i) => edits.push({ kind: '+', text: t, oldLine: pre + am.length + 1, newLine: pre + i + 1 }));
   } else {
-    const n = am.length;
-    const m = bm.length;
-    const lcs: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-    for (let i = n - 1; i >= 0; i -= 1) {
-      for (let j = m - 1; j >= 0; j -= 1) {
-        lcs[i]![j] = am[i] === bm[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
-      }
-    }
     let i = 0;
     let j = 0;
-    while (i < n || j < m) {
-      if (i < n && j < m && am[i] === bm[j]) {
+    for (const k of script) {
+      if (k === ' ') {
         edits.push({ kind: ' ', text: am[i]!, oldLine: pre + i + 1, newLine: pre + j + 1 });
         i += 1;
         j += 1;
-      } else if (i < n && (j >= m || lcs[i + 1]![j]! >= lcs[i]![j + 1]!)) {
-        // Removals print before additions at the same spot.
+      } else if (k === '-') {
         edits.push({ kind: '-', text: am[i]!, oldLine: pre + i + 1, newLine: pre + j + 1 });
         i += 1;
       } else {

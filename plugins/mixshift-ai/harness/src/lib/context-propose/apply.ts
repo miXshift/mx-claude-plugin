@@ -169,6 +169,10 @@ function applyModelOp(root: Record<string, unknown>, op: ProposalOp): { outcome:
     if (loc.found) throw new Error('unreachable');
     if (!isObj(loc.parent)) return { outcome: 'error', message: `${describePath(op.segments, loc.missingAt - 1)} is not a map` };
     const rest = op.segments.slice(loc.missingAt);
+    const dotted = rest.map((s) => s.key).join('.');
+    if (rest.length > 1 && Object.prototype.hasOwnProperty.call(loc.parent, dotted)) {
+      return { outcome: 'error', message: `${op.path}: the file has a key named "${dotted}" (with dots), which a dotted path cannot address` };
+    }
     if (rest.some((s) => s.select)) {
       return { outcome: 'error', message: `${op.path}: cannot create a list item by selector; add it to the list instead` };
     }
@@ -232,7 +236,7 @@ function applyModelOp(root: Record<string, unknown>, op: ProposalOp): { outcome:
       const text = op.text!;
       if (!loc.found) return setMissing(text);
       if (typeof loc.value !== 'string') return { outcome: 'error', message: `${op.path} is not text` };
-      if (loc.value.includes(text)) return { outcome: 'noop', message: 'the note is already there' };
+      if (`\n${loc.value}\n`.includes(`\n${text}\n`)) return { outcome: 'noop', message: 'the note is already there' };
       (loc.container as Record<string, unknown>)[loc.key as string] = appendParagraph(loc.value, text);
       return { outcome: 'changed', message: 'note appended' };
     }
@@ -406,6 +410,9 @@ function spliceOp(src: string, op: ProposalOp): string {
   const doc = parseDocument(src, { keepSourceTokens: false });
   if (doc.errors.length > 0) throw new SpliceError(`the file does not parse: ${doc.errors[0]!.message}`);
   const loc = resolveNode(doc, op.segments);
+  if (loc.found && (loc.node as { anchor?: string }).anchor) {
+    throw new SpliceError(`${op.path} carries a YAML anchor (&) that other places reuse; edit it by hand so every use is visible`);
+  }
 
   const insertMissing = (value: unknown): string => {
     if (loc.found) throw new Error('unreachable');
@@ -552,7 +559,21 @@ function blockBodyColumn(src: string, bodyStart: number, valueEnd: number, fallb
  * text parses to the new model. `stampDate` (YYYY-MM-DD) updates an existing
  * top-level `last_updated` when anything changed.
  */
-export function planProposal(original: string, proposal: Proposal, stampDate?: string): PlanResult {
+export interface PlanOptions {
+  /**
+   * Top-level keys a proposal may CREATE. A key the file already has can always be edited;
+   * a new one must be a key the context schema knows, because the schema drops unknown
+   * top-level keys when it reads the file (so a made-up key would be written and ignored).
+   */
+  knownTopLevel?: ReadonlySet<string>;
+}
+
+export function planProposal(
+  original: string,
+  proposal: Proposal,
+  stampDate?: string,
+  options: PlanOptions = {},
+): PlanResult {
   const crlf = original.includes('\r\n');
   let src = crlf ? original.replace(/\r\n/g, '\n') : original;
 
@@ -571,6 +592,23 @@ export function planProposal(original: string, proposal: Proposal, stampDate?: s
   proposal.ops.forEach((op, index) => {
     if (failed) {
       results.push({ index, op: op.op, path: op.path, outcome: 'error', message: 'not tried: an earlier change failed' });
+      return;
+    }
+    const top = op.segments[0]!.key;
+    if (
+      options.knownTopLevel &&
+      !Object.prototype.hasOwnProperty.call(model, top) &&
+      !options.knownTopLevel.has(top) &&
+      (op.op === 'set' || op.op === 'add' || op.op === 'append_note')
+    ) {
+      failed = true;
+      results.push({
+        index,
+        op: op.op,
+        path: op.path,
+        outcome: 'error',
+        message: `"${top}" is not a brand context field this version knows, so it would be ignored; put the fact under an existing field`,
+      });
       return;
     }
     const m = applyModelOp(model as Record<string, unknown>, op);

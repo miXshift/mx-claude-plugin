@@ -30,6 +30,8 @@ import { isSafeBrandSlug, localPathForKey } from '../lib/context-sync/local.js';
 import { loadState } from '../lib/context-sync/state.js';
 import { loadCredentials } from '../lib/auth/credentials.js';
 import { createTimelineClient } from '../lib/timeline/client.js';
+import { syncStakes } from '../lib/timeline/stake-sync.js';
+import { contextSchema } from '../lib/context/schema.js';
 import { track, EventName } from '../lib/telemetry/index.js';
 import { parseProposal, type Proposal, type ProposalOpKind } from '../lib/context-propose/proposal.js';
 import { planProposal, type OpResult } from '../lib/context-propose/apply.js';
@@ -75,6 +77,37 @@ export type ProposeRefusalReason =
   | 'plan_changed';
 
 const MAX_PROPOSAL_BYTES = 256 * 1024;
+
+/** Top-level keys the context schema knows: the only ones a proposal may create. */
+const KNOWN_TOP_LEVEL: ReadonlySet<string> = new Set(
+  Object.keys((contextSchema as unknown as { shape?: Record<string, unknown> }).shape ?? {}),
+);
+
+/** Today's date where the person is (the stamp they would write by hand), as YYYY-MM-DD. */
+function localDate(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * The plan hash pins everything a commit publishes: the new file text AND what the
+ * timeline note will say (summary, source, proposing skill).
+ */
+function planHashOf(content: string, proposal: Proposal): string {
+  return createHash('sha256')
+    .update(content)
+    .update('\0')
+    .update(proposal.summary)
+    .update('\0')
+    .update(proposal.source.kind)
+    .update('\0')
+    .update(proposal.source.ref ?? '')
+    .update('\0')
+    .update(proposal.skill_id ?? '')
+    .digest('hex')
+    .slice(0, 12);
+}
 
 function opCounts(proposal: Proposal | undefined): Record<string, number> {
   const counts: Record<string, number> = {};
@@ -131,7 +164,8 @@ function timelineNote(proposal: Proposal, revision: number | undefined, results:
   const shown = paths.slice(0, 12).join('; ') + (paths.length > 12 ? `; and ${paths.length - 12} more` : '');
   const rev = revision !== undefined ? `Brand context rev ${revision}` : 'Brand context';
   const src = proposal.source.ref ? ` Source: ${proposal.source.ref}.` : '';
-  return `${rev} (approved, ${proposal.source.kind}): ${proposal.summary}. Changes: ${shown}.${src}`.slice(0, 4_000);
+  const summary = proposal.summary.replace(/[.\s]+$/, '');
+  return `${rev} (approved, ${proposal.source.kind}): ${summary}. Changes: ${shown}.${src}`.slice(0, 4_000);
 }
 
 export function registerProposeCommand(context: Command, deps: { resolveBrandsAndManifest: ResolveBrands }): void {
@@ -234,6 +268,14 @@ async function runPropose(
       return;
     }
 
+    if (opts.reason !== undefined && !opts.decline) {
+      await refuse('invalid_proposal', '--reason only applies together with --decline.');
+      return;
+    }
+    if (opts.decline && (commit || opts.expect !== undefined)) {
+      await refuse('invalid_proposal', '--decline records a rejection; it cannot be combined with --commit or --expect.');
+      return;
+    }
     // --decline: record the decision, touch nothing else.
     if (opts.decline) {
       const reason = (opts.reason ?? 'other') as DeclineReason;
@@ -331,8 +373,7 @@ async function runPropose(
     }
 
     // 2. Plan and prove.
-    const today = new Date().toISOString().slice(0, 10);
-    const plan = planProposal(content, proposal, today);
+    const plan = planProposal(content, proposal, localDate(), { knownTopLevel: KNOWN_TOP_LEVEL });
     if (!plan.ok) {
       await refuse(plan.reason, plan.message, { results: plan.results });
       return;
@@ -344,7 +385,8 @@ async function runPropose(
       });
       return;
     }
-    const planHash = createHash('sha256').update(plan.content).digest('hex').slice(0, 12);
+    const planHash = planHashOf(plan.content, proposal);
+    const notePreview = timelineNote(proposal, undefined, plan.results);
     const diff = lineDiff(content, plan.content, 2);
     const diffLines = renderDiff(diff);
 
@@ -362,6 +404,7 @@ async function runPropose(
           results: plan.results,
           evidence: proposal.ops.map((o, i) => ({ index: i, evidence: o.evidence ?? null })),
           diff: diff.hunks,
+          timeline_note: notePreview,
           plan_hash: planHash,
           message: plan.changed
             ? 'Preview only: brought the brand up to date and wrote nothing else. Show this diff to the person; on their yes, re-run with --commit --expect ' +
@@ -372,7 +415,9 @@ async function runPropose(
         [
           `Preview for ${brand}: ${proposal.summary}`,
           ...describeResults(plan.results),
-          ...(plan.changed ? ['', ...diffLines, '', `plan hash: ${planHash}`, `Nothing was written. On approval: --commit --expect ${planHash}`] : ['Nothing would change.']),
+          ...(plan.changed
+            ? ['', ...diffLines, '', `Timeline note on commit: ${notePreview}`, `plan hash: ${planHash}`, `Nothing was written. On approval: --commit --expect ${planHash}`]
+            : ['Nothing would change.']),
         ],
       );
       return;
@@ -419,7 +464,7 @@ async function runPropose(
       }
       await finish('committed', 'push_failed', 'failed', { rolled_back: rolledBack });
       const message =
-        `The change was not published: ${pushProblem}. ` +
+        `The change may not have been published: ${pushProblem}. Check with \`mixshift context status\`. ` +
         (rolledBack
           ? 'The local file was put back as it was. Preview again: it re-pulls and re-checks first.'
           : 'The local file still holds the edit; run `mixshift context status` to see where it stands.');
@@ -432,7 +477,19 @@ async function runPropose(
       return;
     }
 
-    // 4. Record the why on the timeline (the server already logs the bare revision).
+    // 4. Structural events reach the timeline the same way `context push` sends them
+    //    (idempotent, per event); a failure here never undoes the published change.
+    let stakes: { synced: boolean; created?: number; failed?: number; message?: string } | undefined;
+    if (proposal.ops.some((o) => o.segments[0]!.key === 'structural_events')) {
+      try {
+        const r = await syncStakes(brand, { dataDirOverride: root.dataDir });
+        stakes = { synced: r.ok, created: r.created, failed: r.failed };
+      } catch (err) {
+        stakes = { synced: false, message: err instanceof Error ? err.message : String(err) };
+      }
+    }
+
+    // 5. Record the why on the timeline (the server already logs the bare revision).
     let revision: number | undefined;
     try {
       revision = (await loadState(brand, root.dataDir)).docs.context?.server_revision;
@@ -455,7 +512,11 @@ async function runPropose(
       timeline = { recorded: false, message: err instanceof Error ? err.message : String(err) };
     }
 
-    await finish('committed', 'committed', 'ok', { changed_count: plan.changed_count, timeline_recorded: timeline.recorded });
+    await finish('committed', 'committed', 'ok', {
+      changed_count: plan.changed_count,
+      timeline_recorded: timeline.recorded,
+      ...(stakes ? { stakes_synced: stakes.synced } : {}),
+    });
     emit(
       {
         status: 'ok',
@@ -467,6 +528,7 @@ async function runPropose(
         results: plan.results,
         plan_hash: planHash,
         timeline,
+        ...(stakes ? { stakes } : {}),
         message:
           `Published ${brand}'s context${revision !== undefined ? ` as rev ${revision}` : ''}. ` +
           (timeline.recorded ? 'A timeline note records what changed and why.' : `The timeline note was not recorded (${timeline.message ?? 'unknown'}).`),

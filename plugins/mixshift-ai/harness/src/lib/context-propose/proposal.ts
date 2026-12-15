@@ -78,7 +78,23 @@ export const PROTECTED_TOP_LEVEL = new Set([
   'accounts',
   'lifecycle',
   'last_updated',
+  'binding',
 ]);
+
+/** Keys that are never accepted anywhere in a path or a value (prototype-pollution shapes). */
+export const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * C0/C1 control characters (except newline) and Unicode bidi controls. YAML forbids most
+ * control characters, and an escape sequence from a transcript must never reach the
+ * reviewer's terminal or the shared file.
+ */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHARS = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+
+export function hasUnsafeChars(text: string): boolean {
+  return UNSAFE_CHARS.test(text);
+}
 
 const KEY_RE = /^[A-Za-z0-9_][A-Za-z0-9_\-]*$/;
 const SEGMENT_RE = /^([A-Za-z0-9_][A-Za-z0-9_\-]*)(?:\[([A-Za-z_][A-Za-z0-9_]*)=([^\]]+)\])?$/;
@@ -123,6 +139,12 @@ export function parsePath(path: string): ParsePathResult {
           'and [field=value] to pick a list item (e.g. open_gaps[id=my-gap]).',
       };
     }
+    if (FORBIDDEN_KEYS.has(m[1]!) || (m[2] !== undefined && FORBIDDEN_KEYS.has(m[2]))) {
+      return { ok: false, message: `"${part}" uses a reserved name; it cannot appear in a path` };
+    }
+    if (m[3] !== undefined && hasUnsafeChars(m[3])) {
+      return { ok: false, message: `"${path}" contains control or direction-override characters` };
+    }
     const seg: PathSegment = { key: m[1]! };
     if (m[2] !== undefined) seg.select = { field: m[2], value: m[3]!.trim() };
     segments.push(seg);
@@ -151,11 +173,14 @@ function isJsonValue(v: unknown, depth = 0): boolean {
   if (depth > 8) return false;
   if (v === null) return true;
   const t = typeof v;
-  if (t === 'string' || t === 'boolean') return true;
+  if (t === 'string') return !hasUnsafeChars(v as string);
+  if (t === 'boolean') return true;
   if (t === 'number') return Number.isFinite(v as number);
   if (Array.isArray(v)) return v.every((x) => isJsonValue(x, depth + 1));
   if (isPlainObject(v)) {
-    return Object.entries(v).every(([k, x]) => KEY_RE.test(k) && isJsonValue(x, depth + 1));
+    return Object.entries(v).every(
+      ([k, x]) => KEY_RE.test(k) && !FORBIDDEN_KEYS.has(k) && isJsonValue(x, depth + 1),
+    );
   }
   return false;
 }
@@ -181,6 +206,8 @@ export function parseProposal(raw: unknown): ParseProposalResult {
     issues.push(`summary is ${summary.length} characters; the cap is ${MAX_SUMMARY_CHARS}`);
   } else if (/[\r\n]/.test(summary)) {
     issues.push('summary must be one line');
+  } else if (hasUnsafeChars(summary)) {
+    issues.push('summary contains control or direction-override characters');
   }
 
   let source: Proposal['source'] | undefined;
@@ -192,7 +219,7 @@ export function parseProposal(raw: unknown): ParseProposalResult {
       issues.push(`source.kind must be one of ${PROPOSAL_SOURCE_KINDS.join(', ')}`);
     }
     const ref = raw.source.ref;
-    if (ref !== undefined && (typeof ref !== 'string' || ref.length > MAX_REF_CHARS || /[\r\n]/.test(ref))) {
+    if (ref !== undefined && (typeof ref !== 'string' || ref.length > MAX_REF_CHARS || /[\r\n]/.test(ref) || hasUnsafeChars(ref))) {
       issues.push(`source.ref must be a one-line string of at most ${MAX_REF_CHARS} characters`);
     }
     if (typeof kind === 'string' && PROPOSAL_SOURCE_KINDS.includes(kind as ProposalSourceKind)) {
@@ -255,7 +282,7 @@ export function parseProposal(raw: unknown): ParseProposalResult {
           return;
         }
         if (!isJsonValue(rawOp.value)) {
-          issues.push(`${where}.value must be plain data (strings, numbers, booleans, null, lists, maps)`);
+          issues.push(`${where}.value must be plain data (strings, numbers, booleans, null, lists, maps) with no reserved keys or control characters`);
           return;
         }
         if (jsonSize(rawOp.value) > MAX_VALUE_JSON_CHARS) {
@@ -277,8 +304,8 @@ export function parseProposal(raw: unknown): ParseProposalResult {
           issues.push(`${where}.text is ${text.length} characters; the cap is ${MAX_TEXT_CHARS}`);
           return;
         }
-        if (/\t/.test(text)) {
-          issues.push(`${where}.text must not contain tab characters`);
+        if (hasUnsafeChars(text)) {
+          issues.push(`${where}.text contains tabs, control characters or direction-override characters`);
           return;
         }
         op.text = text.replace(/\r\n/g, '\n').replace(/\s+$/, '');
@@ -287,8 +314,8 @@ export function parseProposal(raw: unknown): ParseProposalResult {
         return;
       }
       if (rawOp.evidence !== undefined) {
-        if (typeof rawOp.evidence !== 'string' || rawOp.evidence.length > MAX_EVIDENCE_CHARS) {
-          issues.push(`${where}.evidence must be a string of at most ${MAX_EVIDENCE_CHARS} characters`);
+        if (typeof rawOp.evidence !== 'string' || rawOp.evidence.length > MAX_EVIDENCE_CHARS || hasUnsafeChars(rawOp.evidence)) {
+          issues.push(`${where}.evidence must be a string of at most ${MAX_EVIDENCE_CHARS} characters with no control characters`);
           return;
         }
         op.evidence = rawOp.evidence;

@@ -20,6 +20,7 @@ import { createTimelineClient } from '../lib/timeline/client.js';
 import { track, EventName } from '../lib/telemetry/index.js';
 import { hashContent } from '../lib/context-sync/local.js';
 import { loadCredentials } from '../lib/auth/credentials.js';
+import { syncStakes } from '../lib/timeline/stake-sync.js';
 
 vi.mock('../lib/context-sync/client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/context-sync/client.js')>();
@@ -28,6 +29,10 @@ vi.mock('../lib/context-sync/client.js', async (importOriginal) => {
 vi.mock('../lib/timeline/client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/timeline/client.js')>();
   return { ...actual, createTimelineClient: vi.fn() };
+});
+vi.mock('../lib/timeline/stake-sync.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/timeline/stake-sync.js')>();
+  return { ...actual, syncStakes: vi.fn(async (brand: string) => ({ ok: true, brand, total: 1, permanent_failures: 0, created: 1, duplicates: 0, failed: 0, reports: [] })) };
 });
 vi.mock('../lib/auth/credentials.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/auth/credentials.js')>();
@@ -370,3 +375,66 @@ describe('input checks', () => {
     expect(payloads).not.toContain('Rival Two');
   });
 });
+
+describe('review fixes', () => {
+  it('shows the timeline note in the preview, and the hash covers the summary', async () => {
+    await seed();
+    await writeProposal(GOOD);
+    await propose();
+    const first = lastJson();
+    expect(first.timeline_note).toContain('Two competitors and a closed gap');
+    stdout = [];
+    await writeProposal({ ...GOOD, summary: 'A different summary' });
+    await propose('--commit', '--expect', first.plan_hash);
+    expect(lastJson()).toMatchObject({ status: 'refused', reason: 'plan_changed' });
+    expect(h.putDoc).not.toHaveBeenCalled();
+  });
+
+  it('refuses --decline with --commit, and --reason without --decline', async () => {
+    await seed();
+    await writeProposal(GOOD);
+    await propose('--decline', '--commit');
+    expect(lastJson()).toMatchObject({ status: 'refused', reason: 'invalid_proposal' });
+    stdout = [];
+    await propose('--reason', 'wrong');
+    expect(lastJson()).toMatchObject({ status: 'refused', reason: 'invalid_proposal' });
+  });
+
+  it('sends structural events to the timeline after publishing them', async () => {
+    await seed();
+    await writeProposal({
+      ...GOOD,
+      ops: [{ op: 'add', path: 'structural_events', value: { id: 'promo-1', type: 'promotional_window', affects: [], start: '2030-03-01', interpretation: 'Spring promotion.' } }],
+    });
+    await propose();
+    const hash = lastJson().plan_hash as string;
+    stdout = [];
+    await propose('--commit', '--expect', hash);
+    const out = lastJson();
+    expect(out.result).toBe('committed');
+    expect(out.stakes).toMatchObject({ synced: true, created: 1 });
+    expect(vi.mocked(syncStakes)).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not sync stakes when no structural event changed', async () => {
+    await seed();
+    await writeProposal(GOOD);
+    await propose();
+    const hash = lastJson().plan_hash as string;
+    stdout = [];
+    await propose('--commit', '--expect', hash);
+    expect(vi.mocked(syncStakes)).not.toHaveBeenCalled();
+  });
+
+  it('says the change may not have been published when publishing fails', async () => {
+    await seed();
+    await writeProposal(GOOD);
+    await propose();
+    const hash = lastJson().plan_hash as string;
+    installClients({ putStatus: 'conflict' });
+    stdout = [];
+    await propose('--commit', '--expect', hash);
+    expect(lastJson().message).toMatch(/may not have been published/);
+  });
+});
+
