@@ -35,10 +35,10 @@
  * invoking the harness; they land on the event verbatim.
  */
 
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import { readIndex } from '../clients/index.js';
-import { contextPath } from '../paths/resolve.js';
+import { brandDir, contextPath } from '../paths/resolve.js';
 import { createTimelineClient, type TimelineClient } from './client.js';
 import { DEADLINE, raceDeadline } from '../utils/deadline.js';
 import type { PostTimelineEventInput } from './types.js';
@@ -176,8 +176,9 @@ export async function emitAdsCommitEvent(
 /**
  * Map a legacy seller id to ONE brand by the seller rule (mx-ops#664,
  * pickBrandForSeller), over every registry brand whose accounts contain it.
- * Null when the registry is missing/unreadable, no brand matches, or the
- * rule cannot pick one (it never guesses).
+ * Null when the registry is missing/unreadable, no brand matches, a declarer's
+ * local context.yaml is missing or unreadable and the brand is not parked, or
+ * the rule cannot pick one (it never guesses).
  *
  * Before #664 any second declarer gave null. After `brand promote` both the
  * old brand and the new sub-brand carry the same seller accounts (promote.ts
@@ -205,8 +206,13 @@ export async function resolveBrandSlugForSeller(
   if (matches.length === 1) return matches[0]!.slug;
   const facts = new Map<string, SellerBrandFacts>();
   for (const b of matches) {
+    const scope = await readBrandLabelScope(b.slug, dataDirOverride);
+    // A declarer whose context this machine cannot read (and that is not
+    // parked) is unknown, not account-wide: counting it as unscoped would let
+    // the brand we know least about win step 2. Unknown -> skip.
+    if (scope === 'unknown') return null;
     facts.set(b.slug, {
-      labelScoped: await brandHasLabelScopedBinding(b.slug, dataDirOverride),
+      labelScoped: scope === 'scoped',
       createdAt: b.cold_started_at ?? null,
     });
   }
@@ -291,14 +297,32 @@ export function hasLabelScopedBinding(content: string): boolean {
   return named(b.retail_label) || named(b.ads_label);
 }
 
-/** Read one brand's local context.yaml and test it. A missing, unreadable or
- *  parked (retired) folder reads as not scoped. Never throws, never logs. */
-async function brandHasLabelScopedBinding(
+/**
+ * Read one brand's local context.yaml and test it:
+ *   - 'scoped' / 'unscoped': the file was read; hasLabelScopedBinding decides.
+ *   - 'unscoped' also for a parked (retired) brand: `retire_old_brand` moves
+ *     clients/<slug> to clients/<slug>.parked and keeps the registry row, so
+ *     it still counts as an account-wide declarer, as in the gateway.
+ *   - 'unknown': the file is missing or unreadable and the brand is not
+ *     parked. The caller skips rather than guess.
+ * Never throws, never logs.
+ */
+async function readBrandLabelScope(
   slug: string,
   dataDirOverride?: string,
-): Promise<boolean> {
+): Promise<'scoped' | 'unscoped' | 'unknown'> {
   try {
-    return hasLabelScopedBinding(await readFile(contextPath(slug, dataDirOverride), 'utf-8'));
+    const content = await readFile(contextPath(slug, dataDirOverride), 'utf-8');
+    return hasLabelScopedBinding(content) ? 'scoped' : 'unscoped';
+  } catch {
+    return (await isParkedBrand(slug, dataDirOverride)) ? 'unscoped' : 'unknown';
+  }
+}
+
+/** Whether clients/<slug>.parked exists as a directory (promote.ts parkBrandDirectory). */
+async function isParkedBrand(slug: string, dataDirOverride?: string): Promise<boolean> {
+  try {
+    return (await stat(brandDir(`${slug}.parked`, dataDirOverride))).isDirectory();
   } catch {
     return false;
   }

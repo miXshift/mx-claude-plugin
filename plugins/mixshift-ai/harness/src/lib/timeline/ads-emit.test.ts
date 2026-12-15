@@ -453,8 +453,32 @@ describe('resolveBrandSlugForSeller after a sub-brand promote (mx-ops#664)', () 
       { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
     ]);
     // retire_old_brand parks clients/acme as clients/acme.parked: no context.yaml at the slug.
+    await writeContext('acme.parked', null);
     await writeContext('acme-zing', 'Zing');
     expect(await resolveBrandSlugForSeller(574, testDir)).toBe('acme');
+  });
+
+  it('a declarer with no local context.yaml that is not parked is unknown, so the seller resolves to null (never guesses)', async () => {
+    // promote_label plus rebind_old_brand: the old brand is label-scoped and
+    // present; the sub-brand's row is in index.yaml with no local context.
+    await writeRegistry([
+      { slug: 'acme', sellerIds: [574], coldStartedAt: OLD_CREATED },
+      { slug: 'acme-zing', sellerIds: [574], coldStartedAt: SUB_CREATED },
+    ]);
+    await writeContext('acme', 'Acme');
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBeNull();
+
+    // An unreadable context (a directory where the file should be) is unknown too.
+    await mkdir(join(testDir, 'clients', 'acme-zing', 'context.yaml'), { recursive: true });
+    expect(await resolveBrandSlugForSeller(574, testDir)).toBeNull();
+
+    const { client, posts } = capturingClient();
+    const result = await emitAdsCommitEvent(
+      { operation: 'sp.update_keywords', legacySellerId: 574 },
+      { dataDirOverride: testDir, client, env: {} },
+    );
+    expect(result).toEqual({ posted: false, reason: 'no_brand' });
+    expect(posts).toHaveLength(0);
   });
 
   it('emitAdsCommitEvent posts to the old brand after a promote instead of skipping with no_brand', async () => {
