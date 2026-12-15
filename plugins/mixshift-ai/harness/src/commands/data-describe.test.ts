@@ -53,6 +53,11 @@ function expectSettlementGuidance(text: string): void {
   // States the attribution difference without picking a winner.
   expect(text).toMatch(/same day as `Posted-date-time` or one day later/);
   expect(text).toMatch(/Neither column is the authoritative one/);
+  // Names the calendar each date column is on and that no time of day is kept (mx-ops#658).
+  expect(text).toMatch(/No date column here carries a time of day/);
+  expect(text).toMatch(/UTC calendar date/);
+  expect(text).toMatch(/agency's own time zone/);
+  expect(text).toContain('finances.list_transactions');
 }
 
 describe('data describe spapi_settlement (mx-ops#85)', () => {
@@ -81,7 +86,7 @@ describe('data describe spapi_settlement (mx-ops#85)', () => {
     expect(out.table.name).toBe('spapi_settlement');
     expect(out.table.date_column).toBe('Posted-date-time');
     expect(out.table.key_columns).toEqual({ date: 'Posted-date-time', seller: 'SellerID' });
-    expect(out.table.gotchas?.length).toBe(3);
+    expect(out.table.gotchas?.length).toBe(4);
     expectSettlementGuidance(out.table.gotchas!.join('\n'));
   });
 });
