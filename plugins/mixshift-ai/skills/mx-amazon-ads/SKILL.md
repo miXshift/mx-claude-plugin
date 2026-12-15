@@ -16,7 +16,7 @@ description: >
   Routes through the same Bearer token as the warehouse. Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.2.10"
+  version: "0.2.11"
   author: "MixShift"
 trigger_phrases:
   - live campaign state
@@ -684,6 +684,8 @@ exactly, every time.
   `sp.create_targets`, `sp.create_product_ads`, and the negatives
   `sp.create_negative_keywords`, `sp.create_campaign_negative_keywords`,
   `sp.create_negative_targets`, `sp.create_campaign_negative_targets`.
+  `sp.create_product_ads` is not for Review Requests ad groups; see
+  "Sponsored Products Review Requests" below.
 - Deletes: `sp.delete_negative_keywords`,
   `sp.delete_campaign_negative_keywords`, `sp.delete_negative_targets`,
   `sp.delete_campaign_negative_targets`.
@@ -899,6 +901,42 @@ Things that decide whether an SD creative commit does what the user wants:
 `creativeType` is `IMAGE` or `VIDEO` in upper case, and one ad group takes one
 creative type at a time. Read `mixshift ads operations --family "Sponsored
 Display Writes"` for the full `properties` list and Amazon's image size limits.
+
+### Sponsored Products Review Requests
+
+A Review Requests campaign is a Sponsored Products campaign with the
+ENGAGEMENT goal, on the unified `/adsApi/v1` endpoints. It has its own
+operations. The v3 SP writes above do not build one.
+
+- **Build in this order:** `sp.create_review_request_campaigns` (goal
+  ENGAGEMENT; keep it paused until the user has reviewed it), then
+  `sp.create_review_request_ad_groups` (US minimum bid $2.00), then
+  `sp.create_review_request_targets` (a THEME target), then
+  `sp.create_review_request_ads`.
+- **Review Requests ads use `sp.create_review_request_ads`, never
+  `sp.create_product_ads`.** `sp.create_product_ads` makes a standard v3
+  product ad. Sent to a Review Requests ad group it fails on every item
+  ("merchantSku is empty", "duplicates in entity name"). Those errors mean the
+  wrong operation, not a full ad group.
+- **One `ads[]` item per ASIN.** Each item names its `adGroupId`, adType
+  COMPONENT, customerActionType REVIEW_REQUEST, and one ASIN under
+  `creative.componentCreative.customerActionSettings`. Many items may share one
+  `adGroupId`, so every child ASIN of a variation goes into the same ad group in
+  one call, up to 200 items. Neither MixShift nor the Amazon spec it carries
+  limits a Review Requests ad group to one ad; do not tell the user it does.
+  Whether Amazon wants the parent ASIN or each child ASIN is still open: read
+  the operation notes.
+- **Eligibility:** the advertiser account must be enabled for the US beta, and
+  products with 1,000 or more ratings are not eligible.
+- **Read back and edit** with `sp.query_review_request_campaigns`,
+  `sp.query_review_request_ad_groups`, `sp.query_review_request_targets`,
+  `sp.query_review_request_ads`, and the matching `sp.update_review_request_*`
+  operations.
+
+Read each operation's notes in `mixshift ads operations` for the exact body.
+These operations are new and not yet proven on a live account, so treat the
+first apply like SB and SD below: dry-run, commit one ad, read its result, then
+send the rest of the batch.
 
 ### Sponsored Brands and Sponsored Display writes (extra caution)
 
