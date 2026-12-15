@@ -80,13 +80,13 @@ In Claude Code chat, say:
 Claude walks you through sign-in inline:
 
 1. Gives you a link to the MixShift sign-in page (`https://mcp.mixshift.io/login`). It doesn't ask for your email: the sign-in page decides who you are.
-2. You sign in with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login as before.
+2. You sign in as yourself: choose "Sign in with Google" or "Sign in with Microsoft" (whichever your organization uses) with your own work account, or "Continue as <you>" when already signed in on the web.
 3. You say "done" in chat, and Claude confirms.
 
 Alternatively, run directly from a terminal:
 
 ```bash
-mixshift auth login --person-label you@yourcompany.com
+mixshift auth login
 ```
 
 This opens your default browser via PKCE and waits for the callback. If your environment can't open a browser, the harness auto-falls-back to a device-code flow and prints a URL you can open elsewhere.
@@ -176,7 +176,7 @@ The plugin's SessionStart hook adds `harness/bin/` to the Bash tool's PATH and e
 The command's location is set when a session starts, resumes, or compacts. A plugin reloaded inside a running session gets its new skills, but `mixshift` keeps pointing at the previous version until then. Start a new session, resume this one, or run `/compact`, and the command switches too.
 
 **Browser didn't open during sign-in.**
-PKCE tries to open your default browser via the OS-native handler. On Linux without a display environment (headless server, container, SSH session), the open call fails. The harness detects this and falls back to device-code, printing a URL you can open on any machine with a browser. To force the device-code flow up front: `mixshift auth login --mode device --person-label you@yourcompany.com`.
+PKCE tries to open your default browser via the OS-native handler. On Linux without a display environment (headless server, container, SSH session), the open call fails. The harness detects this and falls back to device-code, printing a URL you can open on any machine with a browser. To force the device-code flow up front: `mixshift auth login --mode device`.
 
 **"Your session expired."**
 Refresh token expired (>30d) or was revoked. Run `mixshift auth login` (or "sign in to mixshift" in chat) to get a fresh pair.

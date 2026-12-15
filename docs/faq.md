@@ -70,7 +70,7 @@ Cowork preserves its internal `marketplace_*` and `plugin_*` IDs across this —
 
 Say "welcome" or "sign in to mixshift" in chat (Cowork or Claude Code). The plugin walks you through inline: it gives you a link to the MixShift sign-in page, you sign in with your MixShift account, and we're done in about 30 seconds.
 
-From a terminal: `mixshift auth login --person-label you@yourcompany.com`.
+From a terminal: `mixshift auth login`.
 
 ### I don't have a MixShift account. How do I get one?
 
@@ -82,7 +82,7 @@ Full details: [`docs/auth-setup.md`](./auth-setup.md).
 
 ### What credentials do I use to sign in?
 
-Your team login as before, or, if your organization uses member sign-in, "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web. Your credentials stay on the sign-in page in your browser; the plugin never sees them. After sign-in, the plugin only holds a short-lived token (24h access / 30d refresh).
+Your own work account: "Sign in with Google" or "Sign in with Microsoft" (whichever your organization uses), or "Continue as <you>" when already signed in on the web. Each person signs in as themselves. Your credentials stay on the sign-in page in your browser; the plugin never sees them. After sign-in, the plugin only holds a short-lived token (24h access / 30d refresh).
 
 ### Where are my brands listed? I expected to see all my Amazon accounts.
 
@@ -282,13 +282,13 @@ Yes. The plugin state lives at `~/.mixshift/` which is per-OS-user. If two users
 
 ### What if I work for an agency with multiple MixShift customers?
 
-The MixShift account-tenant binding is per-customer-org, so each customer has its own tenant. Today, you'd swap sessions when switching customers — sign in with the other tenant's MixShift account (re-run `mixshift auth login --person-label ...` with the MixShift account that belongs to that customer's tenant). Not ideal — we're tracking this as a feature request for a future release.
+The MixShift account-tenant binding is per-customer-org, so each customer has its own tenant. Today, you'd swap sessions when switching customers — sign in with the other tenant's MixShift account (re-run `mixshift auth login` and sign in with the account that belongs to that customer's tenant). Not ideal — we're tracking this as a feature request for a future release.
 
 Workaround: use `--data-dir` to maintain separate workspaces:
 
 ```bash
-mixshift --data-dir ~/.mixshift-customer-a auth login --person-label you@example.com
-mixshift --data-dir ~/.mixshift-customer-b auth login --person-label you@example.com
+mixshift --data-dir ~/.mixshift-customer-a auth login
+mixshift --data-dir ~/.mixshift-customer-b auth login
 # Then for queries:
 mixshift --data-dir ~/.mixshift-customer-a data list-tables
 ```
@@ -321,11 +321,11 @@ What to do: say **"sign in to MixShift"** in the same conversation. Claude finds
 
 ### Browser didn't open during sign-in
 
-PKCE tries to open your default browser via the OS-native handler. If that fails (rare — headless environment, container, SSH session), the harness auto-falls-back to a device-code flow and prints a URL Claude surfaces in chat or that you see in the terminal. Open that URL on any device with a browser. To force device-code up front: `mixshift auth login --mode device --person-label you@yourcompany.com`.
+PKCE tries to open your default browser via the OS-native handler. If that fails (rare — headless environment, container, SSH session), the harness auto-falls-back to a device-code flow and prints a URL Claude surfaces in chat or that you see in the terminal. Open that URL on any device with a browser. To force device-code up front: `mixshift auth login --mode device`.
 
 ### "Your session expired" or "no datahub credentials"
 
-Your refresh token expired (>30d since last sign-in) or was revoked. Just re-run sign-in: say "sign in to mixshift" in chat, or `mixshift auth login --person-label you@yourcompany.com` in a terminal. Same flow, ~30 seconds.
+Your refresh token expired (>30d since last sign-in) or was revoked. Just re-run sign-in: say "sign in to mixshift" in chat, or `mixshift auth login` in a terminal. Same flow, ~30 seconds.
 
 ### Query returns 0 rows but I know the data is there
 

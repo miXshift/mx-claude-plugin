@@ -45,7 +45,7 @@ Sign-in is per-user but trivial. Each person at your org:
 1. Opens any Cowork chat.
 2. Says "welcome" or "sign in to mixshift".
 3. Claude gives them a link to the MixShift sign-in page. It doesn't ask for their email: the sign-in page decides who they are.
-4. They sign in with their MixShift account. If their organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use their team login as before.
+4. They sign in as themselves: "Sign in with Google" or "Sign in with Microsoft" (whichever your organization uses) with their own work account, or "Continue as <you>" when already signed in on the web.
 5. They return to chat, say "done", and Claude confirms.
 
 That's it. The plugin stores a short-lived token at `~/.mixshift/auth/credentials` on each person's machine. No shared credentials to distribute, no password files, no IP whitelist coordination.

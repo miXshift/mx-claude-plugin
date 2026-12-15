@@ -632,6 +632,65 @@ describe('auth device-init - a re-run says it replaced the earlier code (mx-ops#
   });
 });
 
+describe('--person-label is ignored and hidden (mx-ops#650)', () => {
+  const loginResult: AuthLoginResult = {
+    ok: true,
+    mode: 'device',
+    apiBase: 'https://svc.example.test',
+    personLabel: 'tenant@example.com',
+    email: 'tenant@example.com',
+    userId: '42',
+    clientId: 'test-cli',
+    durationMs: 1,
+  };
+
+  it('auth login accepts it, never hands it to sign-in, and says it is ignored', async () => {
+    vi.mocked(runAuthLogin).mockClear();
+    vi.mocked(runAuthLogin).mockResolvedValue(loginResult);
+    mockedManifest.mockResolvedValue({ ok: false });
+    try {
+      await newProgram().parseAsync(
+        ['auth', 'login', '--person-label', 'named.person@acmeco.com', '--mode', 'device', '--data-dir', dataDir],
+        { from: 'user' },
+      );
+    } catch {
+      // exitOverride; assertions read the mocks.
+    }
+    expect(vi.mocked(runAuthLogin)).toHaveBeenCalledTimes(1);
+    const passed = vi.mocked(runAuthLogin).mock.calls[0]![0];
+    expect(passed).not.toHaveProperty('personLabel');
+    expect(JSON.stringify(passed)).not.toContain('named.person@acmeco.com');
+    const stderrText = (stderrSpy.mock.calls as unknown[][]).map((c) => String(c[0])).join('');
+    expect(stderrText).toContain('--person-label is ignored');
+  });
+
+  it('auth device-poll never hands it to the poll', async () => {
+    vi.mocked(pollDeviceFlow).mockClear();
+    vi.mocked(pollDeviceFlow).mockResolvedValue({ state: 'pending' });
+    try {
+      await newProgram().parseAsync(
+        ['auth', 'device-poll', 'code-1', '--person-label', 'named.person@acmeco.com', '--data-dir', dataDir],
+        { from: 'user' },
+      );
+    } catch {
+      // exitOverride
+    }
+    const passed = vi.mocked(pollDeviceFlow).mock.calls[0]![0];
+    expect(passed).not.toHaveProperty('personLabel');
+  });
+
+  it('no help text offers it as an identity hint, or points at a shared team login', () => {
+    const program = newProgram();
+    const auth = program.commands.find((c) => c.name() === 'auth')!;
+    for (const name of ['login', 'device-init', 'device-poll']) {
+      const sub = auth.commands.find((c) => c.name() === name)!;
+      const help = sub.helpInformation();
+      expect(help, name).not.toContain('--person-label');
+      expect(help, name).not.toMatch(/team login|pre-fill/i);
+    }
+  });
+});
+
 describe('auth service-setup - raw path env names', () => {
   const ENV_KEYS = [
     'MIXSHIFT_SERVICE_CLIENT_SECRET',

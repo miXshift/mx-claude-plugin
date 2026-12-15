@@ -18,6 +18,7 @@ import {
   browserSignInTimeoutMessage,
   PkceCallbackTimeoutError,
   PKCE_CALLBACK_TIMEOUT_MS,
+  loginIdentityStamp,
 } from './login-flow.js';
 import { loadCredentials } from './credentials.js';
 import type { RemoteSessionCheck } from './remote-session.js';
@@ -72,15 +73,192 @@ afterEach(async () => {
 });
 
 // ---------------------------------------------------------------------------
-// person_label validation
+// --person-label is ignored (mx-ops#650): never an identity or an auth input
 // ---------------------------------------------------------------------------
 
-describe('runAuthLogin :: person_label validation', () => {
-  it('throws when a person_label is given that is not an email', async () => {
-    await expect(
-      runAuthLogin({ personLabel: 'sam' }),
-    ).rejects.toThrow(/must be an email/);
+describe('--person-label is ignored (mx-ops#650)', () => {
+  const seg = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+  function deviceFetch(token: string, initBodies: unknown[]) {
+    return vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/auth/device/init')) {
+        initBodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse(200, {
+          ok: true,
+          deviceCode: 'IGNO-RED1',
+          loginUrl: 'https://mcp.test/login?device_code=IGNO-RED1',
+          expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        });
+      }
+      if (url.endsWith('/auth/device/poll')) {
+        return jsonResponse(200, { ...validExchangeBody(), access_token: token, state: 'approved' });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+  }
+
+  it('a value that is not an email no longer fails sign-in: it is simply not used', async () => {
+    const initBodies: unknown[] = [];
+    vi.stubGlobal('fetch', deviceFetch('eyJtest.token', initBodies));
+    const result = await runAuthLogin({
+      personLabel: 'sam',
+      mode: 'device',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+    });
+    expect(result.ok).toBe(true);
+    expect(JSON.stringify(initBodies)).not.toContain('sam');
+  }, 15_000);
+
+  it('the incident shape: device-init with a typed address sends no actor_hint and echoes nothing back', async () => {
+    const initBodies: unknown[] = [];
+    vi.stubGlobal('fetch', deviceFetch('eyJtest.token', initBodies));
+    const started = await initDeviceFlow({
+      personLabel: 'named.person@acmeco.com',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+    });
+    expect(initBodies).toHaveLength(1);
+    expect(initBodies[0]).not.toHaveProperty('actor_hint');
+    expect(JSON.stringify(initBodies[0])).not.toContain('named.person@acmeco.com');
+    expect(started).not.toHaveProperty('person_label');
+    expect(JSON.stringify(started)).not.toContain('named.person@acmeco.com');
   });
+
+  it('a shared-login token completing device-poll is never saved or reported as the typed person', async () => {
+    // A shared org login: a token with no idv and no actor of its own.
+    const sharedToken = `${seg({ alg: 'HS256' })}.${seg({ sub: 'user-9', email: 'ops@acmeco.com' })}.sig`;
+    const initBodies: unknown[] = [];
+    vi.stubGlobal('fetch', deviceFetch(sharedToken, initBodies));
+    const started = await initDeviceFlow({
+      personLabel: 'named.person@acmeco.com',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+    });
+    const polled = await pollDeviceFlow({
+      deviceCode: started.device_code,
+      personLabel: 'named.person@acmeco.com',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      maxWaitMs: 1_000,
+      pollIntervalMs: 10,
+      postLoginDiscovery: false,
+    });
+    expect(polled.state).toBe('approved');
+    expect(polled.result?.personLabel).toBe('amazon+clients@example.com');
+    const { credentials } = await loadCredentials(testDir);
+    expect(credentials?.datahub?.person_label).toBe('amazon+clients@example.com');
+    const queue = await readQueue(testDir);
+    expect(JSON.stringify(queue)).not.toContain('named.person@acmeco.com');
+    const login = queue.find((e) => e.event_name === 'auth.login_completed');
+    expect(login?.payload).toMatchObject({ identity_source: 'stored_label', org_id: null });
+  }, 15_000);
+
+  it('PKCE: a typed address never reaches the login URL', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (!url.endsWith('/auth/exchange')) throw new Error(`unexpected fetch: ${url}`);
+        return jsonResponse(200, validExchangeBody());
+      }),
+    );
+    const openedUrls: string[] = [];
+    const openBrowser = async (url: string) => {
+      openedUrls.push(url);
+      const parsed = new URL(url);
+      const redirectUri = parsed.searchParams.get('redirect_uri')!;
+      const state = parsed.searchParams.get('state')!;
+      setTimeout(() => hitLocalhostCallback(redirectUri, { code: 'test-auth-code', state }), 20);
+    };
+    await runAuthLogin({
+      personLabel: 'named.person@acmeco.com',
+      mode: 'pkce',
+      apiBase: 'https://mcp.test',
+      dataDirOverride: testDir,
+      postLoginDiscovery: false,
+      openBrowser,
+    });
+    expect(openedUrls).toHaveLength(1);
+    expect(new URL(openedUrls[0]!).searchParams.has('actor')).toBe(false);
+    expect(openedUrls[0]).not.toContain('named.person');
+  }, 15_000);
+});
+
+// ---------------------------------------------------------------------------
+// identity_source and org_id after login (mx-ops#650 ask 5)
+// ---------------------------------------------------------------------------
+
+describe('login stamps identity_source and org_id (mx-ops#650)', () => {
+  const seg = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const tok = (claims: Record<string, unknown>) => `${seg({ alg: 'HS256' })}.${seg(claims)}.sig`;
+
+  it('reads the source from the token: member, shared login, or no readable actor', () => {
+    expect(loginIdentityStamp(tok({ sub: 'u', actor: 'a@acmeco.com', idv: 'member', org: 'org_42' }))).toEqual({
+      identity_source: 'member_sign_in',
+      org_id: 'org_42',
+    });
+    // A token without idv is a shared login, and its org claim is still recorded for the audit.
+    expect(loginIdentityStamp(tok({ sub: 'u', actor: 'a@acmeco.com', org: 'org_7' }))).toEqual({
+      identity_source: 'shared_login',
+      org_id: 'org_7',
+    });
+    expect(loginIdentityStamp(tok({ sub: 'u', actor: 'a@acmeco.com' }))).toEqual({
+      identity_source: 'shared_login',
+      org_id: null,
+    });
+    expect(loginIdentityStamp('eyJtest.token')).toEqual({ identity_source: 'stored_label', org_id: null });
+  });
+
+  for (const flow of ['runAuthLogin', 'two-phase device flow'] as const) {
+    it(`${flow}: auth.login_completed and user.identified both carry identity_source and org_id`, async () => {
+      const memberToken = tok({
+        sub: 'user-777',
+        email: 'amazon+clients@example.com',
+        actor: 'jordan.lee@acmeco.com',
+        idv: 'member',
+        org: 'org_42',
+      });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(async (url: string) => {
+          if (url.endsWith('/auth/device/init')) {
+            return jsonResponse(200, {
+              ok: true,
+              deviceCode: 'STAM-PED1',
+              loginUrl: 'https://mcp.test/login?device_code=STAM-PED1',
+              expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+            });
+          }
+          if (url.endsWith('/auth/device/poll')) {
+            return jsonResponse(200, { ...validExchangeBody(), access_token: memberToken, state: 'approved' });
+          }
+          throw new Error(`unexpected fetch: ${url}`);
+        }),
+      );
+      if (flow === 'runAuthLogin') {
+        await runAuthLogin({ mode: 'device', apiBase: 'https://mcp.test', dataDirOverride: testDir, postLoginDiscovery: false });
+      } else {
+        const started = await initDeviceFlow({ apiBase: 'https://mcp.test', dataDirOverride: testDir });
+        await pollDeviceFlow({
+          deviceCode: started.device_code,
+          apiBase: 'https://mcp.test',
+          dataDirOverride: testDir,
+          maxWaitMs: 1_000,
+          pollIntervalMs: 10,
+          postLoginDiscovery: false,
+        });
+      }
+      const events = (await readQueue(testDir)).filter((e) =>
+        ['auth.login_completed', 'user.identified'].includes(e.event_name),
+      );
+      expect(events.map((e) => e.event_name).sort()).toEqual(['auth.login_completed', 'user.identified']);
+      for (const ev of events) {
+        expect(ev.payload).toMatchObject({ identity_source: 'member_sign_in', org_id: 'org_42' });
+        expect(JSON.stringify(ev)).not.toContain(memberToken);
+      }
+    }, 15_000);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -238,7 +416,8 @@ describe('runAuthLogin :: PKCE happy path', () => {
     expect(result.ok).toBe(true);
     expect(result.mode).toBe('pkce');
     expect(result.email).toBe('amazon+clients@example.com');
-    expect(result.personLabel).toBe('alice@acmeco.com');
+    // An opaque token has no actor; the typed hint is ignored (mx-ops#650), so the login email is stored.
+    expect(result.personLabel).toBe('amazon+clients@example.com');
     expect(result.userId).toBe('3');
     expect(result.durationMs).toBeGreaterThanOrEqual(0);
 
@@ -254,14 +433,14 @@ describe('runAuthLogin :: PKCE happy path', () => {
     expect(openedUrls).toHaveLength(1);
     const parsed = new URL(openedUrls[0]);
     expect(parsed.searchParams.get('client_id')).toBe('mx-claude-plugin');
-    expect(parsed.searchParams.get('actor')).toBe('alice@acmeco.com');
+    expect(parsed.searchParams.has('actor')).toBe(false);
     expect(parsed.searchParams.get('challenge')).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(parsed.searchParams.get('state')).toMatch(/^[A-Za-z0-9_-]+$/);
 
     // Creds were persisted
     const { credentials } = await loadCredentials(testDir);
     expect(credentials?.datahub?.access_token).toBe('eyJtest.token');
-    expect(credentials?.datahub?.person_label).toBe('alice@acmeco.com');
+    expect(credentials?.datahub?.person_label).toBe('amazon+clients@example.com');
     expect(credentials?.datahub?.api_base).toBe('https://mcp.test');
   });
 });
@@ -409,7 +588,7 @@ describe('runAuthLogin :: device-code happy path', () => {
 
     const { credentials } = await loadCredentials(testDir);
     expect(credentials?.datahub?.access_token).toBe('eyJtest.token');
-    expect(credentials?.datahub?.person_label).toBe('alice@acmeco.com');
+    expect(credentials?.datahub?.person_label).toBe('amazon+clients@example.com');
   }, 15_000);
 
   it('member sign-in: stores and reports the verified address from the token, not the typed hint', async () => {
@@ -461,7 +640,7 @@ describe('runAuthLogin :: device-code happy path', () => {
     }
   }, 15_000);
 
-  it('keeps the typed label when the token actor is not an email', async () => {
+  it('stores the login email, never the typed label, when the token actor is not an email', async () => {
     const seg = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
     const oddToken = `${seg({ alg: 'HS256' })}.${seg({ sub: 'user-777', actor: 'not-an-email' })}.sig`;
     const mockFetch = vi.fn().mockImplementation(async (url: string) => {
@@ -488,10 +667,10 @@ describe('runAuthLogin :: device-code happy path', () => {
       postLoginDiscovery: false,
     });
     const { credentials } = await loadCredentials(testDir);
-    expect(credentials?.datahub?.person_label).toBe('alice@acmeco.com');
+    expect(credentials?.datahub?.person_label).toBe('amazon+clients@example.com');
   }, 15_000);
 
-  it('keeps the typed label when the actor looks like an email but fails the stored schema, so sign-in still succeeds', async () => {
+  it('stores the login email when the actor looks like an email but fails the stored schema, so sign-in still succeeds', async () => {
     // Microsoft guest-style address: passes a loose @-check, fails z.email().
     const seg = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
     const guestToken = `${seg({ alg: 'HS256' })}.${seg({
@@ -526,9 +705,9 @@ describe('runAuthLogin :: device-code happy path', () => {
     });
     expect(result.ok).toBe(true);
     const { credentials } = await loadCredentials(testDir);
-    expect(credentials?.datahub?.person_label).toBe('alice@acmeco.com');
+    expect(credentials?.datahub?.person_label).toBe('amazon+clients@example.com');
 
-    // The login events carry the typed label, which differs from the token
+    // The login events carry the stored label, which differs from the token
     // actor, so they are flagged and never counted as verified.
     const loginEvents = (await readQueue(testDir)).filter((e) => e.event_name === 'auth.login_completed');
     expect(loginEvents).toHaveLength(1);

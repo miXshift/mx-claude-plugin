@@ -74,22 +74,21 @@ We don't currently publish `@mixshift/harness` to the public npm registry, since
 The recommended path is token-based browser sign-in:
 
 ```bash
-mixshift auth login --person-label you@yourcompany.com
+mixshift auth login
 ```
 
-This opens your default browser via PKCE, you sign in with your MixShift account, and tokens write to `~/.mixshift/auth/credentials`. Takes about 30 seconds. No raw database passwords on disk, no IP whitelist setup.
+This opens your default browser via PKCE, you sign in as yourself with your Google or Microsoft work account, and tokens write to `~/.mixshift/auth/credentials`. Takes about 30 seconds. No raw database passwords on disk, no IP whitelist setup.
 
 If your environment can't open a browser (headless server, container, SSH session), the harness auto-falls-back to a device-code flow and prints a URL you can open elsewhere. To force the device-code mode up front:
 
 ```bash
-mixshift auth login --person-label you@yourcompany.com --mode device
+mixshift auth login --mode device
 ```
 
 For development against a non-prod auth service:
 
 ```bash
 mixshift auth login \
-  --person-label dev@example.com \
   --api-base http://localhost:8080 \
   --client-id mx-claude-plugin-dev
 ```

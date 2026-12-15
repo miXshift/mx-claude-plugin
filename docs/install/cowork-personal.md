@@ -55,7 +55,7 @@ In any Cowork chat, say one of:
 Claude runs the `welcome` skill and walks you through sign-in inline. The full flow takes about 30 seconds:
 
 1. Claude gives you a link to the MixShift sign-in page (`https://mcp.mixshift.io/login`). It doesn't ask for your email: the sign-in page decides who you are.
-2. You sign in with your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login as before. Your credentials stay on the sign-in page; the plugin never sees them.
+2. You sign in as yourself: choose "Sign in with Google" or "Sign in with Microsoft" (whichever your organization uses) with your own work account, or "Continue as <you>" when already signed in on the web. Your credentials stay on the sign-in page; the plugin never sees them.
 3. You return to chat and say "done".
 4. Claude confirms the sign-in, runs a verification query, and shows you the brands you have access to.
 
@@ -120,7 +120,7 @@ Usually Claude read an off-PATH `mixshift`, or a "No credentials found" answer, 
 The PKCE flow tries to open your default browser via the OS-native handler. If that fails (rare), the harness auto-falls-back to a device-code flow and prints a URL Claude surfaces in chat — open that URL in any browser. If the chat skill never showed a URL at all, the harness may not be on PATH inside Cowork's Bash tool — say "run welcome" again, and if the issue persists open a feedback ticket.
 
 **"Sign-in page won't accept my credentials."**
-Use your team login, or Sign in with Google or Sign in with Microsoft if your organization uses member sign-in. If those don't work, your MixShift account itself may be locked or expired: contact your MixShift account team.
+Use Sign in with Google or Sign in with Microsoft with your own work account. If that doesn't work, your MixShift account itself may be locked or expired: contact your MixShift account team.
 
 **"Your session expired."**
 Your refresh token expired (>30d since last sign-in) or was revoked. Just say "sign in to mixshift" again and the chat skill drives a fresh sign-in.
