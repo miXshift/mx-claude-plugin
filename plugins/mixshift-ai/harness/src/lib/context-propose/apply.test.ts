@@ -333,6 +333,18 @@ describe('review fixes', () => {
     if (!r.ok) expect(r.results[0]!.message).toMatch(/anchor/);
   });
 
+  it('refuses an edit inside an anchored map that an alias reuses', () => {
+    const src = 'base: &b\n  tone: calm\nvoice: *b\n';
+    for (const op of [
+      { op: 'set', path: 'base.tone', value: 'bold' },
+      { op: 'set', path: 'base.newkey', value: 'x' },
+    ] as const) {
+      const r = planProposal(src, proposal([op]));
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.results[0]!.message).toMatch(/anchors and aliases/);
+    }
+  });
+
   it('refuses a dotted path that collides with a key containing dots', () => {
     const src = 'm:\n  a.b: 1\n  c: 2\n';
     const r = planProposal(src, proposal([{ op: 'set', path: 'm.a.b', value: 3 }]));

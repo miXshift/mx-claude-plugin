@@ -310,6 +310,15 @@ describe('commit', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('refuses to commit when the saved sign-in cannot be read', async () => {
+    await seed();
+    await writeProposal(GOOD);
+    vi.mocked(loadCredentials).mockRejectedValue(new Error('corrupt credentials file'));
+    await propose('--commit', '--expect', 'abcdefabcdef');
+    expect(lastJson()).toMatchObject({ status: 'refused', reason: 'credentials_unreadable' });
+    expect(await readFile(contextFile(), 'utf8')).toBe(CONTEXT);
+  });
+
   it('refuses to commit under a service credential', async () => {
     await seed();
     await writeProposal(GOOD);

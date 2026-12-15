@@ -23,6 +23,7 @@ import {
   parse as parseYaml,
   parseDocument,
   stringify as stringifyYaml,
+  visit,
   type Document,
   type Node as YamlNode,
   type Pair,
@@ -409,6 +410,14 @@ function insertIntoMap(src: string, map: YAMLMap, keys: string[], value: unknown
 function spliceOp(src: string, op: ProposalOp): string {
   const doc = parseDocument(src, { keepSourceTokens: false });
   if (doc.errors.length > 0) throw new SpliceError(`the file does not parse: ${doc.errors[0]!.message}`);
+  // An alias (*name) shares one value with its anchor (&name), so an edit anywhere inside an anchored value also
+  // changes every alias, and the model check cannot see it (the parsed model shares the object too). Refuse the
+  // whole file rather than reason about which paths are safe.
+  let usesAlias = false;
+  visit(doc, { Alias: () => { usesAlias = true; return visit.BREAK; } });
+  if (usesAlias) {
+    throw new SpliceError('the file reuses values with YAML anchors and aliases (& and *); an edit could change more than one place, so edit it by hand');
+  }
   const loc = resolveNode(doc, op.segments);
   if (loc.found && (loc.node as { anchor?: string }).anchor) {
     throw new SpliceError(`${op.path} carries a YAML anchor (&) that other places reuse; edit it by hand so every use is visible`);

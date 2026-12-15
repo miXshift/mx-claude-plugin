@@ -66,6 +66,7 @@ export type ProposeRefusalReason =
   | 'expect_without_commit'
   | 'commit_without_expect'
   | 'unattended_credential'
+  | 'credentials_unreadable'
   | 'context_not_current'
   | 'context_has_unpublished_changes'
   | 'no_context_file'
@@ -144,13 +145,16 @@ async function readProposalInput(file: string): Promise<{ ok: true; raw: unknown
   }
 }
 
-/** A service credential is for unattended runs: it may preview, never commit. */
-async function serviceCredentialActive(dataDir: string | undefined): Promise<boolean> {
+/**
+ * A service credential is for unattended runs: it may preview, never commit. Fails closed: if the credentials cannot
+ * be read, the commit is refused (the push would fail without them anyway).
+ */
+async function commitCredentialBlock(dataDir: string | undefined): Promise<'service' | 'unreadable' | null> {
   try {
     const { credentials } = await loadCredentials(dataDir);
-    return !credentials?.datahub && Boolean(credentials?.service);
+    return !credentials?.datahub && credentials?.service ? 'service' : null;
   } catch {
-    return false;
+    return 'unreadable';
   }
 }
 
@@ -302,11 +306,20 @@ async function runPropose(
       );
       return;
     }
-    if (commit && (await serviceCredentialActive(root.dataDir))) {
+    const credentialBlock = commit ? await commitCredentialBlock(root.dataDir) : null;
+    if (credentialBlock === 'service') {
       await refuse(
         'unattended_credential',
         'This session is signed in with a service credential (for unattended runs), which may preview a proposal but never ' +
           'publish one: a person approves brand context changes. Sign in as a person (`mixshift auth login`) to commit.',
+      );
+      return;
+    }
+    if (credentialBlock === 'unreadable') {
+      await refuse(
+        'credentials_unreadable',
+        'The saved sign-in could not be read, so nothing was published. Run `mixshift auth status`, sign in again if needed, ' +
+          'then preview and commit again.',
       );
       return;
     }

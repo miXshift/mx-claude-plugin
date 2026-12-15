@@ -221,7 +221,7 @@ A staged item that nobody has reviewed is raised again at the next review or ses
   - `platform_external`
   - `other` (with a `kind`)
 - The preview refuses a brand whose local copy is behind or has unpublished changes, a new top-level field the context does not know, and any change that would break the context schema. Show the person the refusal message and stop.
-- The preview shows the diff and the exact timeline note. The plan hash covers both, so if the proposal file changes after the preview, the commit is refused: preview again and show the new diff.
+- The preview shows the diff and the timeline note (the commit adds the new revision number to it). The plan hash covers the new file and the note's summary and source, so if the proposal changes after the preview, or the day changes, the commit is refused: preview again and show the new diff.
 - Editing a list written on one line (`[a, b]`), or a text block, rewrites that line or block. A comment inside it is lost; the diff shows this.
 
 ## Running on a schedule
