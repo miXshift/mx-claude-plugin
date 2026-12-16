@@ -436,7 +436,7 @@ describe('review fixes', () => {
     });
     await propose();
     expect(lastJson()).toMatchObject({ status: 'refused', reason: 'timeline_limit', timeline_problems: [{ id: 'long-1' }] });
-    expect(String(lastJson().message)).toMatch(/too big for the brand timeline/);
+    expect(String(lastJson().message)).toMatch(/brand timeline's checks for long-1.*continuation event/);
     expect(await readFile(contextFile(), 'utf8')).toBe(CONTEXT);
   });
 

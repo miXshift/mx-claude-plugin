@@ -431,9 +431,11 @@ async function runPropose(
     if (timelineProblems.length > 0) {
       await refuse(
         'timeline_limit',
-        `The change would make ${timelineProblems.map((p) => `${p.id} (${p.detail})`).join('; ')} too big for the brand ` +
-          'timeline, so its timeline entry could not be updated. Nothing was written. Put part of the text in another ' +
-          'event (for example a continuation event) and preview again.',
+        `The change would break the brand timeline's checks for ${timelineProblems.map((p) => `${p.id} (${p.detail})`).join('; ')}, ` +
+          'so its timeline entry could not be updated. Nothing was written. ' +
+          (timelineProblems.some((p) => p.detail.includes('characters'))
+            ? 'Put part of the text in another event (for example a continuation event) and preview again.'
+            : 'Fix the event and preview again.'),
         { results: plan.results, timeline_problems: timelineProblems },
       );
       return;
