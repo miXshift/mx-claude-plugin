@@ -15,7 +15,7 @@ description: >
   what-is-this per call. Uses the MixShift plugin sign-in. Does not require
   brand setup. Beta.
 metadata:
-  version: "0.3.3"
+  version: "0.3.4"
   author: "MixShift"
 trigger_phrases:
   - shelf data
@@ -256,7 +256,9 @@ an ASIN there with no point held no position on the observed days in the range.
 
 An organization tracks keywords in tracking sets: each set lists keywords,
 shopper locations (zips), views (desktop, mobile), how many results pages to
-read, and the ASINs the user cares about. Once a day MixShift takes the
+read (1 to 7, `--pages`; each page deeper reaches further down the results
+and adds one call a day per keyword, zip and view), and the ASINs the user
+cares about. Once a day MixShift takes the
 results page for every keyword at every zip on every view of each running
 set and keeps every position, so the history builds without anyone asking.
 Reading it back is free:
@@ -430,7 +432,9 @@ name and address are the unauthorized-reseller tell.
 Report the account's ASINs by `absolute_rank` with `is_sponsored`, the badge,
 the coupon and the stock text; the top of the page (who is sponsored, which
 banners); and `related_keywords` as harvest candidates. Deeper pages:
-`--page 2` (each page is one answer; 5 pages at most).
+`--page 2` (each page is one answer; 5 pages at most for an on-demand
+search; a tracking set reads up to 7 pages a day, see "Tracking keywords
+over time").
 
 ### "How has our rank moved?" (tracked keywords)
 

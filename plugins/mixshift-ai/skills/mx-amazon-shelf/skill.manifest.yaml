@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-amazon-shelf
 display_name: "Amazon Shelf (what the shopper sees: Buy Box, offers, keyword rank, product page)"
-version: "0.3.3"
+version: "0.3.4"
 description: >
   See the Amazon shelf the way a shopper at a given zip sees it, on demand,
   through the bundled harness CLI: who holds the Buy Box for an ASIN and with
@@ -133,7 +133,7 @@ notes: >
 
   Keyword rank is the half no account report gives: emphasize it. An
   organization tracks keywords in tracking sets (keywords, zips, views, pages
-  and ASINs, observed once a day); `mixshift shelf rank-history <query> --zip
+  (1 to 7) and ASINs, observed once a day); `mixshift shelf rank-history <query> --zip
   <zip> [--view] [--from] [--to] [--asin]` reads the history back free, one
   keyword x zip x view per call, as the absolute, organic and sponsored rank
   per day and ASIN, for any set that lists the keyword, running or paused;

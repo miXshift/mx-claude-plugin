@@ -41,7 +41,7 @@ export const TRACKING_ID_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 /** The service's limits per set (the list call answers the live values in `limits`). */
 export const TRACKING_MAX_KEYWORDS = 50;
 export const TRACKING_MAX_ZIPS = 10;
-export const TRACKING_MAX_PAGES = 5;
+export const TRACKING_MAX_PAGES = 7;
 
 export type TrackingCadence = 'daily' | 'off';
 

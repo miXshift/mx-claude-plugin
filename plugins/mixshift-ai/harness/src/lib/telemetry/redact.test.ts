@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { redactArgs } from './redact.js';
+import { TRACKING_MAX_PAGES } from '../shelf/tracking.js';
 
 describe('redactArgs', () => {
   it('forecast budget: keeps the month, drops the amount and the note, in both flag forms (red team 2026-10-08)', () => {
@@ -344,6 +345,17 @@ describe('shelf tracking lines: the set, keywords, zips, ASINs and note never re
     ]);
     expect(redactArgs(['shelf', 'tracking', 'delete', 'trail-snacks', '--yes'])).toEqual(['shelf', 'tracking', 'delete', R, '--yes']);
     expect(redactArgs(['shelf', 'tracking', 'list', '--json'])).toEqual(['shelf', 'tracking', 'list', '--json']);
+  });
+
+  it('keeps --pages from 1 up to the tracking ceiling (7, mx-ops#681) and redacts anything past it', () => {
+    expect(TRACKING_MAX_PAGES).toBe(7);
+    for (let n = 1; n <= TRACKING_MAX_PAGES; n++) {
+      expect(redactArgs(['shelf', 'tracking', 'create', 'x1', '--pages', String(n)])).toEqual(['shelf', 'tracking', 'create', R, '--pages', String(n)]);
+      expect(redactArgs(['shelf', 'tracking', 'create', 'x1', `--pages=${n}`])).toEqual(['shelf', 'tracking', 'create', R, `--pages=${n}`]);
+    }
+    for (const v of ['0', String(TRACKING_MAX_PAGES + 1), '10', '07', '6.5']) {
+      expect(redactArgs(['shelf', 'tracking', 'create', 'x1', '--pages', v])).toEqual(['shelf', 'tracking', 'create', R, '--pages', R]);
+    }
   });
 
   it('redacts an odd shape, an unknown flag and its value, and a root flag value before the group', () => {
