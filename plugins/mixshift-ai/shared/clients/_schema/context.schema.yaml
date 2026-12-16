@@ -45,10 +45,16 @@ shapes:
     required: [seller_id, seller_name, account_type, status, role]
     enums:
       account_type: [SC, VC]
-      status: [active, wind_down, inactive]
+      status: [active, wind_down, inactive, retired]
       role: [primary, legacy, secondary]
     optional: [dsp_advertiser_id, dsp_advertiser_ids, amc_instance_id, amc_instance_ids]
     note: |
+      status: retired marks an account of a client the team no longer manages
+      (mx-ops#652). A brand whose EVERY account is retired is a retired brand:
+      it validates without management.acos_target_pct or a TACOS goal (see the
+      management note). MINIMUM VERSION: retired is new in the release after
+      plugin 0.8.25; an older plugin rejects a context.yaml that uses it (a pull
+      reports the server copy as invalid and leaves the local file untouched).
       dsp_advertiser_id (string) / dsp_advertiser_ids (list of strings): the DSP
       advertiser(s) this brand owns, each a QUOTED string of digits, e.g.
       dsp_advertiser_id: "123456789012345678" (an unquoted long number loses
@@ -89,6 +95,10 @@ shapes:
       account-level goal. implied_tacos_pct and tacos_reference_line are
       legacy/ACOS-primary helper fields and must not be required for
       TACOS-primary accounts.
+      Retired brands (every account has status: retired, mx-ops#652) are the
+      one exception to the required targets: acos_target_pct and the TACOS
+      goal may be left out, so a client the team no longer manages does not
+      keep live targets. Present, they must still be positive numbers.
 
   capture_rate_calibration:
     required: [enabled, capture_rate_pct, fresh_day_acos_improvement_pts,

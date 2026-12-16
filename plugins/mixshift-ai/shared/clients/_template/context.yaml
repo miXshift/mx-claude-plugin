@@ -22,8 +22,11 @@ last_updated: 2026-05-13                 # ISO date of last edit to this file
 # accounts[]
 #   One entry per SellerID. A single brand can own multiple accounts:
 #   SC + VC for the same legal brand, or multiple marketplaces (US, CA, MX, UK).
-#   account_type ∈ {SC, VC}.  status ∈ {active, wind_down, inactive}.
+#   account_type ∈ {SC, VC}.  status ∈ {active, wind_down, inactive, retired}.
 #   role ∈ {primary, legacy, secondary}.
+#   retired: a client the team no longer manages. When EVERY account is
+#   retired, management targets (acos_target_pct, the TACOS goal) may be
+#   removed. Needs the plugin release after 0.8.25 or later.
 accounts:
   - seller_id: <integer-seller-id>
     seller_name: "<Display name in seller table>"
