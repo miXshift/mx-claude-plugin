@@ -166,6 +166,52 @@ afterEach(async () => {
 });
 
 // ---------------------------------------------------------------------------
+// brand validate on a retired brand (mx-ops#652)
+// ---------------------------------------------------------------------------
+
+describe('brand validate: a retired brand needs no targets (mx-ops#652)', () => {
+  async function writeContext(slug: string, status: string): Promise<void> {
+    const dir = join(tmpDataDir, 'clients', slug);
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, 'context.yaml'),
+      stringifyYaml({
+        schema_version: 1,
+        brand_slug: slug,
+        brand_name: 'Acme Snacks',
+        last_updated: '2026-12-16',
+        accounts: [{ seller_id: 7, seller_name: 'Acme Snacks', account_type: 'SC', status, role: 'primary' }],
+        sources: {
+          ad_metrics: 'campaignmetric',
+          ops_revenue: 'business_reports_dpst_date',
+          ops_revenue_field: 'SalesAmount',
+          ops_units_field: 'UnitsOrdered',
+          ops_date_field: 'DateTime',
+        },
+        // TACoS primary with every target cleared: no acos_target_pct, no tacos_goal_pct.
+        management: { primary_metric: 'TACOS', attribution_window_days: 14 },
+      }),
+      'utf8',
+    );
+  }
+
+  it('passes when every account is retired', async () => {
+    await writeContext('acme-snacks', 'retired');
+    await runBrand('validate', 'acme-snacks', '--data-dir', tmpDataDir);
+    expect(process.exitCode).toBe(0);
+  });
+
+  it('still fails, naming the missing targets, when an account is active', async () => {
+    await writeContext('acme-snacks', 'active');
+    await runBrand('validate', 'acme-snacks', '--json', '--data-dir', tmpDataDir);
+    expect(process.exitCode).toBe(1);
+    const all = stdoutText() + stderrText();
+    expect(all).toContain('acos_target_pct');
+    expect(all).toContain('tacos_goal_pct');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // retire
 // ---------------------------------------------------------------------------
 
@@ -203,6 +249,9 @@ describe('brand retire', () => {
     // The churn rule: retire never filters a report, a scheduled task or a total.
     expect(out).toContain('Reports and scheduled tasks still include its data.');
     expect(out).toContain('Run files (sidecars) stay on this computer only. They were never sent to MixShift.');
+    // mx-ops#652: the targets stay, and the output says how to clear them.
+    expect(out).toContain('Its targets in context.yaml (ACoS, TACoS and revenue targets) stay as written.');
+    expect(out).toContain('set status: retired on each of its accounts; the brand then validates without targets');
     // Local copy
     expect(out).toContain(`safe to delete ${join(tmpDataDir, 'clients', 'acme-snacks')}`);
     expect(out).toContain('Syncs will not bring a retired brand back');

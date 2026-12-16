@@ -89,11 +89,26 @@ const dspAdvertiserIdsSchema = z.unknown().transform((v): string[] | undefined =
   return kept;
 });
 
+/**
+ * `accounts[].status` values. `retired` (mx-ops#652) marks an account of a
+ * client the team no longer manages. A brand whose EVERY account is retired is
+ * a retired brand: it validates without managed targets (see contextSchema's
+ * refinement below), so retiring a client does not force it to keep live ACoS
+ * or TACoS targets.
+ *
+ * MINIMUM VERSION: `retired` is new in the release after 0.8.25. An older
+ * plugin rejects a context.yaml that uses it (its enum has no `retired`): on a
+ * pull it reports "server copy is invalid" and leaves its local file untouched,
+ * and a skill run on that brand stops with a validation error. Teammates who
+ * still open a retired brand need this version or later.
+ */
+export const ACCOUNT_STATUSES = ['active', 'wind_down', 'inactive', 'retired'] as const;
+
 const accountSchema = z.object({
   seller_id: z.number().int().positive(),
   seller_name: z.string().min(1),
   account_type: z.enum(['SC', 'VC']),
-  status: z.enum(['active', 'wind_down', 'inactive']),
+  status: z.enum(ACCOUNT_STATUSES),
   role: z.enum(['primary', 'legacy', 'secondary']),
   amazon_seller_id: z.string().optional(),
   marketplace: z.string().optional(),
@@ -124,7 +139,10 @@ const sourcesSchema = z.object({
 
 const managementSchema = z.object({
   primary_metric: z.enum(['ACOS', 'TACOS']),
-  acos_target_pct: z.number().positive(),
+  // Required for every brand EXCEPT a retired one (every account has status
+  // `retired`, mx-ops#652). Enforced by contextSchema's refinement, because
+  // the rule depends on `accounts`. Present, it must still be positive.
+  acos_target_pct: z.number().positive().optional(),
   // Provenance of acos_target_pct: 'warehouse' = derived from the account's
   // own data at bootstrap; 'default' = the bootstrap fallback nobody has
   // confirmed; 'user' = explicitly set by the user (the context editor stamps
@@ -572,28 +590,52 @@ export const contextSchema = z
     // rationale on kind and the label sources.
     binding: bindingSchema.optional(),
   })
-  // TACOS-primary accounts must define a TACOS goal (per the YAML schema's
-  // management note). Enforce as a refinement. tacos_target_pct is the
-  // deprecated alias; normalizeLegacyTacosFields() maps it onto
-  // tacos_goal_pct before this schema runs, but the OR-check is kept here
-  // too so the refinement stays correct if this schema is ever invoked
-  // directly against un-normalized input (e.g. from a future caller).
-  .refine(
-    (ctx) => {
-      if (ctx.management.primary_metric !== 'TACOS') return true;
-      return (
-        ctx.management.tacos_goal_pct !== undefined ||
-        ctx.management.tacos_target_pct !== undefined
-      );
-    },
-    {
-      message:
-        'TACOS-primary accounts must define management.tacos_goal_pct (or the deprecated alias management.tacos_target_pct)',
-      path: ['management'],
-    },
-  );
+  // Managed targets are required for every brand that is not retired.
+  //   - management.acos_target_pct must be set (positive; the shape check is
+  //     on managementSchema).
+  //   - TACOS-primary accounts must define a TACOS goal (per the YAML schema's
+  //     management note). tacos_target_pct is the deprecated alias;
+  //     normalizeLegacyTacosFields() maps it onto tacos_goal_pct before this
+  //     schema runs, but the OR-check is kept here too so the refinement stays
+  //     correct if this schema is ever invoked directly against un-normalized
+  //     input (e.g. from a future caller).
+  // A retired brand (every account has status `retired`, mx-ops#652) needs
+  // neither: a client the team no longer manages should not have to carry
+  // live targets for its context to validate.
+  .superRefine((ctx, issues) => {
+    if (isRetiredBrand(ctx)) return;
+    if (ctx.management.acos_target_pct === undefined) {
+      issues.addIssue({
+        code: 'custom',
+        message:
+          'management.acos_target_pct is required (a positive number). Only a retired brand, where every account has status: retired, may leave it out.',
+        path: ['management', 'acos_target_pct'],
+      });
+    }
+    if (
+      ctx.management.primary_metric === 'TACOS' &&
+      ctx.management.tacos_goal_pct === undefined &&
+      ctx.management.tacos_target_pct === undefined
+    ) {
+      issues.addIssue({
+        code: 'custom',
+        message:
+          'TACOS-primary accounts must define management.tacos_goal_pct (or the deprecated alias management.tacos_target_pct). Only a retired brand, where every account has status: retired, may leave it out.',
+        path: ['management'],
+      });
+    }
+  });
 
 export type BrandContext = z.infer<typeof contextSchema>;
+
+/**
+ * True for a retired brand: it has at least one account and EVERY account has
+ * status `retired` (mx-ops#652). One account still active, winding down or
+ * inactive keeps the brand managed, and its targets stay required.
+ */
+export function isRetiredBrand(ctx: { accounts: ReadonlyArray<{ status: string }> }): boolean {
+  return ctx.accounts.length > 0 && ctx.accounts.every((a) => a.status === 'retired');
+}
 
 /**
  * Normalize the deprecated `management.tacos_target_pct` alias onto the

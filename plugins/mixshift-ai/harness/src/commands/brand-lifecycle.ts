@@ -325,6 +325,11 @@ export function retireLines(
     lines.push(
       '  - Run files (sidecars) stay on this computer only. They were never sent to MixShift.',
     );
+    lines.push(
+      '  - Its targets in context.yaml (ACoS, TACoS and revenue targets) stay as written. ' +
+        'To clear them, set status: retired on each of its accounts; the brand then ' +
+        'validates without targets, so you can remove them.',
+    );
   }
   lines.push('');
   lines.push('Your local copy');

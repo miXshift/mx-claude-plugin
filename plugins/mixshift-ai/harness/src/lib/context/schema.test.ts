@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
+  ACCOUNT_STATUSES,
   contextSchema,
+  isRetiredBrand,
   normalizeLegacyTacosFields,
   REQUIRED_TOP_LEVEL_FIELDS,
   RESERVED_EVENT_KINDS,
@@ -841,6 +843,106 @@ management:
       expect(
         (result.context.management as Record<string, unknown>).tacos_target_pct,
       ).toBeUndefined();
+    }
+  });
+});
+
+// mx-ops#652: a retired account status, and a retired brand (every account
+// retired) validates without managed targets.
+describe('retired accounts and retired brands (mx-ops#652)', () => {
+  function account(status: string, seller_id = 1): Record<string, unknown> {
+    return { seller_id, seller_name: `Seller ${seller_id}`, account_type: 'SC', status, role: 'primary' };
+  }
+  function ctxWith(
+    accounts: Record<string, unknown>[],
+    management: Record<string, unknown>,
+  ): Record<string, unknown> {
+    return { ...baseContext({}), accounts, management };
+  }
+  const NO_TARGETS_ACOS = { primary_metric: 'ACOS', attribution_window_days: 14 };
+  const NO_TARGETS_TACOS = { primary_metric: 'TACOS', attribution_window_days: 14 };
+
+  it('accounts[].status accepts retired, next to the existing values', () => {
+    for (const status of ['active', 'wind_down', 'inactive', 'retired']) {
+      const r = contextSchema.safeParse(baseContext({ accounts: [account(status)] }));
+      expect(r.success, status).toBe(true);
+    }
+    expect(contextSchema.safeParse(baseContext({ accounts: [account('ended')] })).success).toBe(false);
+    expect([...ACCOUNT_STATUSES]).toEqual(['active', 'wind_down', 'inactive', 'retired']);
+  });
+
+  it('the status values match the canonical YAML schema', async () => {
+    const raw = await readFile(yamlSchemaPath, 'utf-8');
+    const yamlSchema = parseYaml(raw) as {
+      shapes: { account: { enums: { status: string[] } } };
+    };
+    expect([...yamlSchema.shapes.account.enums.status].sort()).toEqual([...ACCOUNT_STATUSES].sort());
+  });
+
+  it('a retired brand validates with no ACoS target and no TACoS goal', () => {
+    for (const management of [NO_TARGETS_ACOS, NO_TARGETS_TACOS]) {
+      const r = contextSchema.safeParse(ctxWith([account('retired'), account('retired', 2)], management));
+      expect(r.success, JSON.stringify(management)).toBe(true);
+      if (r.success) {
+        expect(r.data.management.acos_target_pct).toBeUndefined();
+        expect(r.data.management.tacos_goal_pct).toBeUndefined();
+        expect(isRetiredBrand(r.data)).toBe(true);
+      }
+    }
+  });
+
+  it('a retired brand may also drop its revenue targets (goals)', () => {
+    const r = contextSchema.safeParse({ ...ctxWith([account('retired')], NO_TARGETS_TACOS), goals: {} });
+    expect(r.success).toBe(true);
+  });
+
+  it('a retired brand that keeps its targets still validates, and they must stay positive', () => {
+    const kept = contextSchema.safeParse(
+      ctxWith([account('retired')], { ...NO_TARGETS_TACOS, acos_target_pct: 20, tacos_goal_pct: 10 }),
+    );
+    expect(kept.success).toBe(true);
+    const zero = contextSchema.safeParse(ctxWith([account('retired')], { ...NO_TARGETS_ACOS, acos_target_pct: 0 }));
+    expect(zero.success).toBe(false);
+  });
+
+  it('a brand with any account not retired still requires acos_target_pct, and says which brands are exempt', () => {
+    for (const other of ['active', 'wind_down', 'inactive']) {
+      const r = contextSchema.safeParse(ctxWith([account('retired'), account(other, 2)], NO_TARGETS_ACOS));
+      expect(r.success, other).toBe(false);
+      if (!r.success) {
+        const issue = r.error.issues.find((i) => i.path.join('.') === 'management.acos_target_pct');
+        expect(issue?.message).toContain('Only a retired brand, where every account has status: retired');
+      }
+    }
+  });
+
+  it('a TACOS-primary brand that is not retired still requires a TACOS goal', () => {
+    const r = contextSchema.safeParse(ctxWith([account('active')], { ...NO_TARGETS_TACOS, acos_target_pct: 20 }));
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues.some((i) => i.message.includes('tacos_goal_pct'))).toBe(true);
+    }
+  });
+
+  it('isRetiredBrand is false for an empty account list', () => {
+    expect(isRetiredBrand({ accounts: [] })).toBe(false);
+    expect(isRetiredBrand({ accounts: [{ status: 'retired' }] })).toBe(true);
+    expect(isRetiredBrand({ accounts: [{ status: 'retired' }, { status: 'inactive' }] })).toBe(false);
+  });
+
+  it('a retired brand context.yaml with no targets loads from disk and passes the sync content check', async () => {
+    const testDir = await mkdtemp(join(tmpdir(), 'mx-retired-brand-'));
+    try {
+      const brandDir = join(testDir, 'clients', 'retired-brand');
+      await mkdir(brandDir, { recursive: true });
+      const ctx = { ...ctxWith([account('retired')], NO_TARGETS_TACOS), brand_slug: 'retired-brand' };
+      const yaml = stringifyYaml(ctx);
+      await writeFile(join(brandDir, 'context.yaml'), yaml, 'utf-8');
+      const result = await validateBrandContext('retired-brand', testDir);
+      expect(result.ok).toBe(true);
+      expect(validateDocContent('context', yaml)).toEqual({ ok: true });
+    } finally {
+      await rm(testDir, { recursive: true, force: true });
     }
   });
 });
