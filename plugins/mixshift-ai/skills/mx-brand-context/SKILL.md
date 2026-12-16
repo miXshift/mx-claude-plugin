@@ -977,6 +977,18 @@ When the user asks to retire, archive, or stop showing a brand their team no lon
 
 ---
 
+## Earlier versions of the shared context (on request only)
+
+Every publish of a brand's shared context keeps the version before it. When the user asks what changed, who changed it, or to get back values a push overwrote, read the history; these three commands change nothing:
+
+- `mixshift context revisions --brand <brand-slug>` lists the versions newest first: revision number, when, who saved it and through which app. Add `--doc narrative` (or `brain`, `config`, `corpus/<file name>`) for a doc other than context.yaml, and `--before <n>` for older pages.
+- `mixshift context diff --brand <brand-slug> --rev <n>` shows what changed from revision n to the current one (`--against local` compares with this computer's copy, `--against <m>` with another revision).
+- `mixshift context pull --brand <brand-slug> --rev <n>` prints revision n; `--out <file>` saves it to a file instead.
+
+To put an earlier version back, **confirm with the user first, because it changes the copy their whole team works from**. Then bring the local copy up to date (`mixshift context pull --brand <brand-slug>`), write the old revision over it (`mixshift context pull --brand <brand-slug> --rev <n> --out <path of the local copy> --force`; the command prints that path), show the user what publishing it would change (`mixshift context diff --brand <brand-slug> --rev <current revision> --against local`), and on a yes publish it with `mixshift context push --brand <brand-slug>`. It lands as a new revision; no revision is removed. To restore only some values, edit those values in the local copy by hand instead of writing the whole old file over it. If a command says revision history is not available on the MixShift service yet, say so and stop: nothing was changed.
+
+---
+
 ## Emit Discoveries (`<date>.discoveries.json`)
 
 After the primary deliverable is written, emit typed observations this run surfaced that may warrant context.yaml updates. Discoveries are PROPOSALS, not auto-applied edits. A separate review step promotes them into context.yaml.

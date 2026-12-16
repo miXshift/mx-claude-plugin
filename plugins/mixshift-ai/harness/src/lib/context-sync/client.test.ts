@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createContextSyncClient } from './client.js';
+import { createContextSyncClient, revisionDocResultFrom, revisionListResultFrom } from './client.js';
 
 // NOTE for the reviewer: the 401-force-refresh-retry path is exercised by
 // authedRequest via getValidAccessToken(dataDir, true), which performs the
@@ -494,5 +494,92 @@ describe('setBrandLifecycle (brand retire)', () => {
     const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });
     const result = await client.setBrandLifecycle!({ brand_slug: 'acme-snacks', action: 'retire' });
     expect(result).toMatchObject({ ok: false, kind: 'host_unreachable' });
+  });
+});
+
+describe('revision history (mx-ops#651, GET /api/context/revisions)', () => {
+  const META = {
+    revision: 3,
+    op: 'update',
+    base_revision: 2,
+    content_hash: 'cd'.repeat(32),
+    actor: 'am@example.com',
+    client_id: 'mx-claude-plugin',
+    created_at: '2026-12-14T10:00:00.000Z',
+  };
+  const LIST = {
+    ok: true,
+    brand_slug: 'acme',
+    doc_type: 'context',
+    head_revision: 3,
+    has_more: true,
+    revisions: [META, { ...META, revision: 2, base_revision: 1 }],
+  };
+
+  it('lists with brand, type, limit and before on the query string, read-only GET', async () => {
+    const { fetchImpl, calls } = makeFetch(() => jsonResponse(200, LIST));
+    const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });
+    const r = await client.listRevisions!('acme', 'context', undefined, { limit: 2, before: 4 });
+    expect(r).toMatchObject({ ok: true, head_revision: 3, has_more: true });
+    if (r.ok) expect(r.revisions.map((x) => x.revision)).toEqual([3, 2]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe(`${API_BASE}/api/context/revisions?brand=acme&type=context&limit=2&before=4`);
+    expect(calls[0]!.init?.method).toBe('GET');
+    expect(calls[0]!.init?.body).toBeUndefined();
+  });
+
+  it('fetches one revision of a corpus doc by name with rev=', async () => {
+    const doc = { ...META, brand_slug: 'acme', doc_type: 'corpus', corpus_name: 'faq.md', content: 'old\n', head_revision: 5 };
+    const { fetchImpl, calls } = makeFetch(() => jsonResponse(200, { ok: true, doc }));
+    const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });
+    const r = await client.fetchRevision!('acme', 'corpus', 'faq.md', 3);
+    expect(r).toEqual({ ok: true, doc });
+    expect(calls[0]!.url).toBe(`${API_BASE}/api/context/revisions?brand=acme&type=corpus&name=faq.md&rev=3`);
+  });
+
+  it('a 404 kind unknown means the service is too old: unsupported, never "no such doc"', async () => {
+    const { fetchImpl } = makeFetch(() => jsonResponse(404, { ok: false, kind: 'unknown', friendly: 'not_found' }));
+    const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });
+    const list = await client.listRevisions!('acme', 'context', undefined);
+    expect(list).toMatchObject({ ok: false, kind: 'unsupported', http_status: 404 });
+    if (!list.ok) expect(list.friendly).toContain('not available on this MixShift service yet');
+    const one = await client.fetchRevision!('acme', 'context', undefined, 1);
+    expect(one).toMatchObject({ ok: false, kind: 'unsupported' });
+  });
+
+  it('a 404 with no body and a 405 are unsupported too', () => {
+    expect(revisionListResultFrom({}, 404)).toMatchObject({ ok: false, kind: 'unsupported' });
+    expect(revisionDocResultFrom({}, 405)).toMatchObject({ ok: false, kind: 'unsupported' });
+  });
+
+  it('404 not_found stays not_found (the doc does not exist)', () => {
+    expect(revisionDocResultFrom({ ok: false, kind: 'not_found', friendly: 'No such context doc.' }, 404)).toMatchObject({
+      ok: false,
+      kind: 'not_found',
+    });
+  });
+
+  it('404 revision_not_found carries the head revision', () => {
+    expect(
+      revisionDocResultFrom(
+        { ok: false, kind: 'revision_not_found', friendly: 'This doc has no revision 9.', head_revision: 3 },
+        404,
+      ),
+    ).toMatchObject({ ok: false, kind: 'revision_not_found', head_revision: 3 });
+  });
+
+  it('502 corpus_unavailable and 400 bad_params keep their kinds', () => {
+    expect(revisionDocResultFrom({ ok: false, kind: 'corpus_unavailable', friendly: 'gone' }, 502)).toMatchObject({
+      kind: 'corpus_unavailable',
+      friendly: 'gone',
+    });
+    expect(revisionListResultFrom({ ok: false, kind: 'bad_params', friendly: 'limit must be...' }, 400)).toMatchObject({
+      kind: 'bad_params',
+    });
+  });
+
+  it('a 2xx in an unknown shape is a failure, not a silent success', () => {
+    expect(revisionListResultFrom({ ok: true, revisions: [] }, 200)).toMatchObject({ ok: false, kind: 'unknown' });
+    expect(revisionDocResultFrom({ ok: true, doc: { revision: 1 } }, 200)).toMatchObject({ ok: false, kind: 'unknown' });
   });
 });

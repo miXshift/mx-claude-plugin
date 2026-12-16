@@ -430,6 +430,12 @@ export const EventName = {
   ContextProposalPreviewed: 'context_sync.proposal_previewed',
   ContextProposalCommitted: 'context_sync.proposal_committed',
   ContextProposalDeclined: 'context_sync.proposal_declined',
+  // `mixshift context revisions`, `context pull --rev`, `context diff` (mx-ops#651;
+  // read-only revision history). Payload: doc type, counts, whether the output
+  // went to a file, and a failure kind. Never the brand, a path, an actor or content.
+  ContextRevisionsListed: 'context_sync.revisions_listed',
+  ContextRevisionPulled: 'context_sync.revision_pulled',
+  ContextRevisionDiffed: 'context_sync.revision_diffed',
   // One row per autosync invocation, tagged payload.trigger: the implicit
   // resolveBrandFields preflight emits for attempts that clear the guards
   // ('preflight'; throttled/early-skip stays silent so the per-skill-step

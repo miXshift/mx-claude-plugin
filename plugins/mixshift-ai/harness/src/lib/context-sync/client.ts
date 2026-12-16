@@ -38,6 +38,20 @@
  *     | 404 { error:'unknown_brand' }   (no shared context for that slug)
  *     | 404/405 anything else           (older service: retire unsupported)
  *     | 400 validation | 403 without context:write
+ *
+ * Revision history (mx-ops#651; additive, read-only, safe against an older
+ * service):
+ *
+ *   GET /api/context/revisions?brand=&type=[&name=][&limit=1..200][&before=n]
+ *     → 200 { ok:true, brand_slug, doc_type, corpus_name?, head_revision,
+ *             has_more, revisions:[{ revision, op, base_revision,
+ *             content_hash, actor, client_id, source_ref?, created_at }] }
+ *   GET /api/context/revisions?brand=&type=[&name=]&rev=<n>
+ *     → 200 { ok:true, doc:{ ...one revision, content, head_revision } }
+ *     | 404 { kind:'not_found' }            (no such doc)
+ *     | 404 { kind:'revision_not_found', head_revision }
+ *     | 400 { kind:'bad_params' } | 502 { kind:'corpus_unavailable' }
+ *     | 404 { kind:'unknown' } / 405        (older service: route missing)
  */
 
 import { loadCredentials, getValidAccessToken } from '../auth/credentials.js';
@@ -53,6 +67,11 @@ import type {
   AmcInstanceLookupResult,
   FetchDocResult,
   FetchManifestResult,
+  FetchRevisionResult,
+  ListRevisionsResult,
+  RevisionFailure,
+  WireRevisionDoc,
+  WireRevisionList,
   PutDocInput,
   PutDocResult,
   LifecycleFailureKind,
@@ -139,6 +158,24 @@ export interface ContextSyncClient {
    * AMC instance. Optional in the TYPE only; a missing method reads as "not supported".
    */
   lookupAmcInstance?(instanceId: string): Promise<AmcInstanceLookupResult>;
+  /**
+   * GET /api/context/revisions (mx-ops#651): a doc's earlier revisions, newest
+   * first, without content. Optional in the TYPE only; a missing method reads
+   * as "not supported".
+   */
+  listRevisions?(
+    brandSlug: string,
+    docType: DocType,
+    corpusName: string | undefined,
+    page?: { limit?: number; before?: number },
+  ): Promise<ListRevisionsResult>;
+  /** GET /api/context/revisions?rev=<n>: one revision with its content. Optional in the TYPE only. */
+  fetchRevision?(
+    brandSlug: string,
+    docType: DocType,
+    corpusName: string | undefined,
+    revision: number,
+  ): Promise<FetchRevisionResult>;
 }
 
 export interface ContextSyncClientOptions {
@@ -342,7 +379,172 @@ export function createContextSyncClient(
         return failureFromException(err);
       }
     },
+
+    async listRevisions(
+      brandSlug: string,
+      docType: DocType,
+      corpusName: string | undefined,
+      page: { limit?: number; before?: number } = {},
+    ): Promise<ListRevisionsResult> {
+      try {
+        const params = new URLSearchParams({ brand: brandSlug, type: docType });
+        if (corpusName !== undefined) params.set('name', corpusName);
+        if (page.limit !== undefined) params.set('limit', String(page.limit));
+        if (page.before !== undefined) params.set('before', String(page.before));
+        const res = await authedRequest(
+          'GET',
+          `/api/context/revisions?${params.toString()}`,
+          undefined,
+          TEXT_DOC_TIMEOUT_MS,
+        );
+        const json = await parseEnvelope(res);
+        return revisionListResultFrom(json, res.status);
+      } catch (err) {
+        return failureFromException(err);
+      }
+    },
+
+    async fetchRevision(
+      brandSlug: string,
+      docType: DocType,
+      corpusName: string | undefined,
+      revision: number,
+    ): Promise<FetchRevisionResult> {
+      try {
+        const params = new URLSearchParams({ brand: brandSlug, type: docType });
+        if (corpusName !== undefined) params.set('name', corpusName);
+        params.set('rev', String(revision));
+        const timeoutMs = docType === 'corpus' ? CORPUS_TIMEOUT_MS : TEXT_DOC_TIMEOUT_MS;
+        const res = await authedRequest(
+          'GET',
+          `/api/context/revisions?${params.toString()}`,
+          undefined,
+          timeoutMs,
+        );
+        const json = await parseEnvelope(res);
+        return revisionDocResultFrom(json, res.status);
+      } catch (err) {
+        return failureFromException(err);
+      }
+    },
   };
+}
+
+/** Said when the service answers the revisions route as an unknown route. */
+export const REVISIONS_UNSUPPORTED_MESSAGE =
+  'Revision history is not available on this MixShift service yet (it answered the ' +
+  'revisions request as an unknown route). Nothing was changed. Try again after the ' +
+  'service is updated.';
+
+/**
+ * The failure half of both revisions reads (exported for tests). The 404s are
+ * told apart by kind: `not_found` (no such doc) and `revision_not_found` come
+ * from a service that has the route; a 404 with kind `unknown` (or no kind),
+ * or a 405, is a service that predates it. That one must read as "not
+ * available yet", never as "no such doc" or "no such revision".
+ */
+export function revisionFailureFrom(json: WireEnvelope, httpStatus: number): RevisionFailure {
+  if (httpStatus === 404 && json.kind === 'revision_not_found') {
+    const friendly = json.friendly ?? 'This doc has no such revision.';
+    return {
+      ok: false,
+      kind: 'revision_not_found',
+      message: friendly,
+      friendly,
+      http_status: httpStatus,
+      ...(typeof json.head_revision === 'number' ? { head_revision: json.head_revision } : {}),
+    };
+  }
+  if (json.kind === 'corpus_unavailable') {
+    const friendly =
+      json.friendly ??
+      'That revision of the corpus file cannot be read: its stored file is no longer available.';
+    return { ok: false, kind: 'corpus_unavailable', message: friendly, friendly, http_status: httpStatus };
+  }
+  if ((httpStatus === 404 && json.kind !== 'not_found') || httpStatus === 405) {
+    return {
+      ok: false,
+      kind: 'unsupported',
+      message: REVISIONS_UNSUPPORTED_MESSAGE,
+      friendly: REVISIONS_UNSUPPORTED_MESSAGE,
+      http_status: httpStatus,
+    };
+  }
+  const base = failureFromEnvelope(json, httpStatus);
+  return {
+    ok: false,
+    kind: base.kind,
+    message: base.message,
+    friendly: base.friendly,
+    http_status: httpStatus,
+  };
+}
+
+const OFF_CONTRACT_REVISIONS =
+  'The MixShift service answered the revisions request in a shape this plugin does not recognize.';
+
+function isRevisionMeta(r: unknown): boolean {
+  if (typeof r !== 'object' || r === null) return false;
+  const o = r as Record<string, unknown>;
+  return (
+    typeof o.revision === 'number' &&
+    typeof o.content_hash === 'string' &&
+    typeof o.created_at === 'string'
+  );
+}
+
+/** Map a GET /api/context/revisions list response onto a result (exported for tests). */
+export function revisionListResultFrom(json: WireEnvelope, httpStatus: number): ListRevisionsResult {
+  if (httpStatus >= 200 && httpStatus < 300 && json.ok === true) {
+    if (
+      typeof json.head_revision === 'number' &&
+      typeof json.has_more === 'boolean' &&
+      Array.isArray(json.revisions) &&
+      json.revisions.every(isRevisionMeta)
+    ) {
+      const list = json as unknown as WireRevisionList;
+      return {
+        ok: true,
+        brand_slug: list.brand_slug,
+        doc_type: list.doc_type,
+        ...(list.corpus_name !== undefined ? { corpus_name: list.corpus_name } : {}),
+        head_revision: list.head_revision,
+        has_more: list.has_more,
+        revisions: list.revisions,
+      };
+    }
+    return {
+      ok: false,
+      kind: 'unknown',
+      message: OFF_CONTRACT_REVISIONS,
+      friendly: OFF_CONTRACT_REVISIONS,
+      http_status: httpStatus,
+    };
+  }
+  return revisionFailureFrom(json, httpStatus);
+}
+
+/** Map a GET /api/context/revisions?rev=<n> response onto a result (exported for tests). */
+export function revisionDocResultFrom(json: WireEnvelope, httpStatus: number): FetchRevisionResult {
+  if (httpStatus >= 200 && httpStatus < 300 && json.ok === true) {
+    const doc = json.doc as Partial<WireRevisionDoc> | undefined;
+    if (
+      doc !== undefined &&
+      isRevisionMeta(doc) &&
+      typeof doc.content === 'string' &&
+      typeof doc.head_revision === 'number'
+    ) {
+      return { ok: true, doc: doc as WireRevisionDoc };
+    }
+    return {
+      ok: false,
+      kind: 'unknown',
+      message: OFF_CONTRACT_REVISIONS,
+      friendly: OFF_CONTRACT_REVISIONS,
+      http_status: httpStatus,
+    };
+  }
+  return revisionFailureFrom(json, httpStatus);
 }
 
 /**
@@ -569,6 +771,10 @@ export interface WireEnvelope {
   changed?: unknown;
   at?: unknown;
   event_id?: unknown;
+  /** GET /api/context/revisions fields. */
+  head_revision?: unknown;
+  has_more?: unknown;
+  revisions?: unknown;
 }
 
 async function parseEnvelope(res: Response): Promise<WireEnvelope> {

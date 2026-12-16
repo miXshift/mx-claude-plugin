@@ -1,5 +1,5 @@
 /**
- * `mixshift context <status|pull|push|sync|migrate|dsp-advertiser|amc-instance|propose>` — org-shared brand
+ * `mixshift context <status|pull|push|sync|migrate|dsp-advertiser|amc-instance|propose|revisions|diff>` — org-shared brand
  * context sync. The server (/api/context on mx-legacy-auth) is the source
  * of truth; the local files under ~/.mixshift/clients/<brand>/ are the
  * cache the skills read. All logic lives in lib/context-sync/; this file
@@ -25,6 +25,7 @@ import {
 import { registerDspAdvertiserCommands } from './context-dsp-advertiser.js';
 import { registerAmcInstanceCommands } from './context-amc-instance.js';
 import { registerProposeCommand } from './context-propose.js';
+import { registerRevisionsCommands, runRevisionPull } from './context-revisions.js';
 import { brandDirExists, listLocalBrands } from '../lib/context-sync/local.js';
 import {
   loadRegisteredBrands,
@@ -207,8 +208,12 @@ export function registerContextCommands(program: Command): void {
     description:
       'Fetch server-side changes into the local cache. Only touches docs the ' +
         'server moved; local edits are skipped (push them instead). --force ' +
-        'overwrites diverged docs with the server version.',
+        'overwrites diverged docs with the server version. With --rev <n> (and ' +
+        '--brand), prints that earlier revision of one doc instead (--doc picks ' +
+        'the doc, default context; --out writes it to a file, --force lets it ' +
+        'overwrite one); it changes nothing else. `context revisions` lists them.',
     hasForce: true,
+    hasRev: true,
     run: (brand, opts) => pull(brand, opts),
     eventName: EventName.ContextPullCompleted,
   });
@@ -257,6 +262,7 @@ export function registerContextCommands(program: Command): void {
   registerDspAdvertiserCommands(context, { resolveBrandsAndManifest });
   registerAmcInstanceCommands(context, { resolveBrandsAndManifest });
   registerProposeCommand(context, { resolveBrandsAndManifest });
+  registerRevisionsCommands(context);
 
   context
     .command('migrate')
@@ -389,6 +395,9 @@ interface ActionSpec {
    *  --force, resolve an exact display name to its slug, and skip (and name)
    *  unregistered local folders on a bulk run. */
   guardUnregistered?: boolean;
+  /** pull only (mx-ops#651): --rev <n> [--doc <key>] [--out <file>] reads one
+   *  earlier revision instead of syncing (context-revisions.ts). */
+  hasRev?: boolean;
 }
 
 /** The report actions --quiet considers "something happened": content moved
@@ -418,9 +427,33 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
       false,
     );
   }
-  sub.action(async (opts: { brand?: string; force?: boolean; quiet?: boolean }, cmd: Command) => {
+  if (spec.hasRev) {
+    sub
+      .option('--rev <n>', 'read this earlier revision of one doc instead of syncing (needs --brand)')
+      .option('--doc <key>', 'with --rev: context (default), narrative, brain, config, or corpus/<file name>')
+      .option('--out <file>', 'with --rev: write the revision to this file instead of printing it');
+  }
+  sub.action(async (
+    opts: {
+      brand?: string;
+      force?: boolean;
+      quiet?: boolean;
+      rev?: string;
+      doc?: string;
+      out?: string;
+    },
+    cmd: Command,
+  ) => {
     const root = cmd.optsWithGlobals<RootOptions>();
     const t0 = Date.now();
+    if (spec.hasRev && opts.rev !== undefined) {
+      await runRevisionPull(opts, root);
+      return;
+    }
+    if (spec.hasRev && (opts.doc !== undefined || opts.out !== undefined)) {
+      emitError('--doc and --out only apply with --rev <n> (an earlier revision).', root);
+      return;
+    }
     try {
       // --force overwrites diverged docs wholesale; unscoped it would sweep
       // EVERY local brand in one command. Require an explicit blast radius.
