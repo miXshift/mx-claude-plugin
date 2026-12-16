@@ -230,6 +230,72 @@ export type AmcInstanceLookupResult =
 
 export type FetchDocResult = { ok: true; doc: WireDoc } | ContextSyncFailure;
 
+// ---------------------------------------------------------------------------
+// Revision history (mx-ops#651): GET /api/context/revisions, read-only
+// ---------------------------------------------------------------------------
+
+/** One saved revision of a doc, without its content. */
+export interface WireRevisionMeta {
+  revision: number;
+  /** `create` for revision 1, `update` after. */
+  op: string;
+  base_revision: number | null;
+  content_hash: string;
+  /** Who saved it. */
+  actor: string;
+  /** Through which app. */
+  client_id: string;
+  source_ref?: string;
+  created_at: string;
+}
+
+/** A page of a doc's revisions, newest first. */
+export interface WireRevisionList {
+  brand_slug: string;
+  doc_type: DocType;
+  corpus_name?: string;
+  head_revision: number;
+  /** True when older revisions exist: ask again with before=<last listed>. */
+  has_more: boolean;
+  revisions: WireRevisionMeta[];
+}
+
+/** One revision with its content. */
+export interface WireRevisionDoc extends WireRevisionMeta {
+  brand_slug: string;
+  doc_type: DocType;
+  corpus_name?: string;
+  content: string;
+  head_revision: number;
+}
+
+/**
+ * Failure kinds of the revisions route, on top of the shared ones:
+ *   revision_not_found — 404: the doc has no such revision (head_revision says
+ *                        which is current).
+ *   corpus_unavailable — 502: an old corpus revision's stored file is gone.
+ *   unsupported        — 404 kind 'unknown' (or a 405): the MixShift service
+ *                        predates revision history.
+ */
+export type RevisionFailureKind =
+  | ContextSyncFailureKind
+  | 'revision_not_found'
+  | 'corpus_unavailable'
+  | 'unsupported';
+
+export interface RevisionFailure {
+  ok: false;
+  kind: RevisionFailureKind;
+  message: string;
+  friendly: string;
+  http_status?: number;
+  /** kind 'revision_not_found' only. */
+  head_revision?: number;
+}
+
+export type ListRevisionsResult = ({ ok: true } & WireRevisionList) | RevisionFailure;
+export type FetchRevisionResult = { ok: true; doc: WireRevisionDoc } | RevisionFailure;
+
 export type PutDocResult =
   | { ok: true; status: 'created' | 'updated' | 'noop'; revision: number }
   | ContextSyncFailure;

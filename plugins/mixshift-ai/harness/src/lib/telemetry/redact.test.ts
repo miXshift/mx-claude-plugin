@@ -493,6 +493,26 @@ describe('redactArgs: context propose --file (a path on the person machine)', ()
   });
 });
 
+describe('redactArgs: context pull --rev --out (a path on the person machine, mx-ops#651)', () => {
+  it('drops the value of --out in both flag forms and keeps the brand and revision', () => {
+    expect(
+      redactArgs(['context', 'pull', '--brand', 'acme', '--rev', '12', '--out', 'C:/Users/someone/old.yaml', '--force']),
+    ).toEqual(['context', 'pull', '--brand', 'acme', '--rev', '12', '--out', '<redacted>', '--force']);
+    expect(redactArgs(['--json', 'context', 'pull', '--rev', '3', '--out=/home/someone/x.yaml'])).toEqual([
+      '--json',
+      'context',
+      'pull',
+      '--rev',
+      '3',
+      '--out=<redacted>',
+    ]);
+  });
+
+  it('leaves a plain context pull as it was', () => {
+    expect(redactArgs(['context', 'pull', '--brand', 'acme', '--force'])).toEqual(['context', 'pull', '--brand', 'acme', '--force']);
+  });
+});
+
 describe('redactArgs: cli locate --root (a folder path on the person machine)', () => {
   it('drops the value of --root in both flag forms and keeps the rest', () => {
     expect(redactArgs(['cli', 'locate', '--root', '/Users/someone/Library/x', '--list'])).toEqual(['cli', 'locate', '--root', '<redacted>', '--list']);

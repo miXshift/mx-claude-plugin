@@ -99,13 +99,15 @@ const CLI_ROOT_VALUE_FLAG = /^root$/;
 
 /**
  * `context propose --file <path>`: the proposal file is a path on the person's machine (home
- * folder, user name), so its value is dropped, in both flag forms.
+ * folder, user name), so its value is dropped, in both flag forms. The same for the `--out` path
+ * of `context pull --rev <n>` (mx-ops#651).
  */
 function isContextPropose(argv: readonly string[]): boolean {
-  return hasSubcommandLater(argv, 'context', 'propose');
+  return hasSubcommandLater(argv, 'context', 'propose') || hasSubcommandLater(argv, 'context', 'pull');
 }
 
-const PROPOSE_FILE_VALUE_FLAG = /^file$/;
+/** `context propose --file <path>` and `context pull --rev <n> --out <path>` (mx-ops#651): both paths. */
+const PROPOSE_FILE_VALUE_FLAG = /^(file|out)$/;
 
 /**
  * The same for `forecast sub-brand ...`: the VALUES of `--name`, `--item-label` and
