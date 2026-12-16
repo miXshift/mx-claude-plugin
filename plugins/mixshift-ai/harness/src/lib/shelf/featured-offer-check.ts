@@ -6,8 +6,9 @@
  * with the segment's glance-view weight and sample zip), decides which ASINs
  * are lost or at risk, plans a bounded shelf fan-out for those (the Buy Box at
  * the lost segments' sample zips and a few metros, plus the offer list), and
- * explains each loss from what the shelf shows: a faster promise, a lower
- * price, no featured offer at all, or our offer missing from the listing.
+ * explains each loss from what the shelf shows: a faster promise (compared at
+ * the same zip), a lower price, no featured offer at all, our offer missing
+ * from the listing, or a loss neither price nor delivery explains.
  *
  * Nothing here does I/O: the command (commands/shelf-featured-offer-check.ts)
  * calls the clients and persists the state between invocations, so every
@@ -220,8 +221,9 @@ export function planShelfCalls(summaries: AsinSummary[], opts: PlanOptions): { c
 
 export type LossReason =
   | 'held' // Amazon and the shelf both say we hold it
-  | 'promise_loss' // another seller wins at the same or a higher price with a faster promise
+  | 'promise_loss' // another seller wins at the same or a higher price with a strictly faster promise, compared at the offers zip
   | 'price_undercut' // another seller wins at a lower price
+  | 'lost_unexplained' // another seller wins, not cheaper, and not faster than us at the offers zip (or not comparable there)
   | 'no_featured_offer' // no Buy Box at the observed locations (suppressed)
   | 'not_on_listing' // our offer is not in the offer list at all (out of stock or not listed)
   | 'lost_elsewhere' // we win every observed zip but Amazon says we lose a segment we could not observe
@@ -254,6 +256,18 @@ export interface AsinDiagnosis {
 }
 
 const money = (n: number | null | undefined): string => (typeof n === 'number' ? `$${n.toFixed(2)}` : 'n/a');
+const days = (n: number | null): string => (n === null ? 'n/a' : `${n} d`);
+
+/**
+ * A seller's delivery promise in days: the earlier of the fastest and the
+ * free-delivery date, whichever are present. A seller that shows only a free
+ * delivery date still has a promise; null only when neither is shown.
+ */
+export function promiseDays(p: { promise_days_fastest?: number | null; promise_days_free?: number | null } | null | undefined): number | null {
+  if (!p) return null;
+  const known = [p.promise_days_fastest, p.promise_days_free].filter((d): d is number => typeof d === 'number' && Number.isFinite(d));
+  return known.length > 0 ? Math.min(...known) : null;
+}
 
 export function diagnose(summary: AsinSummary, buyboxes: BuyboxObservation[], offers: OffersObservation | null, ourSellerId: string): AsinDiagnosis {
   const zips = buyboxes.map((b) => ({
@@ -263,7 +277,7 @@ export function diagnose(summary: AsinSummary, buyboxes: BuyboxObservation[], of
     winnerId: b.data.seller_id,
     ours: b.data.seller_id === ourSellerId,
     price: b.data.price,
-    promiseDays: b.data.promise_days_fastest,
+    promiseDays: promiseDays(b.data),
     observedAt: b.observedAt,
   }));
   const offerList = offers?.data.offers ?? [];
@@ -299,10 +313,22 @@ export function diagnose(summary: AsinSummary, buyboxes: BuyboxObservation[], of
     return { ...base, reason: 'price_undercut', detail: `${w.winner} wins at ${w.zip} at ${money(w.price)} against our ${money(ourPrice)}${undercutters.length > 0 ? `; ${undercutters.length} offer(s) on the listing are below our price` : ''}.` };
   }
   if (won.length > 0) {
+    // Delivery is compared only where both promises were read: the offers zip.
+    // Our promise comes from the offer list there; the winner's from its Buy Box
+    // row there, or its own entry on the same offer list when the row has none.
+    const offersZip = offers?.zip ?? null;
+    const sameZip = offersZip !== null ? won.find((z) => z.zip === offersZip) ?? null : null;
+    const ourDays = promiseDays(ourOffer);
+    if (sameZip) {
+      const theirDays = sameZip.promiseDays ?? promiseDays(offerList.find((o) => o.seller_id !== null && o.seller_id === sameZip.winnerId));
+      if (theirDays !== null && ourDays !== null && theirDays < ourDays) {
+        return { ...base, reason: 'promise_loss', detail: `${sameZip.winner} wins at ${sameZip.zip} at ${money(sameZip.price)} with a faster delivery promise (${theirDays} d vs our ${ourDays} d); our price is ${money(ourPrice)}.` };
+      }
+      return { ...base, reason: 'lost_unexplained', detail: `${sameZip.winner} wins at ${sameZip.zip} at ${money(sameZip.price)} against our ${money(ourPrice)}, and is not faster there (${days(theirDays)} vs our ${days(ourDays)}): lost, not explained by price or delivery.` };
+    }
     const w = won[0]!;
-    const ourDays = ourOffer?.promise_days_fastest ?? null;
-    const gap = w.promiseDays !== null && ourDays !== null ? ` (${w.promiseDays} d vs our ${ourDays} d)` : w.promiseDays !== null ? ` (${w.promiseDays} d)` : '';
-    return { ...base, reason: 'promise_loss', detail: `${w.winner} wins at ${w.zip} at ${money(w.price)} with a faster delivery promise${gap}; our price is ${money(ourPrice)}.` };
+    const ourWhere = offersZip !== null ? `our promise at ${offersZip} is ${days(ourDays)}` : 'our promise was not read';
+    return { ...base, reason: 'lost_unexplained', detail: `${w.winner} wins at ${w.zip} at ${money(w.price)} against our ${money(ourPrice)} (${days(w.promiseDays)} there; ${ourWhere}). Delivery was not read for both sellers at the same zip, so it is not compared: lost, not explained by price or delivery.` };
   }
   return { ...base, reason: 'unresolved', detail: summary.status === 'no_featured_offer' ? 'Amazon reports no featured offer for this ASIN and the shelf could not be observed.' : 'Amazon reports a loss; the shelf had no answer for this ASIN.' };
 }
@@ -338,6 +364,7 @@ const REASON_LABEL: Record<LossReason, string> = {
   held: 'held',
   promise_loss: 'lost on delivery promise',
   price_undercut: 'lost on price',
+  lost_unexplained: 'lost, not explained by price or delivery',
   no_featured_offer: 'no featured offer',
   not_on_listing: 'our offer missing',
   lost_elsewhere: 'lost in unobserved segments',
@@ -364,11 +391,11 @@ export function renderReportMarkdown(report: CheckReport): string {
     L.push('Amazon segments:', '', '| segment | views | featured seller | price | sample zip |', '|---|---|---|---|---|');
     for (const seg of s.segments) L.push(`| ${seg.membership} | ${pct(s.totalWeight > 0 ? seg.weight / s.totalWeight : 0)} | ${seg.sellerId === report.merchant.amazonSellerId ? 'us' : seg.sellerId ?? 'none'} | ${money(seg.price)} | ${seg.zip ?? '-'} |`);
     if (d.zips.length > 0) {
-      L.push('', 'Shelf, Buy Box by location:', '', '| zip | why | winner | price | fastest promise | observed |', '|---|---|---|---|---|---|');
+      L.push('', 'Shelf, Buy Box by location:', '', '| zip | why | winner | price | delivery promise | observed |', '|---|---|---|---|---|---|');
       for (const z of d.zips) L.push(`| ${z.zip} | ${z.why} | ${z.ours ? 'us' : z.winner ?? 'no featured offer'} | ${money(z.price)} | ${z.promiseDays ?? '-'} d | ${z.observedAt} |`);
     }
     if (d.offerCount !== null) {
-      L.push('', `Offers (${d.offerCount}): ours ${d.ourOffer ? `${d.ourOffer.price ?? money(d.ourOffer.price_num)} (${d.ourOffer.promise_days_fastest ?? '-'} d)` : 'not on the listing'}; lowest other ${d.lowestOther ? `${d.lowestOther.price ?? money(d.lowestOther.price_num)} by ${d.lowestOther.sold_by} (${d.lowestOther.seller_id ?? '-'})` : 'none'}; ${d.undercutters.length} below our price.`);
+      L.push('', `Offers (${d.offerCount}): ours ${d.ourOffer ? `${d.ourOffer.price ?? money(d.ourOffer.price_num)} (${promiseDays(d.ourOffer) ?? '-'} d)` : 'not on the listing'}; lowest other ${d.lowestOther ? `${d.lowestOther.price ?? money(d.lowestOther.price_num)} by ${d.lowestOther.sold_by} (${d.lowestOther.seller_id ?? '-'})` : 'none'}; ${d.undercutters.length} below our price.`);
     }
     const skipped = report.skippedZips[s.asin];
     if (skipped?.length) L.push('', `Sample zips not observable: ${skipped.join(', ')}.`);
@@ -394,11 +421,11 @@ export function renderReportHtml(report: CheckReport): string {
       const d = a.diagnosis!;
       const segs = s.segments.map((seg) => `<tr><td>${esc(seg.membership)}</td><td class="num">${pct(s.totalWeight > 0 ? seg.weight / s.totalWeight : 0)}</td><td>${seg.sellerId === report.merchant.amazonSellerId ? 'us' : esc(seg.sellerId ?? 'none')}</td><td class="num">${esc(money(seg.price))}</td><td>${esc(seg.zip ?? '-')}</td></tr>`).join('');
       const zips = d.zips.map((z) => `<tr class="${z.ours ? 'ours' : 'theirs'}"><td>${esc(z.zip)}</td><td>${esc(z.why)}</td><td>${z.ours ? 'us' : esc(z.winner ?? 'no featured offer')}</td><td class="num">${esc(money(z.price))}</td><td class="num">${z.promiseDays ?? '-'} d</td><td class="muted">${esc(z.observedAt)}</td></tr>`).join('');
-      const offers = d.offerCount === null ? '' : `<p><strong>Offers (${d.offerCount}).</strong> Ours: ${d.ourOffer ? `${esc(d.ourOffer.price ?? money(d.ourOffer.price_num))} (${d.ourOffer.promise_days_fastest ?? '-'} d)` : 'not on the listing'}. Lowest other: ${d.lowestOther ? `${esc(d.lowestOther.price ?? money(d.lowestOther.price_num))} by ${esc(d.lowestOther.sold_by)} (${esc(d.lowestOther.seller_id ?? '-')})` : 'none'}. ${d.undercutters.length} below our price.</p>`;
+      const offers = d.offerCount === null ? '' : `<p><strong>Offers (${d.offerCount}).</strong> Ours: ${d.ourOffer ? `${esc(d.ourOffer.price ?? money(d.ourOffer.price_num))} (${promiseDays(d.ourOffer) ?? '-'} d)` : 'not on the listing'}. Lowest other: ${d.lowestOther ? `${esc(d.lowestOther.price ?? money(d.lowestOther.price_num))} by ${esc(d.lowestOther.sold_by)} (${esc(d.lowestOther.seller_id ?? '-')})` : 'none'}. ${d.undercutters.length} below our price.</p>`;
       const skipped = report.skippedZips[s.asin];
       return `<section id="${esc(s.asin)}"><h2>${esc(s.asin)} <span class="tag ${esc(d.reason)}">${esc(REASON_LABEL[d.reason])}</span></h2><p>${esc(d.detail)}</p>
 <h3>Amazon: featured offer by shopper segment</h3><div class="tbl"><table><tr><th>segment</th><th>views</th><th>featured seller</th><th>price</th><th>sample zip</th></tr>${segs}</table></div>
-${d.zips.length ? `<h3>Shelf: the Buy Box by location</h3><div class="tbl"><table><tr><th>zip</th><th>why</th><th>winner</th><th>price</th><th>fastest promise</th><th>observed</th></tr>${zips}</table></div>` : ''}
+${d.zips.length ? `<h3>Shelf: the Buy Box by location</h3><div class="tbl"><table><tr><th>zip</th><th>why</th><th>winner</th><th>price</th><th>delivery promise</th><th>observed</th></tr>${zips}</table></div>` : ''}
 ${offers}${skipped?.length ? `<p class="muted">Sample zips not observable: ${esc(skipped.join(', '))}.</p>` : ''}</section>`;
     })
     .join('\n');
@@ -409,8 +436,8 @@ body{margin:0;padding:24px max(16px,4vw);background:var(--bg);color:var(--fg);fo
 h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.2rem;margin:28px 0 6px}h3{font-size:.95rem;margin:16px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .lead{color:var(--muted);margin:0 0 18px}.kpis{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 20px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:120px}.kpi b{display:block;font-size:1.4rem}
 .tbl{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--card)}th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line);font-size:.92rem}th{color:var(--muted);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}.num{text-align:right;font-variant-numeric:tabular-nums}.muted{color:var(--muted)}
-tr.held td:first-child{border-left:3px solid var(--accent)}tr.promise_loss td:first-child,tr.lost_elsewhere td:first-child{border-left:3px solid var(--warn)}tr.price_undercut td:first-child,tr.no_featured_offer td:first-child,tr.not_on_listing td:first-child{border-left:3px solid var(--bad)}
-.tag{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:999px;background:#e9efec;color:var(--muted);vertical-align:middle}.tag.held{background:#dff5e8;color:#0b7a3b}.tag.promise_loss,.tag.lost_elsewhere{background:#fdebd3;color:var(--warn)}.tag.price_undercut,.tag.no_featured_offer,.tag.not_on_listing{background:#fde2e2;color:var(--bad)}
+tr.held td:first-child{border-left:3px solid var(--accent)}tr.promise_loss td:first-child,tr.lost_unexplained td:first-child,tr.lost_elsewhere td:first-child{border-left:3px solid var(--warn)}tr.price_undercut td:first-child,tr.no_featured_offer td:first-child,tr.not_on_listing td:first-child{border-left:3px solid var(--bad)}
+.tag{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:999px;background:#e9efec;color:var(--muted);vertical-align:middle}.tag.held{background:#dff5e8;color:#0b7a3b}.tag.promise_loss,.tag.lost_unexplained,.tag.lost_elsewhere{background:#fdebd3;color:var(--warn)}.tag.price_undercut,.tag.no_featured_offer,.tag.not_on_listing{background:#fde2e2;color:var(--bad)}
 tr.ours td{background:#f2fbf6}section{max-width:1100px}footer{margin-top:28px;color:var(--muted);font-size:.85rem}
 </style></head><body>
 <h1>Featured offer check: ${esc(report.merchant.name ?? report.merchant.amazonSellerId)} <span class="muted">(${esc(report.merchant.marketplace.toUpperCase())})</span></h1>
