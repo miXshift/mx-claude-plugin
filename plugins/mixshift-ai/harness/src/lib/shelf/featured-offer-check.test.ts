@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { CompetitiveSummaryResponseItem } from '../amazon/pricing.js';
 import type { ShelfBuybox, ShelfOffers } from './client.js';
-import { diagnose, planShelfCalls, renderReportHtml, renderReportMarkdown, reportCounts, summarizeCompetitiveSummary, summarizeItem, DEFAULT_METRO_ZIPS, HELD_SHARE_FLOOR, MAX_ZIPS_PER_ASIN } from './featured-offer-check.js';
+import { diagnose, promiseDays, planShelfCalls, renderReportHtml, renderReportMarkdown, reportCounts, summarizeCompetitiveSummary, summarizeItem, DEFAULT_METRO_ZIPS, HELD_SHARE_FLOOR, MAX_ZIPS_PER_ASIN } from './featured-offer-check.js';
 
 // Made-up sellers and ASINs: this repo is public. The segment shape is the
 // recorded Competitive Summary shape (featuredBuyingOptions ->
@@ -98,12 +98,59 @@ const offersWith = (list: ShelfOffers['offers']): ShelfOffers => ({ product: nul
 describe('diagnose', () => {
   const lost = summarizeItem(LOST, US);
 
-  it('promise_loss: the winner is not cheaper but faster', () => {
+  it('lost_unexplained: the winner is not cheaper and promises the same days at the offers zip (1 d vs 1 d is not faster)', () => {
     const d = diagnose(lost, [{ zip: '75201', why: 'segment', observedAt: 't1', data: bb({ seller_id: RIVAL, sold_by: 'Example Rival', price: 7.99, promise_days_fastest: 1 }) }, { zip: '10001', why: 'metro', observedAt: 't2', data: bb({}) }], { zip: '75201', observedAt: 't1', data: offersWith([off({}), off({ seller_id: RIVAL, sold_by: 'Example Rival', promise_days_fastest: 1 })]) }, US);
-    expect(d.reason).toBe('promise_loss');
+    expect(d.reason).toBe('lost_unexplained');
     expect(d.detail).toContain('Example Rival wins at 75201 at $7.99');
+    expect(d.detail).toContain('1 d vs our 1 d');
+    expect(d.detail).toContain('lost, not explained by price or delivery');
+    expect(d.detail).not.toContain('faster delivery promise');
     expect(d.zips.map((z) => z.ours)).toEqual([false, true]);
     expect(d.undercutters).toHaveLength(0);
+  });
+
+  it('lost_unexplained: same price, ours 1 d, the winner 5 d with a free-delivery date only (the reported case)', () => {
+    const d = diagnose(lost, [{ zip: '75201', why: 'segment', observedAt: 't1', data: bb({ seller_id: RIVAL, sold_by: 'Example Rival', price: 7.99, fastest_delivery: null, promise_days_fastest: null, promise_days_free: 5 }) }], { zip: '75201', observedAt: 't1', data: offersWith([off({}), off({ seller_id: RIVAL, sold_by: 'Example Rival', fastest_delivery: null, promise_days_fastest: null, promise_days_free: 5 })]) }, US);
+    expect(d.reason).toBe('lost_unexplained');
+    expect(d.detail).toBe('Example Rival wins at 75201 at $7.99 against our $7.99, and is not faster there (5 d vs our 1 d): lost, not explained by price or delivery.');
+    // The free-only date is the winner's days in the per-zip row too, not a blank.
+    expect(d.zips[0]!.promiseDays).toBe(5);
+  });
+
+  it('promise_loss: same price, ours 5 d (free-delivery date only), the winner 1 d at the same zip', () => {
+    const d = diagnose(lost, [{ zip: '75201', why: 'segment', observedAt: 't1', data: bb({ seller_id: RIVAL, sold_by: 'Example Rival', price: 7.99, promise_days_fastest: 1, promise_days_free: 4 }) }], { zip: '75201', observedAt: 't1', data: offersWith([off({ fastest_delivery: null, promise_days_fastest: null, promise_days_free: 5 }), off({ seller_id: RIVAL, sold_by: 'Example Rival' })]) }, US);
+    expect(d.reason).toBe('promise_loss');
+    expect(d.detail).toBe('Example Rival wins at 75201 at $7.99 with a faster delivery promise (1 d vs our 5 d); our price is $7.99.');
+  });
+
+  it('promise_loss reads the winner\'s days from its own offer at the same zip when its Buy Box row shows none', () => {
+    const d = diagnose(lost, [{ zip: '75201', why: 'segment', observedAt: 't1', data: bb({ seller_id: RIVAL, sold_by: 'Example Rival', promise_days_fastest: null, promise_days_free: null }) }], { zip: '75201', observedAt: 't1', data: offersWith([off({ promise_days_fastest: 4, promise_days_free: 6 }), off({ seller_id: RIVAL, sold_by: 'Example Rival', promise_days_fastest: 2, promise_days_free: null })]) }, US);
+    expect(d.reason).toBe('promise_loss');
+    expect(d.detail).toContain('(2 d vs our 4 d)');
+  });
+
+  it('no promise_loss when the winner was seen only at another zip than the offers zip; the detail names both zips and both days', () => {
+    // We win 75201 (where the offer list was read, ours 5 d); the rival wins only 10001 with 1 d.
+    const d = diagnose(lost, [{ zip: '75201', why: 'segment', observedAt: 't1', data: bb({ promise_days_fastest: 5, promise_days_free: 5 }) }, { zip: '10001', why: 'metro', observedAt: 't2', data: bb({ seller_id: RIVAL, sold_by: 'Example Rival', price: 7.99, promise_days_fastest: 1 }) }], { zip: '75201', observedAt: 't1', data: offersWith([off({ promise_days_fastest: 5, promise_days_free: 5 }), off({ seller_id: RIVAL, sold_by: 'Example Rival', promise_days_fastest: 1 })]) }, US);
+    expect(d.reason).toBe('lost_unexplained');
+    expect(d.detail).toContain('Example Rival wins at 10001 at $7.99');
+    expect(d.detail).toContain('1 d there; our promise at 75201 is 5 d');
+    expect(d.detail).toContain('not compared');
+  });
+
+  it('lost_unexplained when a side has no delivery date at all at the offers zip', () => {
+    const d = diagnose(lost, [{ zip: '75201', why: 'segment', observedAt: 't1', data: bb({ seller_id: RIVAL, sold_by: 'Example Rival', promise_days_fastest: 1 }) }], { zip: '75201', observedAt: 't1', data: offersWith([off({ promise_days_fastest: null, promise_days_free: null }), off({ seller_id: RIVAL, sold_by: 'Example Rival' })]) }, US);
+    expect(d.reason).toBe('lost_unexplained');
+    expect(d.detail).toContain('(1 d vs our n/a)');
+  });
+
+  it('promiseDays takes the earlier of the fastest and free-delivery dates, either alone, else null', () => {
+    expect(promiseDays({ promise_days_fastest: 2, promise_days_free: 5 })).toBe(2);
+    expect(promiseDays({ promise_days_fastest: 6, promise_days_free: 3 })).toBe(3);
+    expect(promiseDays({ promise_days_fastest: null, promise_days_free: 5 })).toBe(5);
+    expect(promiseDays({ promise_days_fastest: 1, promise_days_free: null })).toBe(1);
+    expect(promiseDays({ promise_days_fastest: null, promise_days_free: null })).toBeNull();
+    expect(promiseDays(null)).toBeNull();
   });
 
   it('price_undercut: the winner is cheaper, and the offer list counts the undercutters', () => {
@@ -147,5 +194,21 @@ describe('the report', () => {
     expect(html).toContain('<!doctype html>');
     expect(html).toContain('never your Amazon credentials');
     expect((md + html).toLowerCase()).not.toContain('asgard');
+  });
+
+  it('labels and counts lost_unexplained, and shows a free-only date as the delivery promise', () => {
+    const summaries = summarizeCompetitiveSummary([LOST], US);
+    const d = diagnose(summaries[0]!, [{ zip: '75201', why: 'segment', observedAt: 't', data: bb({ seller_id: RIVAL, sold_by: 'Example Rival', promise_days_fastest: null, promise_days_free: 5 }) }], { zip: '75201', observedAt: 't', data: offersWith([off({ promise_days_fastest: null, promise_days_free: 3 }), off({ seller_id: RIVAL, sold_by: 'Example Rival' })]) }, US);
+    const report = { generatedAt: 'g', merchant: { legacySellerId: null, amazonSellerId: US, name: 'Example Brand', marketplace: 'US' }, summaryObservedAt: null, asins: [{ summary: summaries[0]!, diagnosis: d }], shelfAnswersSpent: 2, skippedZips: {} };
+    expect(reportCounts(report)).toMatchObject({ lost_unexplained: 1 });
+    const md = renderReportMarkdown(report);
+    const html = renderReportHtml(report);
+    for (const out of [md, html]) {
+      expect(out).toContain('lost, not explained by price or delivery');
+      expect(out).toContain('delivery promise');
+      expect(out).toContain('(3 d)');
+    }
+    expect(md).toContain('| 75201 | segment | Example Rival | $7.99 | 5 d |');
+    expect(html).toContain('class="tag lost_unexplained"');
   });
 });
