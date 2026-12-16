@@ -439,7 +439,7 @@ const TRACKING_SUBCOMMANDS = new Set(['list', 'show', 'create', 'add', 'remove',
 const TRACKING_BOOLEAN_FLAGS = new Set([...ROOT_BOOLEAN_FLAGS, 'replace', 'yes']);
 const TRACKING_VALUE_SHAPES: Record<string, Shape> = {
   view: /^(desktop|mobile)$/,
-  pages: /^[1-5]$/,
+  pages: /^[1-7]$/, // 1 to TRACKING_MAX_PAGES (lib/shelf/tracking.ts)
   country: /^(us|ca|uk|de|fr|it|es|in)$/,
   surface: SURFACE_SHAPE,
 };

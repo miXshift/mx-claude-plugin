@@ -106,7 +106,7 @@ export const SHELF_CATALOG: readonly ShelfCatalogEntry[] = [
       'monthly allowance every day: 10 keywords at 3 zips on both views is 60 a day, about 1,860 a month (the projection counts 31 days). A change that ' +
       'would take the projected monthly use past the allowance is refused; removing and pausing always go through.',
     inputs:
-      'list | show <set> | create <set> --keyword K --zip Z [--view desktop|mobile] [--asin A] [--pages N] [--note T] | ' +
+      'list | show <set> | create <set> --keyword K --zip Z [--view desktop|mobile] [--asin A] [--pages 1..7] [--note T] | ' +
       'add <set> / remove <set> [--keyword K] [--asin A] | pause <set> | resume <set> | delete <set> --yes (flags repeat)',
     returns: 'sets[] (id, note, keywords, zips, surfaces, asins, pages, enabled, calls_per_day, last_run_at, last_run_summary), projected_calls_per_month, allowance, can_edit, limits',
     cost: 'free',

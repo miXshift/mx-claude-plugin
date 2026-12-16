@@ -97,7 +97,7 @@ const SET: ShelfTrackingSet = {
   updated_at: '2026-11-15T18:00:00.000Z',
   updated_by: 'person@example.com',
 };
-const LIMITS = { max_keywords: 50, max_zips: 10, max_pages: 5, max_asins: 100, max_calls_per_day_per_set: 200 };
+const LIMITS = { max_keywords: 50, max_zips: 10, max_pages: 7, max_asins: 100, max_calls_per_day_per_set: 200 };
 const PAUSED: ShelfTrackingSet = { ...SET, id: 'granola-test', keywords: ['granola'], zips: ['10001'], surfaces: ['desktop'], asins: [], note: null, calls_per_day: 1, enabled: false, last_run_at: null, last_run_date: null, last_run_summary: null };
 const LIST = { ok: true as const, sets: [SET, PAUSED], projected_calls_per_month: 248, allowance: 2000, can_edit: true, limits: LIMITS };
 const written = (set: ShelfTrackingSet, projected = 248) => ({ ok: true as const, set, projected_calls_per_month: projected, allowance: 2000 });
@@ -152,7 +152,7 @@ describe('shelf tracking list', () => {
     expect(stdout).toContain('| granola-test | - | 1 | 10001 | desktop | 1 | 1 | no (paused) | not yet |');
     expect(stdout).toContain('Projected monthly use: 248 of 2000 shelf requests a month for rank tracking.');
     expect(stdout).toContain('You can change these sets (owner, admin, manager or builder)');
-    expect(stdout).toContain('up to 50 keywords, 10 zips and 5 pages, and at most 200 calls a day');
+    expect(stdout).toContain('up to 50 keywords, 10 zips and 7 pages, and at most 200 calls a day');
   });
 
   it('says who can change the sets when you cannot, flags a projection over the allowance, and handles no sets', () => {
@@ -255,6 +255,23 @@ describe('shelf tracking create', () => {
     expect(JSON.parse(stdout)).toMatchObject({ status: 'ok', action: 'create', id: 'trail-snacks', changes: { keywords_added: ['trail mix'], asins_added: [] }, set: { calls_per_day: 2 }, projected_calls_per_month: 248, allowance: 2000 });
   });
 
+  it.each(['6', '7'])('accepts --pages %s, up to the ceiling of 7 (mx-ops#681), and sends it as a number', async (pages) => {
+    vi.mocked(shelfTrackingGet).mockResolvedValueOnce(notFound);
+    vi.mocked(shelfTrackingPut).mockResolvedValueOnce(written({ ...SET, keywords: ['trail mix'], zips: ['10001'], surfaces: ['desktop'], asins: [], note: null, pages: Number(pages), calls_per_day: Number(pages) }));
+    await run('--json', 'shelf', 'tracking', 'create', 'trail-snacks', '--keyword', 'trail mix', '--zip', '10001', '--view', 'desktop', '--pages', pages);
+    expect(process.exitCode).toBeUndefined();
+    expect(vi.mocked(shelfTrackingPut).mock.calls[0][1]).toEqual({ keywords: ['trail mix'], zips: ['10001'], surfaces: ['desktop'], pages: Number(pages) });
+    expect(JSON.parse(stdout)).toMatchObject({ status: 'ok', action: 'create', set: { pages: Number(pages) } });
+  });
+
+  it('says the page range in the create help text: 1 (default) to 7', () => {
+    const program = buildProgram();
+    const shelf = program.commands.find((c) => c.name() === 'shelf')!;
+    const tracking = shelf.commands.find((c) => c.name() === 'tracking')!;
+    const create = tracking.commands.find((c) => c.name() === 'create')!;
+    expect(create.options.find((o) => o.long === '--pages')?.description).toBe('results pages per search, 1 (default) to 7');
+  });
+
   it('refuses an id that is taken without --replace (exit 12, nothing written); with --replace it reports the differences', async () => {
     vi.mocked(shelfTrackingGet).mockResolvedValueOnce({ ok: true, set: SET });
     await run('shelf', 'tracking', 'create', 'trail-snacks', '--keyword', 'granola', '--zip', '10001');
@@ -282,7 +299,8 @@ describe('shelf tracking create', () => {
     ['no keyword', ['create', 'trail-snacks', '--zip', '10001'], '--keyword is required'],
     ['no zip', ['create', 'trail-snacks', '--keyword', 'trail mix'], '--zip is required'],
     ['a bad view', ['create', 'trail-snacks', '--keyword', 'trail mix', '--zip', '10001', '--view', 'tablet'], '--view must be desktop or mobile'],
-    ['too many pages', ['create', 'trail-snacks', '--keyword', 'trail mix', '--zip', '10001', '--pages', '6'], '--pages must be a whole number from 1 to 5'],
+    ['too many pages', ['create', 'trail-snacks', '--keyword', 'trail mix', '--zip', '10001', '--pages', '8'], '--pages must be a whole number from 1 to 7'],
+    ['zero pages', ['create', 'trail-snacks', '--keyword', 'trail mix', '--zip', '10001', '--pages', '0'], '--pages must be a whole number from 1 to 7'],
     ['a bad ASIN', ['create', 'trail-snacks', '--keyword', 'trail mix', '--zip', '10001', '--asin', 'B0'], 'is not an ASIN'],
     ['an empty keyword', ['create', 'trail-snacks', '--keyword', '   ', '--zip', '10001'], '--keyword cannot be empty'],
     ['a bad country', ['create', 'trail-snacks', '--keyword', 'trail mix', '--zip', '10001', '--country', 'xx'], '--country must be one of'],
