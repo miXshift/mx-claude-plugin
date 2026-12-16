@@ -425,6 +425,38 @@ describe('review fixes', () => {
     expect(vi.mocked(syncStakes)).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses an event too long for the timeline before writing anything', async () => {
+    await seed();
+    await writeProposal({
+      ...GOOD,
+      ops: [
+        { op: 'add', path: 'structural_events', value: { id: 'long-1', type: 'promotional_window', affects: [], start: '2030-03-01', interpretation: 'x'.repeat(3000) } },
+        { op: 'append_note', path: 'structural_events[id=long-1].interpretation', text: 'y'.repeat(1500) },
+      ],
+    });
+    await propose();
+    expect(lastJson()).toMatchObject({ status: 'refused', reason: 'timeline_limit', timeline_problems: [{ id: 'long-1' }] });
+    expect(String(lastJson().message)).toMatch(/brand timeline's checks for long-1.*continuation event/);
+    expect(await readFile(contextFile(), 'utf8')).toBe(CONTEXT);
+  });
+
+  it('names the structural events that did not reach the timeline', async () => {
+    await seed();
+    await writeProposal({
+      ...GOOD,
+      ops: [{ op: 'add', path: 'structural_events', value: { id: 'promo-1', type: 'promotional_window', affects: [], start: '2030-03-01', interpretation: 'Spring promotion.' } }],
+    });
+    await propose();
+    const hash = lastJson().plan_hash as string;
+    vi.mocked(syncStakes).mockResolvedValueOnce({
+      ok: false, brand: 'demo-brand', total: 1, permanent_failures: 1, created: 0, duplicates: 0, failed: 1,
+      reports: [{ id: 'promo-1', outcome: 'failed', detail: 'boom', permanent: true, category: 'promotional_window', date_known: true }],
+    } as never);
+    stdout = [];
+    await propose('--commit', '--expect', hash);
+    expect(lastJson().stakes).toMatchObject({ synced: false, failed: 1, failures: [{ id: 'promo-1', detail: 'boom' }] });
+  });
+
   it('does not sync stakes when no structural event changed', async () => {
     await seed();
     await writeProposal(GOOD);

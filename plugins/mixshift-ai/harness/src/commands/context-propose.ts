@@ -25,13 +25,14 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import type { Command } from 'commander';
+import { parse as parseYaml } from 'yaml';
 import { computeStatus, pull, push, validateDocContent, type EngineOptions } from '../lib/context-sync/engine.js';
 import { isSafeBrandSlug, localPathForKey } from '../lib/context-sync/local.js';
 import { loadState } from '../lib/context-sync/state.js';
 import { loadCredentials } from '../lib/auth/credentials.js';
 import { createTimelineClient } from '../lib/timeline/client.js';
-import { syncStakes } from '../lib/timeline/stake-sync.js';
-import { contextSchema } from '../lib/context/schema.js';
+import { preflightEvent, syncStakes } from '../lib/timeline/stake-sync.js';
+import { contextSchema, type StructuralEvent } from '../lib/context/schema.js';
 import { track, EventName } from '../lib/telemetry/index.js';
 import { parseProposal, type Proposal, type ProposalOpKind } from '../lib/context-propose/proposal.js';
 import { planProposal, type OpResult } from '../lib/context-propose/apply.js';
@@ -67,6 +68,7 @@ export type ProposeRefusalReason =
   | 'commit_without_expect'
   | 'unattended_credential'
   | 'credentials_unreadable'
+  | 'timeline_limit'
   | 'context_not_current'
   | 'context_has_unpublished_changes'
   | 'no_context_file'
@@ -143,6 +145,33 @@ async function readProposalInput(file: string): Promise<{ ok: true; raw: unknown
   } catch (err) {
     return { ok: false, message: `the proposal is not valid JSON: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+/**
+ * Structural events this change would newly push past the timeline's field limits (the same check `context push`
+ * runs before posting a stake). The context schema accepts such an event, but its stake would then fail on every
+ * sync until someone shortens it, so the change is refused up front. Events already over a limit are left alone.
+ */
+function newTimelineProblems(before: string, after: string): Array<{ id: string; detail: string }> {
+  const problems = (text: string): Map<string, string> => {
+    const out = new Map<string, string>();
+    let events: StructuralEvent[] = [];
+    try {
+      const parsed = contextSchema.safeParse(parseYaml(text));
+      events = parsed.success ? (parsed.data.structural_events ?? []) : [];
+    } catch {
+      events = [];
+    }
+    const seen = new Set<string>();
+    for (const event of events) {
+      const reason = preflightEvent(event, seen);
+      seen.add(event.id);
+      if (reason) out.set(event.id, reason);
+    }
+    return out;
+  };
+  const was = problems(before);
+  return [...problems(after)].filter(([id]) => !was.has(id)).map(([id, detail]) => ({ id, detail }));
 }
 
 /**
@@ -398,6 +427,19 @@ async function runPropose(
       });
       return;
     }
+    const timelineProblems = newTimelineProblems(content, plan.content);
+    if (timelineProblems.length > 0) {
+      await refuse(
+        'timeline_limit',
+        `The change would break the brand timeline's checks for ${timelineProblems.map((p) => `${p.id} (${p.detail})`).join('; ')}, ` +
+          'so its timeline entry could not be updated. Nothing was written. ' +
+          (timelineProblems.some((p) => p.detail.includes('characters'))
+            ? 'Put part of the text in another event (for example a continuation event) and preview again.'
+            : 'Fix the event and preview again.'),
+        { results: plan.results, timeline_problems: timelineProblems },
+      );
+      return;
+    }
     const planHash = planHashOf(plan.content, proposal);
     const notePreview = timelineNote(proposal, undefined, plan.results);
     const diff = lineDiff(content, plan.content, 2);
@@ -492,11 +534,16 @@ async function runPropose(
 
     // 4. Structural events reach the timeline the same way `context push` sends them
     //    (idempotent, per event); a failure here never undoes the published change.
-    let stakes: { synced: boolean; created?: number; failed?: number; message?: string } | undefined;
+    let stakes:
+      | { synced: boolean; created?: number; failed?: number; failures?: Array<{ id: string; detail: string }>; message?: string }
+      | undefined;
     if (proposal.ops.some((o) => o.segments[0]!.key === 'structural_events')) {
       try {
         const r = await syncStakes(brand, { dataDirOverride: root.dataDir });
-        stakes = { synced: r.ok, created: r.created, failed: r.failed };
+        const failures = r.reports
+          .filter((x) => x.outcome === 'failed')
+          .map((x) => ({ id: x.id, detail: x.detail ?? 'unknown' }));
+        stakes = { synced: r.ok, created: r.created, failed: r.failed, ...(failures.length ? { failures } : {}) };
       } catch (err) {
         stakes = { synced: false, message: err instanceof Error ? err.message : String(err) };
       }
@@ -549,6 +596,13 @@ async function runPropose(
       [
         `Published ${brand}'s context${revision !== undefined ? ` as rev ${revision}` : ''}: ${plan.changed_count} change(s).`,
         timeline.recorded ? 'Timeline note recorded.' : `Timeline note NOT recorded: ${timeline.message ?? 'unknown'}`,
+        ...(stakes && !stakes.synced
+          ? [
+              stakes.failures?.length
+                ? `Not on the timeline: ${stakes.failures.map((f) => `${f.id} (${f.detail})`).join('; ')}.`
+                : `Structural events did not all reach the timeline${stakes.message ? ` (${stakes.message})` : ''}.`,
+            ]
+          : []),
       ],
     );
   } catch (err) {

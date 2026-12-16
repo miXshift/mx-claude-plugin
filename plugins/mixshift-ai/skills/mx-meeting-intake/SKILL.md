@@ -222,6 +222,7 @@ A staged item that nobody has reviewed is raised again at the next review or ses
   - `other` (with a `kind`)
 - The preview refuses a brand whose local copy is behind or has unpublished changes, a new top-level field the context does not know, and any change that would break the context schema. Show the person the refusal message and stop.
 - The preview shows the diff and the timeline note (the commit adds the new revision number to it). The plan hash covers the new file and the note's summary and source, so if the proposal changes after the preview, or the day changes, the commit is refused: preview again and show the new diff.
+- A structural event's interpretation can be at most 4,000 characters, the brand timeline's limit for one entry. A refusal with `timeline_limit` names the event: put the new note in a continuation event (or the event it continues) instead of growing the long one, then preview again.
 - Editing a list written on one line (`[a, b]`), or a text block, rewrites that line or block. A comment inside it is lost; the diff shows this.
 
 ## Running on a schedule
