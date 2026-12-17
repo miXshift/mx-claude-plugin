@@ -1,0 +1,617 @@
+/**
+ * `mixshift portfolio snapshot`: build the portfolio dashboard's data.json.
+ *
+ * Resumable across calls (chat surfaces cap a shell call at about 45 s):
+ *   call 1     start today's run, start the on-demand reports, save state;
+ *   calls 2..k advance the reports within the time budget, save state;
+ *   last call  read warehouse, timeline, assignments and per-brand config,
+ *              evaluate the rules, write site/data.json (+ site/index.html).
+ * Every call prints `pending` or `complete`. State lives in <out>/state.json;
+ * the last good report readings and alert open dates in <out>/history.json.
+ */
+
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { parse as parseYaml } from 'yaml';
+
+import { readIndex, isStale, runDiscoveryAndPersist, filterIndex } from '../clients/index.js';
+import type { IndexBrand } from '../clients/index-schema.js';
+import { contextPath, resolveDataDir } from '../paths/resolve.js';
+import { loadSkillManifest } from '../prefetch/manifest.js';
+import { pluginPath } from '../prefetch/plugin-root.js';
+import { extractCalibration } from '../calibration/manifest-schema.js';
+import { prepareConfirmation, applyConfirmation } from '../calibration/confirm-flow.js';
+import { createTimelineClient, listAllEvents } from '../timeline/client.js';
+import type { WireTimelineEvent } from '../timeline/types.js';
+import { loadCredentials, getValidAccessToken } from '../auth/credentials.js';
+import { intentHeader } from '../auth/intent.js';
+import * as amazon from '../amazon/reports.js';
+import { fetchWarehouse } from './queries.js';
+import { advanceReports, reportsComplete, type ReportJob, type ReportDeps } from './reports.js';
+import {
+  DEFAULT_CONFIG,
+  RULE_IDS,
+  RULE_TEXT,
+  addDays,
+  currencyFor,
+  evaluateAccount,
+  markActedOn,
+  type AccountInput,
+  type ActivityEvent,
+  type Alert,
+  type HealthReading,
+  type PortfolioConfig,
+  type RuleId,
+  type SuppressedRow,
+} from './rules.js';
+
+export const SKILL_ID = 'mx-portfolio-dashboard';
+const REPORT_DEADLINE_MS = 20 * 60_000;
+/** Time the assemble step needs; below this, finish the reports and assemble next call. */
+const ASSEMBLE_RESERVE_MS = 20_000;
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+
+export interface BoardAccount {
+  seller_id: number;
+  brand_slug: string;
+  brand_name: string;
+  account_name: string;
+  marketplace: string;
+  account_type: string;
+  ads_active: boolean;
+  retail_active: boolean;
+}
+
+/** One row per seller account (a seller listed under two brands shows once, first brand wins). */
+export function boardAccounts(brands: IndexBrand[], retired: Map<string, Set<number> | 'all'>, only?: Set<string>): BoardAccount[] {
+  const out = new Map<number, BoardAccount>();
+  for (const b of [...brands].sort((x, y) => x.slug.localeCompare(y.slug))) {
+    if (only && !only.has(b.slug)) continue;
+    const r = retired.get(b.slug);
+    if (r === 'all') continue;
+    for (const a of b.accounts) {
+      if (!(a.ads_active || a.retail_active)) continue;
+      if (a.account_type !== 'SC' && a.account_type !== 'VC') continue;
+      if (r && r.has(a.seller_id)) continue;
+      if (out.has(a.seller_id)) continue;
+      out.set(a.seller_id, {
+        seller_id: a.seller_id,
+        brand_slug: b.slug,
+        brand_name: b.display_name,
+        account_name: a.merchant_alias || a.seller_name,
+        marketplace: a.marketplace ?? '',
+        account_type: a.account_type,
+        ads_active: Boolean(a.ads_active),
+        retail_active: Boolean(a.retail_active),
+      });
+    }
+  }
+  return [...out.values()];
+}
+
+interface ContextFacts {
+  acosPlaceholder: boolean;
+  retiredSellers: Set<number>;
+  allRetired: boolean;
+}
+
+async function readContextFacts(slug: string, dataDir?: string): Promise<ContextFacts> {
+  try {
+    const doc = parseYaml(await readFile(contextPath(slug, dataDir), 'utf-8')) as Record<string, any> | null;
+    const accounts: any[] = Array.isArray(doc?.accounts) ? doc!.accounts : [];
+    const retiredSellers = new Set<number>(
+      accounts.filter((a) => a?.status === 'retired').map((a) => Number(a.seller_id)).filter(Number.isInteger),
+    );
+    return {
+      acosPlaceholder: doc?.management?.acos_target_source === 'default',
+      retiredSellers,
+      allRetired: accounts.length > 0 && accounts.every((a) => a?.status === 'retired'),
+    };
+  } catch {
+    return { acosPlaceholder: false, retiredSellers: new Set(), allRetired: false };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Per-brand config (the skill's OCL, seeded from brand context)
+// ---------------------------------------------------------------------------
+
+export interface RulesDoc {
+  brand_slug: string;
+  brand_name: string;
+  fields: Array<{ id: string; label: string; value: string; source: 'default' | 'brand context' | 'set'; set_by: string | null; set_at: string | null }>;
+  change_prompt_examples: string[];
+}
+
+const num = (v: unknown, fallback: number): number => {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+const numOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+export function configFromEffective(eff: Record<string, unknown>, acosSource: PortfolioConfig['acos_target_source']): PortfolioConfig {
+  const rulesOff = String(eff.rules_off ?? '')
+    .split(/[,\s]+/)
+    .map((s) => s.trim())
+    .filter((s): s is RuleId => (RULE_IDS as readonly string[]).includes(s));
+  const ignored = Array.isArray(eff.ignored_asins) ? eff.ignored_asins.map(String) : [];
+  const acos = numOrNull(eff.acos_target);
+  return {
+    acos_target: acos,
+    acos_target_source: acos === null ? null : acosSource,
+    tacos_goal: numOrNull(eff.tacos_goal),
+    cover_watch_days: num(eff.cover_watch_days, DEFAULT_CONFIG.cover_watch_days),
+    cover_act_days: num(eff.cover_act_days, DEFAULT_CONFIG.cover_act_days),
+    top_skus: Math.max(1, Math.min(50, Math.round(num(eff.top_skus, DEFAULT_CONFIG.top_skus)))),
+    buybox_floor: num(eff.buybox_floor, DEFAULT_CONFIG.buybox_floor),
+    slow_mover_drop: num(eff.slow_mover_drop, DEFAULT_CONFIG.slow_mover_drop),
+    rules_off: rulesOff,
+    ignored_asins: ignored,
+  };
+}
+
+async function brandConfig(
+  slug: string,
+  name: string,
+  facts: ContextFacts,
+  dataDir?: string,
+): Promise<{ config: PortfolioConfig; rules: RulesDoc; warning?: string }> {
+  const examples = [
+    `Using MixShift, set the low inventory alert for ${name} to 30 days of cover.`,
+    `Using MixShift, turn off Buy Box alerts for ${name}.`,
+    `Using MixShift, ignore these discontinued ASINs for ${name}: <ASINs>.`,
+  ];
+  try {
+    const manifest = extractCalibration(await loadSkillManifest(SKILL_ID));
+    if (!manifest) throw new Error('skill manifest has no calibration block');
+    const payload = await prepareConfirmation({ brandSlug: slug, brandName: name, skillId: SKILL_ID, manifest, dataDirOverride: dataDir });
+    const applied = await applyConfirmation(payload, { action: 'confirm' } as never, { dataDirOverride: dataDir });
+    const eff = applied.effective_config ?? {};
+    const acosEntry = payload.fields.find((f) => f.field.id === 'acos_target');
+    const acosSource: PortfolioConfig['acos_target_source'] =
+      acosEntry?.source === 'stored' ? 'config' : acosEntry?.source === 'seed' ? (facts.acosPlaceholder ? 'default' : 'context') : null;
+    const rules: RulesDoc = {
+      brand_slug: slug,
+      brand_name: name,
+      fields: payload.fields.map((f) => ({
+        id: f.field.id,
+        label: (f.field as { label?: string }).label ?? f.field.id,
+        value: f.display || '—',
+        source: f.source === 'stored' ? 'set' : f.source === 'seed' ? 'brand context' : 'default',
+        set_by: null,
+        set_at: null,
+      })),
+      change_prompt_examples: examples,
+    };
+    return { config: configFromEffective(eff, acosSource), rules };
+  } catch (err) {
+    return {
+      config: { ...DEFAULT_CONFIG },
+      rules: { brand_slug: slug, brand_name: name, fields: [], change_prompt_examples: examples },
+      warning: `${name}: rules fell back to defaults (${err instanceof Error ? err.message : String(err)}).`,
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gateway reads: assignments and timeline
+// ---------------------------------------------------------------------------
+
+export async function fetchAssignments(dataDir?: string, fetchImpl: typeof fetch = fetch): Promise<Map<string, string[]>> {
+  const { credentials } = await loadCredentials(dataDir);
+  const base = credentials?.datahub?.api_base ?? credentials?.service?.api_base;
+  const out = new Map<string, string[]>();
+  if (!base) return out;
+  const call = async (force: boolean): Promise<Response> =>
+    fetchImpl(`${base}/api/context/assignments`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${await getValidAccessToken(dataDir, force)}`, ...intentHeader() },
+      signal: AbortSignal.timeout(15_000),
+    });
+  let res = await call(false);
+  if (res.status === 401) res = await call(true);
+  if (!res.ok) return out;
+  const body = (await res.json()) as { assignments?: Array<{ actor?: string; brand_slug?: string }> };
+  for (const a of body.assignments ?? []) {
+    if (!a.actor || !a.brand_slug) continue;
+    const list = out.get(a.brand_slug) ?? [];
+    if (!list.includes(a.actor)) list.push(a.actor);
+    out.set(a.brand_slug, list);
+  }
+  return out;
+}
+
+export interface TimelineView {
+  actions: Map<string, ActivityEvent[]>;
+  active: Map<string, string[]>;
+  upcoming: Map<string, Array<{ ts: string; end_ts: string | null; label: string }>>;
+  notes: Map<string, { ts: string; actor: string; text: string }>;
+}
+
+function eventText(e: WireTimelineEvent): string {
+  const p = (e.payload ?? {}) as Record<string, unknown>;
+  const pick = [e.interpretation, p.summary, p.note, p.description, p.digest].find((v) => typeof v === 'string' && v.trim());
+  if (typeof pick === 'string') return pick.trim().slice(0, 240);
+  return e.kind.replace(/^[a-z]+\./, '').replace(/_/g, ' ');
+}
+
+export function buildTimelineView(actions: WireTimelineEvent[], stakes: WireTimelineEvent[], comments: WireTimelineEvent[], nowMs: number): TimelineView {
+  const view: TimelineView = { actions: new Map(), active: new Map(), upcoming: new Map(), notes: new Map() };
+  const byTsDesc = (x: WireTimelineEvent, y: WireTimelineEvent): number => Date.parse(y.ts) - Date.parse(x.ts);
+  for (const e of [...actions].sort(byTsDesc)) {
+    const p = (e.payload ?? {}) as Record<string, unknown>;
+    const list = view.actions.get(e.brand_slug) ?? [];
+    list.push({ ts: e.ts, actor: e.actor, surface: typeof p.surface === 'string' ? p.surface : e.client_id ?? null, summary: eventText(e) });
+    view.actions.set(e.brand_slug, list);
+  }
+  for (const e of stakes) {
+    const start = Date.parse(e.ts);
+    const end = e.end_ts ? Date.parse(e.end_ts) : null;
+    const label = eventText(e);
+    if (start <= nowMs && (end === null ? nowMs - start <= 7 * 86_400_000 : end >= nowMs)) {
+      const list = view.active.get(e.brand_slug) ?? [];
+      list.push(label);
+      view.active.set(e.brand_slug, list);
+    } else if (start > nowMs && start - nowMs <= 30 * 86_400_000) {
+      const list = view.upcoming.get(e.brand_slug) ?? [];
+      list.push({ ts: e.ts, end_ts: e.end_ts ?? null, label });
+      view.upcoming.set(e.brand_slug, list);
+    }
+  }
+  for (const list of view.upcoming.values()) list.sort((x, y) => Date.parse(x.ts) - Date.parse(y.ts));
+  for (const e of [...comments].sort(byTsDesc)) {
+    if (!view.notes.has(e.brand_slug)) view.notes.set(e.brand_slug, { ts: e.ts, actor: e.actor, text: eventText(e) });
+  }
+  return view;
+}
+
+async function fetchTimeline(dataDir: string | undefined, nowMs: number, warnings: string[]): Promise<TimelineView> {
+  const client = createTimelineClient({ dataDirOverride: dataDir });
+  const iso = (ms: number): string => new Date(ms).toISOString();
+  const get = async (label: string, q: Record<string, unknown>): Promise<WireTimelineEvent[]> => {
+    try {
+      const r = await listAllEvents(client, q as never, 2000);
+      if (r.ok) return r.events;
+      warnings.push(`Timeline ${label} could not be read.`);
+    } catch {
+      warnings.push(`Timeline ${label} could not be read.`);
+    }
+    return [];
+  };
+  const actions = await get('activity', { family: 'action', since: iso(nowMs - 7 * 86_400_000) });
+  const stakes = await get('events', { family: 'structural', stakes: true, include_future: true, since: iso(nowMs - 60 * 86_400_000) });
+  const comments = await get('notes', { family: 'comment', since: iso(nowMs - 30 * 86_400_000) });
+  return buildTimelineView(actions, stakes, comments, nowMs);
+}
+
+// ---------------------------------------------------------------------------
+// Assemble (pure)
+// ---------------------------------------------------------------------------
+
+export { currencyFor };
+
+export interface History {
+  alerts_open: Record<string, string>;
+  last_reports: Record<string, { health?: HealthReading; suppressed?: { rows: SuppressedRow[]; checked_at: string } }>;
+}
+
+export interface AssembleInput {
+  run_id: string;
+  generated_at: string;
+  today: string;
+  accounts: Array<BoardAccount & { input: AccountInput; config: PortfolioConfig; managers: string[] }>;
+  rules: RulesDoc[];
+  timeline: TimelineView;
+  history: History;
+  warnings: string[];
+}
+
+export function assembleData(inp: AssembleInput): { data: Record<string, unknown>; history: History } {
+  const history: History = { alerts_open: {}, last_reports: inp.history.last_reports };
+  const accounts: Record<string, unknown>[] = [];
+  const alerts: Record<string, unknown>[] = [];
+  const counts = { act: 0, watch: 0, clear: 0, stopped: 0 };
+  const through = { ads: null as string | null, retail: null as string | null, inventory: null as string | null };
+  const maxDay = (a: string | null, b: string | null): string | null => (a === null ? b : b === null ? a : a > b ? a : b);
+
+  for (const acc of inp.accounts) {
+    const a = acc.input;
+    const res = evaluateAccount(a, acc.config, inp.today);
+    const currency = currencyFor(acc.marketplace);
+    for (const f of ['ads', 'retail', 'inventory'] as const) through[f] = maxDay(through[f], a.through[f]);
+    if (res.severity === 2) counts.act++;
+    else if (res.severity === 1) counts.watch++;
+    else counts.clear++;
+    if (res.stale.ads || res.stale.retail) counts.stopped++;
+
+    const actions = inp.timeline.actions.get(acc.brand_slug) ?? [];
+    for (const al of res.alerts) {
+      const opened_on = inp.history.alerts_open[al.id] ?? inp.today;
+      history.alerts_open[al.id] = opened_on;
+      const withOpen = { ...al, opened_on } as Alert & { opened_on: string };
+      alerts.push({ ...withOpen, currency, acted_on: markActedOn(withOpen, actions) });
+    }
+
+    const end = maxDay(a.through.ads, a.through.retail);
+    const series = end
+      ? Array.from({ length: 14 }, (_, i) => {
+          const d = addDays(end, i - 13);
+          return { d, sales: a.retail_daily.get(d)?.sales ?? null, spend: a.ads_daily.get(d)?.spend ?? null, ad_sales: a.ads_daily.get(d)?.ad_sales ?? null };
+        })
+      : [];
+    const last = inp.history.last_reports[String(a.seller_id)] ?? {};
+    accounts.push({
+      seller_id: a.seller_id,
+      brand_slug: acc.brand_slug,
+      brand_name: acc.brand_name,
+      account_name: acc.account_name,
+      marketplace: acc.marketplace,
+      account_type: acc.account_type,
+      managers: acc.managers,
+      severity: res.severity,
+      alert_count: res.alerts.length,
+      through: a.through,
+      stale: res.stale,
+      kpis: res.kpis,
+      currency,
+      series,
+      normal: res.normal,
+      top_skus: res.top_skus.slice(0, 5),
+      activities: actions.slice(0, 5),
+      upcoming: (inp.timeline.upcoming.get(acc.brand_slug) ?? []).slice(0, 5),
+      note: inp.timeline.notes.get(acc.brand_slug) ?? null,
+      health: a.health ?? null,
+      suppressed: a.suppressed,
+      suppressed_checked_at: last.suppressed?.checked_at ?? null,
+    });
+  }
+
+  const sevRank = (x: Record<string, unknown>): number => Number(x.severity ?? 0);
+  accounts.sort((x, y) => sevRank(y) - sevRank(x) || String(x.brand_name).localeCompare(String(y.brand_name)));
+  alerts.sort((x, y) => sevRank(y) - sevRank(x) || Number(y.money_at_stake ?? 0) - Number(x.money_at_stake ?? 0));
+
+  return {
+    data: {
+      meta: {
+        schema: 1,
+        run_id: inp.run_id,
+        generated_at: inp.generated_at,
+        data_through: through,
+        counts,
+        accounts_total: accounts.length,
+        rules: RULE_IDS.map((id) => ({ id, ...RULE_TEXT[id] })),
+        warnings: inp.warnings,
+      },
+      accounts,
+      alerts,
+      rules: inp.rules,
+    },
+    history,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Run state and the command entry point
+// ---------------------------------------------------------------------------
+
+interface RunState {
+  run_id: string;
+  today: string;
+  started_at: string;
+  phase: 'reports' | 'assemble' | 'complete';
+  jobs: ReportJob[];
+  sellers: number[];
+}
+
+export interface SnapshotOptions {
+  dataDir?: string;
+  outDir?: string;
+  budgetMs?: number;
+  reports?: boolean;
+  brands?: string[];
+  newRun?: boolean;
+  /** Injection points for tests. */
+  now?: () => number;
+  reportDeps?: Partial<ReportDeps>;
+}
+
+export interface SnapshotResult {
+  status: 'pending' | 'complete';
+  run_id: string;
+  phase: RunState['phase'];
+  reports: { total: number; done: number; failed: number; open: number };
+  out_dir: string;
+  data_file?: string;
+  page_file?: string;
+  page_changed?: boolean;
+  counts?: { act: number; watch: number; clear: number; stopped: number };
+  accounts?: number;
+  warnings: string[];
+}
+
+async function readJson<T>(path: string, fallback: T): Promise<T> {
+  try {
+    return JSON.parse(await readFile(path, 'utf-8')) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+async function writeJsonAtomic(path: string, value: unknown): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const tmp = `${path}.tmp`;
+  await writeFile(tmp, `${JSON.stringify(value)}\n`, 'utf-8');
+  await rename(tmp, path);
+}
+
+export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotResult> {
+  const now = opts.now ?? Date.now;
+  const started = now();
+  const budget = opts.budgetMs ?? 40_000;
+  const out = opts.outDir ?? join(resolveDataDir(opts.dataDir), 'portfolio');
+  const statePath = join(out, 'state.json');
+  const historyPath = join(out, 'history.json');
+  const today = new Date(started).toISOString().slice(0, 10);
+  const warnings: string[] = [];
+
+  // Accounts (refresh a stale registry first).
+  let { index } = await readIndex(opts.dataDir);
+  if (index.brands.length === 0 || isStale(index)) {
+    try {
+      index = (await runDiscoveryAndPersist({ dataDirOverride: opts.dataDir })).index;
+    } catch {
+      warnings.push('The brand list could not be refreshed; using the saved one.');
+    }
+  }
+  const brands = filterIndex(index, 'active');
+  const facts = new Map<string, ContextFacts>();
+  for (const b of brands) facts.set(b.slug, await readContextFacts(b.slug, opts.dataDir));
+  const retired = new Map<string, Set<number> | 'all'>();
+  for (const [slug, f] of facts) retired.set(slug, f.allRetired ? 'all' : f.retiredSellers);
+  const board = boardAccounts(brands, retired, opts.brands?.length ? new Set(opts.brands) : undefined);
+
+  // Today's run: resume an unfinished one, else start a new one.
+  let state = await readJson<RunState | null>(statePath, null);
+  if (!state || opts.newRun || state.today !== today || state.phase === 'complete') {
+    const sellers = board.map((a) => a.seller_id);
+    const jobs: ReportJob[] =
+      opts.reports === false
+        ? []
+        : board
+            .filter((a) => a.account_type === 'SC' && a.retail_active)
+            .flatMap((a) => (['suppressed', 'health'] as const).map((kind) => ({ seller_id: a.seller_id, kind, status: 'pending' as const })));
+    state = { run_id: `${today}-${createHash('sha256').update(String(started)).digest('hex').slice(0, 6)}`, today, started_at: new Date(started).toISOString(), phase: jobs.length ? 'reports' : 'assemble', jobs, sellers };
+  }
+
+  const summarize = (s: RunState): SnapshotResult['reports'] => ({
+    total: s.jobs.length,
+    done: s.jobs.filter((j) => j.status === 'done').length,
+    failed: s.jobs.filter((j) => j.status === 'failed').length,
+    open: s.jobs.filter((j) => j.status === 'pending' || j.status === 'started').length,
+  });
+
+  if (state.phase === 'reports') {
+    const left = budget - (now() - started);
+    const deps: ReportDeps = {
+      startReport: (i) => amazon.startReport(i, { dataDirOverride: opts.dataDir }),
+      pollReport: (id) => amazon.pollReport(id, { dataDirOverride: opts.dataDir }),
+      getReportDocument: (id) => amazon.getReportDocument(id, { dataDirOverride: opts.dataDir }),
+      now,
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      ...opts.reportDeps,
+    };
+    await advanceReports(state.jobs, deps, {
+      budgetMs: Math.max(0, left - ASSEMBLE_RESERVE_MS),
+      deadlineMs: Date.parse(state.started_at) + REPORT_DEADLINE_MS,
+    });
+    if (reportsComplete(state.jobs)) state.phase = 'assemble';
+    await writeJsonAtomic(statePath, state);
+    if (state.phase !== 'assemble' || budget - (now() - started) < ASSEMBLE_RESERVE_MS) {
+      return { status: 'pending', run_id: state.run_id, phase: state.phase, reports: summarize(state), out_dir: out, warnings };
+    }
+  }
+
+  // Assemble.
+  const history = await readJson<History>(historyPath, { alerts_open: {}, last_reports: {} });
+  for (const j of state.jobs) {
+    const key = String(j.seller_id);
+    const rec = (history.last_reports[key] ??= {});
+    if (j.status === 'done' && j.kind === 'health' && j.health) rec.health = j.health;
+    if (j.status === 'done' && j.kind === 'suppressed' && j.suppressed) rec.suppressed = { rows: j.suppressed, checked_at: j.finished_at ?? new Date(now()).toISOString() };
+    if (j.status === 'failed') {
+      const acc = board.find((a) => a.seller_id === j.seller_id);
+      const who = acc ? `${acc.account_name} ${acc.marketplace}` : 'One account';
+      warnings.push(`${who}: the ${j.kind === 'health' ? 'account health' : 'suppressed listings'} report was not pulled today; showing the last reading.`);
+    }
+  }
+
+  const sellerIds = board.map((a) => a.seller_id);
+  const wh = sellerIds.length ? await fetchWarehouse(sellerIds, today, { dataDirOverride: opts.dataDir }) : null;
+  for (const e of wh?.errors ?? []) warnings.push(`The ${e.family} data could not be read: ${e.message}`);
+  const timeline = await fetchTimeline(opts.dataDir, now(), warnings);
+  let managers = new Map<string, string[]>();
+  try {
+    managers = await fetchAssignments(opts.dataDir);
+  } catch {
+    warnings.push('Account manager assignments could not be read.');
+  }
+
+  const rulesDocs: RulesDoc[] = [];
+  const configs = new Map<string, PortfolioConfig>();
+  for (const slug of [...new Set(board.map((a) => a.brand_slug))]) {
+    const name = board.find((a) => a.brand_slug === slug)!.brand_name;
+    const c = await brandConfig(slug, name, facts.get(slug) ?? { acosPlaceholder: false, retiredSellers: new Set(), allRetired: false }, opts.dataDir);
+    if (c.warning) warnings.push(c.warning);
+    configs.set(slug, c.config);
+    rulesDocs.push(c.rules);
+  }
+
+  const lastDay = (m: ReadonlyMap<string, unknown> | undefined): string | null => (m && m.size ? [...m.keys()].sort().at(-1)! : null);
+  const accounts = board.map((acc) => {
+    const last = history.last_reports[String(acc.seller_id)] ?? {};
+    const inv = wh?.inventory.get(acc.seller_id);
+    const input: AccountInput = {
+      ...acc,
+      through: { ads: lastDay(wh?.ads.get(acc.seller_id)), retail: lastDay(wh?.retail.get(acc.seller_id)), inventory: inv?.snap ?? null },
+      ads_daily: wh?.ads.get(acc.seller_id) ?? new Map(),
+      retail_daily: wh?.retail.get(acc.seller_id) ?? new Map(),
+      limits: wh?.limits.get(acc.seller_id) ?? { sales: null, spend: null },
+      skus: (wh?.skus.get(acc.seller_id) ?? []).map((s) => ({ ...s, fulfillable: inv ? inv.byAsin.get(s.asin) ?? null : null })),
+      health: last.health ?? null,
+      suppressed: last.suppressed?.rows ?? null,
+      active_events: timeline.active.get(acc.brand_slug) ?? [],
+      actions: timeline.actions.get(acc.brand_slug) ?? [],
+    };
+    return { ...acc, input, config: configs.get(acc.brand_slug) ?? { ...DEFAULT_CONFIG }, managers: managers.get(acc.brand_slug) ?? [] };
+  });
+
+  const { data, history: nextHistory } = assembleData({
+    run_id: state.run_id,
+    generated_at: new Date(now()).toISOString(),
+    today,
+    accounts,
+    rules: rulesDocs,
+    timeline,
+    history,
+    warnings,
+  });
+
+  const dataFile = join(out, 'site', 'data.json');
+  const pageFile = join(out, 'site', 'index.html');
+  await writeJsonAtomic(dataFile, data);
+  let pageChanged = false;
+  try {
+    const template = await readFile(pluginPath('skills', SKILL_ID, 'assets', 'dashboard.html'), 'utf-8');
+    const current = await readFile(pageFile, 'utf-8').catch(() => '');
+    pageChanged = current !== template;
+    if (pageChanged) await writeFile(pageFile, template, 'utf-8');
+  } catch {
+    warnings.push('The page template could not be copied.');
+  }
+  await writeJsonAtomic(historyPath, nextHistory);
+  state.phase = 'complete';
+  await writeJsonAtomic(statePath, state);
+
+  const meta = data.meta as { counts: SnapshotResult['counts'] };
+  return {
+    status: 'complete',
+    run_id: state.run_id,
+    phase: 'complete',
+    reports: summarize(state),
+    out_dir: out,
+    data_file: dataFile,
+    page_file: pageFile,
+    page_changed: pageChanged,
+    counts: meta.counts,
+    accounts: accounts.length,
+    warnings,
+  };
+}

@@ -1,0 +1,1703 @@
+{
+ "meta": {
+  "schema": 1,
+  "run_id": "run-20261217-0012",
+  "generated_at": "2026-12-17T00:12:00Z",
+  "data_through": {
+   "ads": "2026-12-16",
+   "retail": "2026-12-16",
+   "inventory": "2026-12-16"
+  },
+  "counts": {
+   "act": 3,
+   "watch": 1,
+   "clear": 2,
+   "stopped": 1
+  },
+  "accounts_total": 6,
+  "rules": [
+   {
+    "id": "acos_over_target",
+    "name": "ACoS over target",
+    "description": "ACoS is over the brand's target by the set number of points for several days running."
+   },
+   {
+    "id": "spend_spike",
+    "name": "Ad spend spike",
+    "description": "Ad spend is well above the account's normal range."
+   },
+   {
+    "id": "sales_below_normal",
+    "name": "Sales below normal",
+    "description": "The last 7 days of sales fall under the account's normal range."
+   },
+   {
+    "id": "out_of_stock",
+    "name": "Out of stock",
+    "description": "A top seller has no fulfillable units."
+   },
+   {
+    "id": "low_cover",
+    "name": "Low inventory",
+    "description": "A top seller has fewer days of cover than the brand's threshold."
+   },
+   {
+    "id": "suppressed_listing",
+    "name": "Suppressed listing",
+    "description": "A top seller is hidden from search."
+   },
+   {
+    "id": "buybox_low",
+    "name": "Buy Box low",
+    "description": "A top seller holds the featured offer less often than the brand's floor."
+   },
+   {
+    "id": "account_health",
+    "name": "Account health",
+    "description": "Amazon rates the account at risk, or a policy warning is open."
+   },
+   {
+    "id": "data_stopped",
+    "name": "Data stopped",
+    "description": "Ads, retail or inventory data has stopped arriving for an account."
+   }
+  ],
+  "plugin_version": "0.0.0-sample"
+ },
+ "accounts": [
+  {
+   "seller_id": "101",
+   "brand_slug": "northfield-pantry",
+   "brand_name": "Northfield Pantry",
+   "account_name": "Northfield Foods Co.",
+   "marketplace": "US",
+   "account_type": "SC",
+   "managers": [
+    "Maya Chen"
+   ],
+   "severity": 2,
+   "alert_count": 2,
+   "through": {
+    "ads": "2026-12-16",
+    "retail": "2026-12-16",
+    "inventory": "2026-12-16"
+   },
+   "stale": {
+    "ads": false,
+    "retail": false,
+    "inventory": false
+   },
+   "kpis": {
+    "sales_7d": 34396.33,
+    "sales_prev_7d": 33161.33,
+    "sales_vs_normal": "above",
+    "spend_7d": 5963.66,
+    "ad_sales_7d": 14384.79,
+    "acos_7d": 41.5,
+    "acos_target": 28,
+    "acos_target_source": "context",
+    "tacos_7d": 17.3,
+    "cover_days_min": 28,
+    "out_of_stock_n": 0,
+    "suppressed_n": 0,
+    "buybox_low_n": 0
+   },
+   "currency": "USD",
+   "series": [
+    {
+     "d": "2026-12-03",
+     "sales": 4189.08,
+     "spend": 480.43,
+     "ad_sales": 1890.94
+    },
+    {
+     "d": "2026-12-04",
+     "sales": 4278.49,
+     "spend": 496.21,
+     "ad_sales": 1910.95
+    },
+    {
+     "d": "2026-12-05",
+     "sales": 4444.03,
+     "spend": 443.81,
+     "ad_sales": 1831.35
+    },
+    {
+     "d": "2026-12-06",
+     "sales": 5144.68,
+     "spend": 520.45,
+     "ad_sales": 1965.08
+    },
+    {
+     "d": "2026-12-07",
+     "sales": 5120.54,
+     "spend": 527.36,
+     "ad_sales": 1977.05
+    },
+    {
+     "d": "2026-12-08",
+     "sales": 5103.67,
+     "spend": 543.86,
+     "ad_sales": 2167.68
+    },
+    {
+     "d": "2026-12-09",
+     "sales": 4880.84,
+     "spend": 569.15,
+     "ad_sales": 2127.38
+    },
+    {
+     "d": "2026-12-10",
+     "sales": 4636.54,
+     "spend": 760.51,
+     "ad_sales": 1946.03
+    },
+    {
+     "d": "2026-12-11",
+     "sales": 4513.25,
+     "spend": 782.48,
+     "ad_sales": 1758.28
+    },
+    {
+     "d": "2026-12-12",
+     "sales": 5029.36,
+     "spend": 904.18,
+     "ad_sales": 2215.34
+    },
+    {
+     "d": "2026-12-13",
+     "sales": 5528.1,
+     "spend": 991.93,
+     "ad_sales": 2365.35
+    },
+    {
+     "d": "2026-12-14",
+     "sales": 4925.43,
+     "spend": 917.92,
+     "ad_sales": 2228.72
+    },
+    {
+     "d": "2026-12-15",
+     "sales": 5062.39,
+     "spend": 798.48,
+     "ad_sales": 1975.36
+    },
+    {
+     "d": "2026-12-16",
+     "sales": 4701.26,
+     "spend": 808.16,
+     "ad_sales": 1895.71
+    }
+   ],
+   "normal": {
+    "sales": {
+     "lo": 3815.27,
+     "hi": 5257.25
+    },
+    "spend": {
+     "lo": 396.26,
+     "hi": 580.79
+    }
+   },
+   "top_skus": [
+    {
+     "asin": "B0FN3K7QX2",
+     "sku": "NFP-GRAN-2PK",
+     "units_7d": 569,
+     "units_rate_28d": 81.2,
+     "sales_28d": 43185.17,
+     "fulfillable": 4548,
+     "cover_days": 56,
+     "buybox_pct": 97
+    },
+    {
+     "asin": "B0FN3K8WD4",
+     "sku": "NFP-CARAMEL-12",
+     "units_7d": 526,
+     "units_rate_28d": 75.1,
+     "sales_28d": 30483.65,
+     "fulfillable": 2928,
+     "cover_days": 39,
+     "buybox_pct": 97
+    },
+    {
+     "asin": "B0FN3L1MZ8",
+     "sku": "NFP-PAPRIKA",
+     "units_7d": 540,
+     "units_rate_28d": 77.2,
+     "sales_28d": 21592.59,
+     "fulfillable": 2161,
+     "cover_days": 28,
+     "buybox_pct": 97
+    },
+    {
+     "asin": "B0FN3L4TR1",
+     "sku": "NFP-TRAIL-12",
+     "units_7d": 172,
+     "units_rate_28d": 24.6,
+     "sales_28d": 16511.98,
+     "fulfillable": 1474,
+     "cover_days": 60,
+     "buybox_pct": 97
+    },
+    {
+     "asin": "B0FN3L9HB6",
+     "sku": "NFP-HONEY-50",
+     "units_7d": 196,
+     "units_rate_28d": 27.9,
+     "sales_28d": 10161.22,
+     "fulfillable": 1145,
+     "cover_days": 41,
+     "buybox_pct": 95
+    }
+   ],
+   "activities": [
+    {
+     "ts": "2026-12-16T22:05:00Z",
+     "actor": "Maya Chen",
+     "surface": "Amazon Ads",
+     "summary": "Lowered bids on 6 keywords in SP - Granola - Exact"
+    },
+    {
+     "ts": "2026-12-15T17:40:00Z",
+     "actor": "Maya Chen",
+     "surface": "Amazon Ads",
+     "summary": "Raised daily budget on SB - Holiday Gift Sets from $150 to $250"
+    },
+    {
+     "ts": "2026-12-12T15:10:00Z",
+     "actor": "Leo Martins",
+     "surface": "Seller Central",
+     "summary": "Created a 15% coupon on the granola 2-pack for Dec 12 to Dec 22"
+    },
+    {
+     "ts": "2026-12-10T14:00:00Z",
+     "actor": "Maya Chen",
+     "surface": "Amazon Ads",
+     "summary": "Launched SP - Holiday Gifting - Broad with 40 keywords"
+    }
+   ],
+   "upcoming": [
+    {
+     "ts": "2026-12-10",
+     "end_ts": "2026-12-24",
+     "label": "Holiday push: gift sets"
+    },
+    {
+     "ts": "2026-12-26",
+     "end_ts": "2026-12-31",
+     "label": "Boxing Week promo"
+    }
+   ],
+   "note": {
+    "ts": "2026-12-16T22:15:00Z",
+    "actor": "Maya Chen",
+    "text": "Holiday budget is approved through Dec 24. The client is fine with ACoS up to 35% while the gift sets ramp; above that, pull back."
+   },
+   "health": {
+    "status": "Healthy",
+    "summary": "Order defect rate 0.3%, late shipment rate 1.1%, no policy warnings.",
+    "checked_at": "2026-12-16T13:00:00Z"
+   },
+   "suppressed": [],
+   "suppressed_checked_at": "2026-12-16T13:00:00Z"
+  },
+  {
+   "seller_id": "102",
+   "brand_slug": "northfield-pantry",
+   "brand_name": "Northfield Pantry",
+   "account_name": "Northfield Foods Canada",
+   "marketplace": "CA",
+   "account_type": "SC",
+   "managers": [
+    "Maya Chen"
+   ],
+   "severity": 0,
+   "alert_count": 0,
+   "through": {
+    "ads": "2026-12-16",
+    "retail": "2026-12-16",
+    "inventory": "2026-12-16"
+   },
+   "stale": {
+    "ads": false,
+    "retail": false,
+    "inventory": false
+   },
+   "kpis": {
+    "sales_7d": 7265.27,
+    "sales_prev_7d": 7161.66,
+    "sales_vs_normal": "within",
+    "spend_7d": 603.12,
+    "ad_sales_7d": 2552.84,
+    "acos_7d": 23.6,
+    "acos_target": 28,
+    "acos_target_source": "context",
+    "tacos_7d": 8.3,
+    "cover_days_min": 31,
+    "out_of_stock_n": 0,
+    "suppressed_n": null,
+    "buybox_low_n": 0
+   },
+   "currency": "CAD",
+   "series": [
+    {
+     "d": "2026-12-03",
+     "sales": 903.12,
+     "spend": 73.68,
+     "ad_sales": 294.42
+    },
+    {
+     "d": "2026-12-04",
+     "sales": 1016.29,
+     "spend": 94.92,
+     "ad_sales": 371.78
+    },
+    {
+     "d": "2026-12-05",
+     "sales": 1166.74,
+     "spend": 113.44,
+     "ad_sales": 465.09
+    },
+    {
+     "d": "2026-12-06",
+     "sales": 965.61,
+     "spend": 92.28,
+     "ad_sales": 372.98
+    },
+    {
+     "d": "2026-12-07",
+     "sales": 1044.16,
+     "spend": 95.61,
+     "ad_sales": 362.04
+    },
+    {
+     "d": "2026-12-08",
+     "sales": 1052.99,
+     "spend": 95.37,
+     "ad_sales": 381.48
+    },
+    {
+     "d": "2026-12-09",
+     "sales": 1012.75,
+     "spend": 92.68,
+     "ad_sales": 363.13
+    },
+    {
+     "d": "2026-12-10",
+     "sales": 984.81,
+     "spend": 78.63,
+     "ad_sales": 356.98
+    },
+    {
+     "d": "2026-12-11",
+     "sales": 1004.82,
+     "spend": 82.27,
+     "ad_sales": 336.15
+    },
+    {
+     "d": "2026-12-12",
+     "sales": 1087.21,
+     "spend": 98.44,
+     "ad_sales": 414.3
+    },
+    {
+     "d": "2026-12-13",
+     "sales": 1086.53,
+     "spend": 93.87,
+     "ad_sales": 382.25
+    },
+    {
+     "d": "2026-12-14",
+     "sales": 1047.36,
+     "spend": 78.25,
+     "ad_sales": 313.14
+    },
+    {
+     "d": "2026-12-15",
+     "sales": 1011.2,
+     "spend": 82.26,
+     "ad_sales": 370.37
+    },
+    {
+     "d": "2026-12-16",
+     "sales": 1043.34,
+     "spend": 89.4,
+     "ad_sales": 379.65
+    }
+   ],
+   "normal": {
+    "sales": {
+     "lo": 843.36,
+     "hi": 1144.46
+    },
+    "spend": {
+     "lo": 69.94,
+     "hi": 107.65
+    }
+   },
+   "top_skus": [
+    {
+     "asin": "B0FN4A2KC7",
+     "sku": "NFP-GRAN-2PK-CA",
+     "units_7d": 95,
+     "units_rate_28d": 13.5,
+     "sales_28d": 9462.05,
+     "fulfillable": 419,
+     "cover_days": 31,
+     "buybox_pct": 98
+    },
+    {
+     "asin": "B0FN4A5PL3",
+     "sku": "NFP-CARAMEL-CA",
+     "units_7d": 88,
+     "units_rate_28d": 12.6,
+     "sales_28d": 6679.09,
+     "fulfillable": 955,
+     "cover_days": 76,
+     "buybox_pct": 98
+    },
+    {
+     "asin": "B0FN4B1WQ9",
+     "sku": "NFP-TRAIL-CA",
+     "units_7d": 39,
+     "units_rate_28d": 5.6,
+     "sales_28d": 4731.03,
+     "fulfillable": 220,
+     "cover_days": 39,
+     "buybox_pct": 99
+    }
+   ],
+   "activities": [
+    {
+     "ts": "2026-12-09T16:30:00Z",
+     "actor": "Maya Chen",
+     "surface": "Amazon Ads",
+     "summary": "Added 12 negative exact keywords to SP - Granola - Auto"
+    }
+   ],
+   "upcoming": [
+    {
+     "ts": "2026-12-26",
+     "end_ts": "2026-12-31",
+     "label": "Boxing Week promo"
+    }
+   ],
+   "note": null,
+   "health": {
+    "status": "Healthy",
+    "summary": "Order defect rate 0.1%. No policy warnings.",
+    "checked_at": "2026-12-14T13:00:00Z"
+   },
+   "suppressed": null,
+   "suppressed_checked_at": null
+  },
+  {
+   "seller_id": "103",
+   "brand_slug": "harbor-pine",
+   "brand_name": "Harbor & Pine",
+   "account_name": "Harbor & Pine Home",
+   "marketplace": "US",
+   "account_type": "SC",
+   "managers": [
+    "Leo Martins"
+   ],
+   "severity": 2,
+   "alert_count": 2,
+   "through": {
+    "ads": "2026-12-16",
+    "retail": "2026-12-16",
+    "inventory": "2026-12-16"
+   },
+   "stale": {
+    "ads": false,
+    "retail": false,
+    "inventory": false
+   },
+   "kpis": {
+    "sales_7d": 35973.32,
+    "sales_prev_7d": 43526.79,
+    "sales_vs_normal": "below",
+    "spend_7d": 3714.26,
+    "ad_sales_7d": 13875.29,
+    "acos_7d": 26.8,
+    "acos_target": 30,
+    "acos_target_source": "config",
+    "tacos_7d": 10.3,
+    "cover_days_min": 0,
+    "out_of_stock_n": 1,
+    "suppressed_n": 0,
+    "buybox_low_n": 0
+   },
+   "currency": "USD",
+   "series": [
+    {
+     "d": "2026-12-03",
+     "sales": 5865.28,
+     "spend": 583.03,
+     "ad_sales": 2082.54
+    },
+    {
+     "d": "2026-12-04",
+     "sales": 5424.64,
+     "spend": 639.8,
+     "ad_sales": 2297.54
+    },
+    {
+     "d": "2026-12-05",
+     "sales": 6222.5,
+     "spend": 592.45,
+     "ad_sales": 2298.99
+    },
+    {
+     "d": "2026-12-06",
+     "sales": 6790.36,
+     "spend": 701.81,
+     "ad_sales": 2599.14
+    },
+    {
+     "d": "2026-12-07",
+     "sales": 6808.46,
+     "spend": 753.7,
+     "ad_sales": 2691.75
+    },
+    {
+     "d": "2026-12-08",
+     "sales": 6160.22,
+     "spend": 621.17,
+     "ad_sales": 2348.04
+    },
+    {
+     "d": "2026-12-09",
+     "sales": 6255.33,
+     "spend": 587.29,
+     "ad_sales": 2244.38
+    },
+    {
+     "d": "2026-12-10",
+     "sales": 6712.08,
+     "spend": 669.71,
+     "ad_sales": 2493.41
+    },
+    {
+     "d": "2026-12-11",
+     "sales": 4439.45,
+     "spend": 477.55,
+     "ad_sales": 1627.47
+    },
+    {
+     "d": "2026-12-12",
+     "sales": 5267.33,
+     "spend": 564.31,
+     "ad_sales": 2128.78
+    },
+    {
+     "d": "2026-12-13",
+     "sales": 5027.16,
+     "spend": 456.86,
+     "ad_sales": 1835.76
+    },
+    {
+     "d": "2026-12-14",
+     "sales": 4645.57,
+     "spend": 535.78,
+     "ad_sales": 1934.76
+    },
+    {
+     "d": "2026-12-15",
+     "sales": 5175.2,
+     "spend": 559.24,
+     "ad_sales": 1983.72
+    },
+    {
+     "d": "2026-12-16",
+     "sales": 4706.53,
+     "spend": 450.81,
+     "ad_sales": 1871.39
+    }
+   ],
+   "normal": {
+    "sales": {
+     "lo": 5306.54,
+     "hi": 7250.04
+    },
+    "spend": {
+     "lo": 512.36,
+     "hi": 774.73
+    }
+   },
+   "top_skus": [
+    {
+     "asin": "B0FH7C3NV5",
+     "sku": "HP-THROW-LIN",
+     "units_7d": 89,
+     "units_rate_28d": 36.2,
+     "sales_28d": 59769.35,
+     "fulfillable": 0,
+     "cover_days": 0,
+     "buybox_pct": 97
+    },
+    {
+     "asin": "B0FH7C6RT2",
+     "sku": "HP-BATHMAT-BAM",
+     "units_7d": 352,
+     "units_rate_28d": 50.2,
+     "sales_28d": 42190.13,
+     "fulfillable": 2763,
+     "cover_days": 55,
+     "buybox_pct": 95
+    },
+    {
+     "asin": "B0FH7D2XK8",
+     "sku": "HP-BASKET-WOV",
+     "units_7d": 217,
+     "units_rate_28d": 30.9,
+     "sales_28d": 29884.68,
+     "fulfillable": 1083,
+     "cover_days": 35,
+     "buybox_pct": 99
+    },
+    {
+     "asin": "B0FH7D7JM4",
+     "sku": "HP-CURTAIN-BLK",
+     "units_7d": 136,
+     "units_rate_28d": 19.4,
+     "sales_28d": 22852.99,
+     "fulfillable": 1457,
+     "cover_days": 75,
+     "buybox_pct": 98
+    },
+    {
+     "asin": "B0FH7E1QS1",
+     "sku": "HP-TOWEL-COT",
+     "units_7d": 93,
+     "units_rate_28d": 13.2,
+     "sales_28d": 14063.38,
+     "fulfillable": 357,
+     "cover_days": 27,
+     "buybox_pct": 96
+    }
+   ],
+   "activities": [
+    {
+     "ts": "2026-12-16T19:20:00Z",
+     "actor": "Leo Martins",
+     "surface": "Seller Central",
+     "summary": "Sent a 600-unit inbound shipment of the linen throw (arrives about Dec 22)"
+    },
+    {
+     "ts": "2026-12-14T18:00:00Z",
+     "actor": "Leo Martins",
+     "surface": "Amazon Ads",
+     "summary": "Paused 3 campaigns advertising the linen throw"
+    },
+    {
+     "ts": "2026-12-11T16:45:00Z",
+     "actor": "Leo Martins",
+     "surface": "Seller Central",
+     "summary": "Ended the Lightning Deal on the bath mat early"
+    }
+   ],
+   "upcoming": [
+    {
+     "ts": "2026-12-22",
+     "end_ts": null,
+     "label": "Inbound shipment of the linen throw due"
+    }
+   ],
+   "note": {
+    "ts": "2026-12-15T21:00:00Z",
+    "actor": "Leo Martins",
+    "text": "Linen throw stocked out on Dec 14. Inbound is booked; keep its campaigns paused until it is receiving."
+   },
+   "health": {
+    "status": "Healthy",
+    "summary": "Order defect rate 0.4%. One listing policy warning closed on Dec 2.",
+    "checked_at": "2026-12-16T13:00:00Z"
+   },
+   "suppressed": [],
+   "suppressed_checked_at": "2026-12-16T13:00:00Z"
+  },
+  {
+   "seller_id": "104",
+   "brand_slug": "harbor-pine",
+   "brand_name": "Harbor & Pine",
+   "account_name": "Harbor & Pine (Vendor)",
+   "marketplace": "US",
+   "account_type": "VC",
+   "managers": [
+    "Leo Martins",
+    "Maya Chen"
+   ],
+   "severity": 0,
+   "alert_count": 0,
+   "through": {
+    "ads": "2026-12-16",
+    "retail": "2026-12-16",
+    "inventory": "2026-12-16"
+   },
+   "stale": {
+    "ads": false,
+    "retail": false,
+    "inventory": false
+   },
+   "kpis": {
+    "sales_7d": 32507.79,
+    "sales_prev_7d": 29849.95,
+    "sales_vs_normal": "above",
+    "spend_7d": 2149.16,
+    "ad_sales_7d": 9620.72,
+    "acos_7d": 22.3,
+    "acos_target": 30,
+    "acos_target_source": "config",
+    "tacos_7d": 6.6,
+    "cover_days_min": 34,
+    "out_of_stock_n": 0,
+    "suppressed_n": 0,
+    "buybox_low_n": 0
+   },
+   "currency": "USD",
+   "series": [
+    {
+     "d": "2026-12-03",
+     "sales": 3921.29,
+     "spend": 231.52,
+     "ad_sales": 1064.53
+    },
+    {
+     "d": "2026-12-04",
+     "sales": 3724.91,
+     "spend": 278.14,
+     "ad_sales": 1184.76
+    },
+    {
+     "d": "2026-12-05",
+     "sales": 4491.55,
+     "spend": 258.62,
+     "ad_sales": 1396.13
+    },
+    {
+     "d": "2026-12-06",
+     "sales": 4295.93,
+     "spend": 291.12,
+     "ad_sales": 1307.19
+    },
+    {
+     "d": "2026-12-07",
+     "sales": 4439.73,
+     "spend": 294.18,
+     "ad_sales": 1361.8
+    },
+    {
+     "d": "2026-12-08",
+     "sales": 4497.3,
+     "spend": 259.88,
+     "ad_sales": 1244.44
+    },
+    {
+     "d": "2026-12-09",
+     "sales": 4479.24,
+     "spend": 284.2,
+     "ad_sales": 1295.1
+    },
+    {
+     "d": "2026-12-10",
+     "sales": 4176.78,
+     "spend": 277.85,
+     "ad_sales": 1247.54
+    },
+    {
+     "d": "2026-12-11",
+     "sales": 4349.87,
+     "spend": 278.27,
+     "ad_sales": 1310.07
+    },
+    {
+     "d": "2026-12-12",
+     "sales": 4468.53,
+     "spend": 251.5,
+     "ad_sales": 1172.1
+    },
+    {
+     "d": "2026-12-13",
+     "sales": 5113.43,
+     "spend": 328.26,
+     "ad_sales": 1492.85
+    },
+    {
+     "d": "2026-12-14",
+     "sales": 5433.74,
+     "spend": 399.02,
+     "ad_sales": 1663.95
+    },
+    {
+     "d": "2026-12-15",
+     "sales": 4543.22,
+     "spend": 285.23,
+     "ad_sales": 1238.89
+    },
+    {
+     "d": "2026-12-16",
+     "sales": 4422.22,
+     "spend": 329.03,
+     "ad_sales": 1495.32
+    }
+   ],
+   "normal": {
+    "sales": {
+     "lo": 3607.75,
+     "hi": 4738.17
+    },
+    "spend": {
+     "lo": 226.3,
+     "hi": 327.05
+    }
+   },
+   "top_skus": [
+    {
+     "asin": "B0FH8A1LP6",
+     "sku": "HP-VASE-SET",
+     "units_7d": 207,
+     "units_rate_28d": 29.6,
+     "sales_28d": 39726.61,
+     "fulfillable": 1005,
+     "cover_days": 34,
+     "buybox_pct": 100
+    },
+    {
+     "asin": "B0FH8A4GZ3",
+     "sku": "HP-THROW-WOOL",
+     "units_7d": 89,
+     "units_rate_28d": 12.7,
+     "sales_28d": 28042.31,
+     "fulfillable": 697,
+     "cover_days": 55,
+     "buybox_pct": 100
+    },
+    {
+     "asin": "B0FH8B2YC9",
+     "sku": "HP-CANDLE-3",
+     "units_7d": 155,
+     "units_rate_28d": 22.2,
+     "sales_28d": 19863.3,
+     "fulfillable": 1441,
+     "cover_days": 65,
+     "buybox_pct": 98
+    }
+   ],
+   "activities": [
+    {
+     "ts": "2026-12-15T15:00:00Z",
+     "actor": "Maya Chen",
+     "surface": "Vendor Central",
+     "summary": "Confirmed purchase order for 1,200 units of the vase set"
+    }
+   ],
+   "upcoming": [],
+   "note": null,
+   "health": null,
+   "suppressed": [],
+   "suppressed_checked_at": "2026-12-16T13:00:00Z"
+  },
+  {
+   "seller_id": "105",
+   "brand_slug": "copperleaf-kitchen",
+   "brand_name": "Copperleaf Kitchen",
+   "account_name": "Copperleaf Kitchen",
+   "marketplace": "US",
+   "account_type": "SC",
+   "managers": [
+    "Priya Nair"
+   ],
+   "severity": 1,
+   "alert_count": 2,
+   "through": {
+    "ads": "2026-12-16",
+    "retail": "2026-12-16",
+    "inventory": "2026-12-16"
+   },
+   "stale": {
+    "ads": false,
+    "retail": false,
+    "inventory": false
+   },
+   "kpis": {
+    "sales_7d": 40969.15,
+    "sales_prev_7d": 39017.61,
+    "sales_vs_normal": "above",
+    "spend_7d": 4756.8,
+    "ad_sales_7d": 16308.92,
+    "acos_7d": 29.2,
+    "acos_target": 30,
+    "acos_target_source": "default",
+    "tacos_7d": 11.6,
+    "cover_days_min": 48,
+    "out_of_stock_n": 0,
+    "suppressed_n": 1,
+    "buybox_low_n": 1
+   },
+   "currency": "USD",
+   "series": [
+    {
+     "d": "2026-12-03",
+     "sales": 5479.04,
+     "spend": 663.99,
+     "ad_sales": 2248.31
+    },
+    {
+     "d": "2026-12-04",
+     "sales": 5123.99,
+     "spend": 565.5,
+     "ad_sales": 1953.24
+    },
+    {
+     "d": "2026-12-05",
+     "sales": 5540.77,
+     "spend": 619.33,
+     "ad_sales": 2038.9
+    },
+    {
+     "d": "2026-12-06",
+     "sales": 5905.7,
+     "spend": 671.27,
+     "ad_sales": 2417.1
+    },
+    {
+     "d": "2026-12-07",
+     "sales": 6076.35,
+     "spend": 625.92,
+     "ad_sales": 2178.89
+    },
+    {
+     "d": "2026-12-08",
+     "sales": 5521.42,
+     "spend": 662.76,
+     "ad_sales": 2207.39
+    },
+    {
+     "d": "2026-12-09",
+     "sales": 5370.34,
+     "spend": 684.77,
+     "ad_sales": 2265.25
+    },
+    {
+     "d": "2026-12-10",
+     "sales": 5623.59,
+     "spend": 652.79,
+     "ad_sales": 2310.01
+    },
+    {
+     "d": "2026-12-11",
+     "sales": 5203.15,
+     "spend": 550.7,
+     "ad_sales": 1905.8
+    },
+    {
+     "d": "2026-12-12",
+     "sales": 5945.59,
+     "spend": 709.21,
+     "ad_sales": 2354.65
+    },
+    {
+     "d": "2026-12-13",
+     "sales": 6386.5,
+     "spend": 762.99,
+     "ad_sales": 2530.74
+    },
+    {
+     "d": "2026-12-14",
+     "sales": 6180.58,
+     "spend": 727.04,
+     "ad_sales": 2392.95
+    },
+    {
+     "d": "2026-12-15",
+     "sales": 5984.31,
+     "spend": 676.57,
+     "ad_sales": 2413.99
+    },
+    {
+     "d": "2026-12-16",
+     "sales": 5645.43,
+     "spend": 677.5,
+     "ad_sales": 2400.78
+    }
+   ],
+   "normal": {
+    "sales": {
+     "lo": 4685.85,
+     "hi": 6006.09
+    },
+    "spend": {
+     "lo": 512.46,
+     "hi": 720.51
+    }
+   },
+   "top_skus": [
+    {
+     "asin": "B0FC2M8TA4",
+     "sku": "CK-SKILLET-10",
+     "units_7d": 283,
+     "units_rate_28d": 40.4,
+     "sales_28d": 50893.63,
+     "fulfillable": 1939,
+     "cover_days": 48,
+     "buybox_pct": 61
+    },
+    {
+     "asin": "B0FC2N3VE7",
+     "sku": "CK-PREP-GLASS",
+     "units_7d": 249,
+     "units_rate_28d": 35.6,
+     "sales_28d": 35924.92,
+     "fulfillable": 2210,
+     "cover_days": 62,
+     "buybox_pct": 99
+    },
+    {
+     "asin": "B0FC2N9BW2",
+     "sku": "CK-BOARD-3PK",
+     "units_7d": 212,
+     "units_rate_28d": 30.3,
+     "sales_28d": 25446.82,
+     "fulfillable": 1909,
+     "cover_days": 63,
+     "buybox_pct": 98
+    },
+    {
+     "asin": "B0FC2P4KD5",
+     "sku": "CK-SPATULA-SET",
+     "units_7d": 243,
+     "units_rate_28d": 34.8,
+     "sales_28d": 19459.33,
+     "fulfillable": 2434,
+     "cover_days": 70,
+     "buybox_pct": 97
+    },
+    {
+     "asin": "B0FC2P8RJ1",
+     "sku": "CK-KETTLE-PO",
+     "units_7d": 55,
+     "units_rate_28d": 7.9,
+     "sales_28d": 11974.97,
+     "fulfillable": 523,
+     "cover_days": 66,
+     "buybox_pct": 99
+    }
+   ],
+   "activities": [
+    {
+     "ts": "2026-12-16T21:40:00Z",
+     "actor": "Priya Nair",
+     "surface": "Seller Central",
+     "summary": "Added item weight to the cutting board 3-pack listing"
+    },
+    {
+     "ts": "2026-12-15T17:05:00Z",
+     "actor": "Priya Nair",
+     "surface": "Amazon Ads",
+     "summary": "Moved $80 a day from SP - Spatula - Broad to SP - Skillet - Exact"
+    }
+   ],
+   "upcoming": [
+    {
+     "ts": "2026-12-19",
+     "end_ts": "2026-12-20",
+     "label": "Weekend deal on the glass prep set"
+    }
+   ],
+   "note": {
+    "ts": "2026-12-14T16:00:00Z",
+    "actor": "Priya Nair",
+    "text": "A reseller undercut us on the skillet by $3. The client does not want to match below $42."
+   },
+   "health": {
+    "status": "Healthy",
+    "summary": "Order defect rate 0.5%. No policy warnings.",
+    "checked_at": "2026-12-16T13:00:00Z"
+   },
+   "suppressed": [
+    {
+     "sku": "CK-BOARD-3PK",
+     "asin": "B0FC2N9BW2",
+     "reason": "Missing required attribute: item weight"
+    }
+   ],
+   "suppressed_checked_at": "2026-12-16T13:00:00Z"
+  },
+  {
+   "seller_id": "106",
+   "brand_slug": "copperleaf-kitchen",
+   "brand_name": "Copperleaf Kitchen",
+   "account_name": "Copperleaf Kitchen UK",
+   "marketplace": "UK",
+   "account_type": "SC",
+   "managers": [],
+   "severity": 2,
+   "alert_count": 2,
+   "through": {
+    "ads": "2026-12-12",
+    "retail": "2026-12-16",
+    "inventory": "2026-12-16"
+   },
+   "stale": {
+    "ads": true,
+    "retail": false,
+    "inventory": false
+   },
+   "kpis": {
+    "sales_7d": 10802.41,
+    "sales_prev_7d": 10584.18,
+    "sales_vs_normal": "within",
+    "spend_7d": 1301.88,
+    "ad_sales_7d": 4192.35,
+    "acos_7d": 31.1,
+    "acos_target": 30,
+    "acos_target_source": "default",
+    "tacos_7d": 12.1,
+    "cover_days_min": 9,
+    "out_of_stock_n": 0,
+    "suppressed_n": 0,
+    "buybox_low_n": 0
+   },
+   "currency": "GBP",
+   "series": [
+    {
+     "d": "2026-12-03",
+     "sales": 1413.29,
+     "spend": 183.8,
+     "ad_sales": 543.88
+    },
+    {
+     "d": "2026-12-04",
+     "sales": 1395.54,
+     "spend": 169.4,
+     "ad_sales": 507.82
+    },
+    {
+     "d": "2026-12-05",
+     "sales": 1574.13,
+     "spend": 181.17,
+     "ad_sales": 553.84
+    },
+    {
+     "d": "2026-12-06",
+     "sales": 1647.92,
+     "spend": 196.94,
+     "ad_sales": 623.38
+    },
+    {
+     "d": "2026-12-07",
+     "sales": 1557.12,
+     "spend": 182.92,
+     "ad_sales": 589.49
+    },
+    {
+     "d": "2026-12-08",
+     "sales": 1584.22,
+     "spend": 206.31,
+     "ad_sales": 677.19
+    },
+    {
+     "d": "2026-12-09",
+     "sales": 1411.96,
+     "spend": 187.43,
+     "ad_sales": 566.36
+    },
+    {
+     "d": "2026-12-10",
+     "sales": 1404.02,
+     "spend": 143.39,
+     "ad_sales": 485.91
+    },
+    {
+     "d": "2026-12-11",
+     "sales": 1562.06,
+     "spend": 202.97,
+     "ad_sales": 610.64
+    },
+    {
+     "d": "2026-12-12",
+     "sales": 1625.01,
+     "spend": 181.92,
+     "ad_sales": 639.38
+    },
+    {
+     "d": "2026-12-13",
+     "sales": 1749.45,
+     "spend": null,
+     "ad_sales": null
+    },
+    {
+     "d": "2026-12-14",
+     "sales": 1538.82,
+     "spend": null,
+     "ad_sales": null
+    },
+    {
+     "d": "2026-12-15",
+     "sales": 1528.58,
+     "spend": null,
+     "ad_sales": null
+    },
+    {
+     "d": "2026-12-16",
+     "sales": 1394.47,
+     "spend": null,
+     "ad_sales": null
+    }
+   ],
+   "normal": {
+    "sales": {
+     "lo": 1310.67,
+     "hi": 1783.07
+    },
+    "spend": {
+     "lo": 143.12,
+     "hi": 211.73
+    }
+   },
+   "top_skus": [
+    {
+     "asin": "B0FC5A2HN8",
+     "sku": "CK-SKILLET-UK",
+     "units_7d": 92,
+     "units_rate_28d": 13.2,
+     "sales_28d": 14726.24,
+     "fulfillable": 829,
+     "cover_days": 63,
+     "buybox_pct": 97
+    },
+    {
+     "asin": "B0FC5A7QM3",
+     "sku": "CK-SHARPEN-UK",
+     "units_7d": 104,
+     "units_rate_28d": 14.9,
+     "sales_28d": 10394.99,
+     "fulfillable": 134,
+     "cover_days": 9,
+     "buybox_pct": 97
+    },
+    {
+     "asin": "B0FC5B3TX6",
+     "sku": "CK-BOARD-UK",
+     "units_7d": 71,
+     "units_rate_28d": 10.1,
+     "sales_28d": 7363.12,
+     "fulfillable": 455,
+     "cover_days": 45,
+     "buybox_pct": 96
+    }
+   ],
+   "activities": [
+    {
+     "ts": "2026-12-08T11:00:00Z",
+     "actor": "Priya Nair",
+     "surface": "Amazon Ads",
+     "summary": "Set a £60 daily budget on SP - Skillet - Exact"
+    }
+   ],
+   "upcoming": [
+    {
+     "ts": "2026-12-26",
+     "end_ts": "2026-12-31",
+     "label": "Boxing Day sale"
+    }
+   ],
+   "note": null,
+   "health": {
+    "status": "Healthy",
+    "summary": "Late shipment rate 2.1%. No policy warnings.",
+    "checked_at": "2026-12-15T13:00:00Z"
+   },
+   "suppressed": [],
+   "suppressed_checked_at": "2026-12-15T13:00:00Z"
+  }
+ ],
+ "alerts": [
+  {
+   "id": "a-101-acos",
+   "seller_id": "101",
+   "brand_slug": "northfield-pantry",
+   "account_name": "Northfield Foods Co.",
+   "marketplace": "US",
+   "rule": "acos_over_target",
+   "severity": 2,
+   "title": "ACoS 42% against a 28% target",
+   "detail": "ACoS has been 5 points or more over target for 7 days running. About $1,936 went to ad spend above target in that time.",
+   "money_at_stake": 1936,
+   "money_basis": "spent over target, 7 days",
+   "opened_on": "2026-12-12",
+   "acted_on": null,
+   "explained_by": null,
+   "prompt": "Using MixShift, find what pushed Northfield Pantry US ACoS to 41% against its 28% target over the last 7 days. List the campaigns, keywords and search terms with the most spend over target, and suggest bid changes.",
+   "currency": "USD"
+  },
+  {
+   "id": "a-101-spend",
+   "seller_id": "101",
+   "brand_slug": "northfield-pantry",
+   "account_name": "Northfield Foods Co.",
+   "marketplace": "US",
+   "rule": "spend_spike",
+   "severity": 1,
+   "title": "Ad spend at 172% of normal",
+   "detail": "Ad spend for the last 3 days is well above the normal range for this account.",
+   "money_at_stake": 1059,
+   "money_basis": "above normal spend, 3 days",
+   "opened_on": "2026-12-15",
+   "acted_on": {
+    "ts": "2026-12-16T22:05:00Z",
+    "actor": "Maya Chen",
+    "summary": "Lowered bids on 6 keywords in SP - Granola - Exact"
+   },
+   "explained_by": {
+    "label": "Holiday push: gift sets (Dec 10 to Dec 24)"
+   },
+   "prompt": "Using MixShift, show which Northfield Pantry US campaigns and keywords drove ad spend above normal in the last 3 days, compared with their usual day.",
+   "currency": "USD"
+  },
+  {
+   "id": "a-103-oos",
+   "seller_id": "103",
+   "brand_slug": "harbor-pine",
+   "account_name": "Harbor & Pine Home",
+   "marketplace": "US",
+   "rule": "out_of_stock",
+   "severity": 2,
+   "title": "Out of stock: linen throw blanket",
+   "detail": "HP-THROW-LIN is this account's best seller and has had no fulfillable units since Dec 14. It usually sells about 36 units a day.",
+   "money_at_stake": 14942,
+   "money_basis": "a week of sales",
+   "opened_on": "2026-12-14",
+   "acted_on": {
+    "ts": "2026-12-16T19:20:00Z",
+    "actor": "Leo Martins",
+    "summary": "Sent a 600-unit inbound shipment (arrives about Dec 22)"
+   },
+   "explained_by": null,
+   "prompt": "Using MixShift, for Harbor & Pine US: show HP-THROW-LIN daily units for the last 28 days, its inbound shipments, and how many days of sales we lose before the shipment is receivable.",
+   "currency": "USD"
+  },
+  {
+   "id": "a-103-sales",
+   "seller_id": "103",
+   "brand_slug": "harbor-pine",
+   "account_name": "Harbor & Pine Home",
+   "marketplace": "US",
+   "rule": "sales_below_normal",
+   "severity": 1,
+   "title": "Sales 18% below normal",
+   "detail": "The last 7 days came in under the normal range for this account.",
+   "money_at_stake": 7975,
+   "money_basis": "below normal, 7 days",
+   "opened_on": "2026-12-15",
+   "acted_on": null,
+   "explained_by": {
+    "label": "Lightning Deal on the bath mat ended Dec 11"
+   },
+   "prompt": "Using MixShift, break down why Harbor & Pine US sales fell below normal over the last 7 days, by ASIN, traffic and conversion.",
+   "currency": "USD"
+  },
+  {
+   "id": "a-105-suppressed",
+   "seller_id": "105",
+   "brand_slug": "copperleaf-kitchen",
+   "account_name": "Copperleaf Kitchen",
+   "marketplace": "US",
+   "rule": "suppressed_listing",
+   "severity": 1,
+   "title": "Listing suppressed: cutting board 3-pack",
+   "detail": "CK-BOARD-3PK is hidden from search because a required attribute (item weight) is missing.",
+   "money_at_stake": 6362,
+   "money_basis": "a week of sales",
+   "opened_on": "2026-12-16",
+   "acted_on": {
+    "ts": "2026-12-16T21:40:00Z",
+    "actor": "Priya Nair",
+    "summary": "Added item weight; waiting for Amazon to re-index"
+   },
+   "explained_by": null,
+   "prompt": "Using MixShift, check whether Copperleaf Kitchen US listing CK-BOARD-3PK is still suppressed and what else Amazon flags on it.",
+   "currency": "USD"
+  },
+  {
+   "id": "a-105-buybox",
+   "seller_id": "105",
+   "brand_slug": "copperleaf-kitchen",
+   "account_name": "Copperleaf Kitchen",
+   "marketplace": "US",
+   "rule": "buybox_low",
+   "severity": 1,
+   "title": "Buy Box 61% on the 10 in skillet",
+   "detail": "Another seller holds the featured offer on CK-SKILLET-10 about 4 sessions in 10.",
+   "money_at_stake": 4962,
+   "money_basis": "sales without the Buy Box, 7 days",
+   "opened_on": "2026-12-13",
+   "acted_on": null,
+   "explained_by": null,
+   "prompt": "Using MixShift, show who holds the featured offer on Copperleaf Kitchen US CK-SKILLET-10, at what price, and how our Buy Box share moved over the last 14 days.",
+   "currency": "USD"
+  },
+  {
+   "id": "a-106-stopped",
+   "seller_id": "106",
+   "brand_slug": "copperleaf-kitchen",
+   "account_name": "Copperleaf Kitchen UK",
+   "marketplace": "UK",
+   "rule": "data_stopped",
+   "severity": 2,
+   "title": "Ads data stopped after Dec 12",
+   "detail": "No advertising data has arrived for this account since Dec 12. The Amazon Ads authorization may have expired. Sales and inventory data are current.",
+   "money_at_stake": null,
+   "money_basis": null,
+   "opened_on": "2026-12-14",
+   "acted_on": null,
+   "explained_by": null,
+   "prompt": "Using MixShift, check the Amazon Ads connection for Copperleaf Kitchen UK and tell me what I need to do to restart the ads data.",
+   "currency": "GBP"
+  },
+  {
+   "id": "a-106-cover",
+   "seller_id": "106",
+   "brand_slug": "copperleaf-kitchen",
+   "account_name": "Copperleaf Kitchen UK",
+   "marketplace": "UK",
+   "rule": "low_cover",
+   "severity": 1,
+   "title": "Low inventory: knife sharpener, 9 days of cover",
+   "detail": "CK-SHARPEN-UK has about 9 days of fulfillable stock at its 28-day sales rate.",
+   "money_at_stake": 2599,
+   "money_basis": "a week of sales",
+   "opened_on": "2026-12-15",
+   "acted_on": null,
+   "explained_by": null,
+   "prompt": "Using MixShift, for Copperleaf Kitchen UK: show CK-SHARPEN-UK days of cover, inbound shipments and a suggested reorder quantity for 45 days of cover.",
+   "currency": "GBP"
+  }
+ ],
+ "rules": [
+  {
+   "brand_slug": "copperleaf-kitchen",
+   "brand_name": "Copperleaf Kitchen",
+   "fields": [
+    {
+     "id": "acos_target",
+     "label": "ACoS target",
+     "value": "30% (placeholder until the brand sets one)",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "acos_alert",
+     "label": "ACoS alert",
+     "value": "5 points over target, 3 days running",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "spend_spike",
+     "label": "Ad spend spike",
+     "value": "150% of normal; Act today at 200%",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "sales_drop",
+     "label": "Sales below normal",
+     "value": "15% under the normal range",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "cover_days",
+     "label": "Low inventory",
+     "value": "Under 14 days of cover",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "buybox_floor",
+     "label": "Buy Box floor",
+     "value": "Under 70% of sessions",
+     "source": "set",
+     "set_by": "Priya Nair",
+     "set_at": "2026-12-11"
+    },
+    {
+     "id": "top_skus",
+     "label": "Top sellers checked",
+     "value": "Top 5 by 28-day sales",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "health_check",
+     "label": "Account health and suppressed listings",
+     "value": "Checked each daily run",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    }
+   ],
+   "change_prompt_examples": [
+    "Set the ACoS target for Copperleaf Kitchen to 32%",
+    "For Copperleaf Kitchen UK, only flag low inventory under 10 days of cover"
+   ]
+  },
+  {
+   "brand_slug": "harbor-pine",
+   "brand_name": "Harbor & Pine",
+   "fields": [
+    {
+     "id": "acos_target",
+     "label": "ACoS target",
+     "value": "30%",
+     "source": "set",
+     "set_by": "Leo Martins",
+     "set_at": "2026-12-09"
+    },
+    {
+     "id": "acos_alert",
+     "label": "ACoS alert",
+     "value": "5 points over target, 3 days running",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "spend_spike",
+     "label": "Ad spend spike",
+     "value": "150% of normal; Act today at 200%",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "sales_drop",
+     "label": "Sales below normal",
+     "value": "15% under the normal range",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "cover_days",
+     "label": "Low inventory",
+     "value": "Under 21 days of cover (long inbound lead time)",
+     "source": "brand context",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "buybox_floor",
+     "label": "Buy Box floor",
+     "value": "Under 80% of sessions",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "top_skus",
+     "label": "Top sellers checked",
+     "value": "Top 5 by 28-day sales",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "health_check",
+     "label": "Account health and suppressed listings",
+     "value": "Checked each daily run",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    }
+   ],
+   "change_prompt_examples": [
+    "Raise the Harbor & Pine ad spend spike alert to 175% of normal",
+    "Stop flagging Buy Box for the Harbor & Pine vendor account"
+   ]
+  },
+  {
+   "brand_slug": "northfield-pantry",
+   "brand_name": "Northfield Pantry",
+   "fields": [
+    {
+     "id": "acos_target",
+     "label": "ACoS target",
+     "value": "28%",
+     "source": "brand context",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "acos_alert",
+     "label": "ACoS alert",
+     "value": "5 points over target, 3 days running",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "spend_spike",
+     "label": "Ad spend spike",
+     "value": "150% of normal; Act today at 200%",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "sales_drop",
+     "label": "Sales below normal",
+     "value": "15% under the normal range",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "cover_days",
+     "label": "Low inventory",
+     "value": "Under 14 days of cover",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "buybox_floor",
+     "label": "Buy Box floor",
+     "value": "Under 80% of sessions",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "top_skus",
+     "label": "Top sellers checked",
+     "value": "Top 5 by 28-day sales",
+     "source": "default",
+     "set_by": null,
+     "set_at": null
+    },
+    {
+     "id": "health_check",
+     "label": "Account health and suppressed listings",
+     "value": "Checked Mondays and on request",
+     "source": "set",
+     "set_by": "Maya Chen",
+     "set_at": "2026-12-07"
+    }
+   ],
+   "change_prompt_examples": [
+    "Let Northfield Pantry run at up to 35% ACoS until Dec 24",
+    "Flag Northfield Pantry sales drops only when they are 20% under normal"
+   ]
+  }
+ ]
+}

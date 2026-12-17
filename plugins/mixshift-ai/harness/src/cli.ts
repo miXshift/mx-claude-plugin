@@ -97,6 +97,7 @@ import { registerDemoCommand } from './commands/demo.js';
 import { registerShareSkillCommand } from './commands/share-skill.js';
 import { registerContextCommands } from './commands/context.js';
 import { registerTimelineCommands } from './commands/timeline.js';
+import { registerPortfolioCommands } from './commands/portfolio.js';
 import { registerTaskCommands } from './commands/task.js';
 import { applyExitOverride, handleTopLevelError } from './lib/cli/top-level-error.js';
 // The invocation's own data dir (mx-ops#99): see lib/telemetry/effective-data-dir.ts.
@@ -175,6 +176,7 @@ registerDemoCommand(program);
 registerShareSkillCommand(program);
 registerContextCommands(program);
 registerTimelineCommands(program);
+registerPortfolioCommands(program);
 registerTaskCommands(program);
 
 // Without an override, commander's own usage errors (unknown option, missing

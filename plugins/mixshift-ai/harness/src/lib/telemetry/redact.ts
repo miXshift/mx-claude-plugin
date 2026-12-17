@@ -300,7 +300,7 @@ const LABELS_SUBCOMMANDS = new Set(['state', 'fields', 'get', 'search', 'drift',
 const OTHER_TOP_LEVEL_COMMANDS = new Set([
   'profile', 'auth', 'brand', 'validate', 'prefetch', 'render', 'sidecar', 'ui', 'data', 'feedback', 'welcome', 'version', 'whatsnew',
   'update-actions', 'telemetry', 'skill', 'amazon', 'ads', 'dsp', 'walmart', 'shelf', 'intelligence', 'forecast', 'report', 'doctor',
-  'guide', 'demo', 'share-skill', 'context', 'timeline', 'task', 'help', 'cli',
+  'guide', 'demo', 'share-skill', 'context', 'timeline', 'task', 'help', 'cli', 'portfolio',
 ]);
 
 /** Root flags that take no value, and the root flags that do. */
