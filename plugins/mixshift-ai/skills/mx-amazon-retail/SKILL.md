@@ -19,6 +19,12 @@ metadata:
   version: "0.5.3"
   author: "MixShift"
 trigger_phrases:
+  - edit a listing
+  - update listing bullets
+  - change backend keywords
+  - fix the item highlight
+  - update nutrition facts on a listing
+  - remove a diet tag from a listing
   - look up an asin
   - catalog lookup
   - get the title for these asins
@@ -717,10 +723,11 @@ after they approve that diff:
 3. Preview (the default, nothing is sent to Amazon):
    `mixshift amazon call listings.patch_listings_item --path sku=<SKU> --change-set-file <file>`.
    The preview returns `changeSetId`, `changeSetHash` and `expiresAt` (a
-   preview is good for 24 hours), and per SKU the listing's `beforeState`, the
-   `patchOps` it would send and Amazon's validation `issues`, plus any
-   `warnings`. There is no ready-made diff: build the before/after from
-   `beforeState` and `patchOps`, and show it with the issues.
+   preview is good for 24 hours), and per SKU the listing's `beforeState`,
+   `patchOps` (the op names used, such as `replace`) and Amazon's validation
+   `issues`, plus any `warnings`. There is no ready-made diff: build the
+   before/after from `beforeState` and the change set you wrote, and show it
+   with the issues.
 4. After they approve, commit that exact preview:
    `mixshift amazon call listings.patch_listings_item --path sku=<SKU> --commit --change-set-id <id> --approved-change-set-hash <hash>`,
    with the id and hash from the preview. A commit sends the previewed change
