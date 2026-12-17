@@ -75,6 +75,8 @@ export function fitInterpretation(eventId: string, text: string): { text: string
   let head = text.slice(0, room);
   const lastSpace = head.search(/\s\S*$/);
   if (lastSpace > room * 0.8) head = head.slice(0, lastSpace);
+  // Never end on half of a surrogate pair: the server stores JSON, which rejects an unpaired surrogate.
+  head = head.replace(/[\uD800-\uDBFF]$/, '');
   const fitted = `${head.trimEnd()}${pointer}`;
   return { text: fitted.slice(0, MAX_INTERPRETATION_CHARS), shortened: true };
 }
