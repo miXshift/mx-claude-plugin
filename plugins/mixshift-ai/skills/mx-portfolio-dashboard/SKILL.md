@@ -76,7 +76,11 @@ reading); `--new` starts a fresh run; `--no-timeline-writes` skips the timeline 
 1. If `<folder>/artifact.json` already exists, the dashboard is already set up: give the user its link
    and run Flow B instead. Create a second artifact only when the user asks for a new page, and say the
    old link stops updating.
-   Otherwise, say what will happen: about 2 to 10 minutes for the first build, then a link to share.
+   Otherwise, ask whether someone on the team already set one up. One dashboard serves the whole
+   organization: the person who set it up keeps it updated, and everyone else opens their link. A second
+   one pulls the same Amazon reports again and writes a second set of stock-out notes to the timeline. If
+   a teammate already has one, tell the user to open that link (and to add their own brands, step 9), and
+   stop. Otherwise, say what will happen: about 2 to 10 minutes for the first build, then a link to share.
 2. Pick the folder. If the user will schedule the refresh (most will), set up the scheduled task's
    anchor folder with `mx-scheduled-task` first and use `<anchor>/portfolio`; otherwise use the
    default (leave out `--out`).
@@ -92,7 +96,8 @@ reading); `--new` starts a fresh run; `--no-timeline-writes` skips the timeline 
    new one.
 6. Give the user the link. Tell them to share it with their organization from the page's Share menu on
    claude.ai (you cannot change who can see it). Each teammate opens it signed in to their own Claude
-   account in the organization.
+   account in the organization. Teammates only open the link: the page updates itself for everyone, and
+   only the person who set it up refreshes it.
 7. Offer the daily refresh, and set it up with `mx-scheduled-task` using the Flow B steps (with the same
    `--out` folder) as the task instructions. Suggest one run early in the team's working morning. A
    desktop scheduled task runs only while the computer is on and the Claude app is open.
@@ -106,19 +111,23 @@ reading); `--new` starts a fresh run; `--no-timeline-writes` skips the timeline 
 
 1. In a scheduled run, first run the task's MixShift preflight (Step 0 that `mx-scheduled-task` puts at
    the top of every task) and export the `MIXSHIFT_DATA_DIR` it prints, so the CLI uses the anchor
-   folder's sign-in and brand list. Then run `mixshift portfolio snapshot --json --out <folder>` until
-   `"status":"complete"` (at most 40 calls). On `"busy"`, wait and retry as above. On `"status":"error"`, stop and report (see above).
-2. Read `<folder>/artifact.json`. If it is missing, stop and say the dashboard has not been set up yet
-   (or that this task's folder is not the one used at setup); a refresh never creates a new artifact.
-3. Get the artifact's current state (its live version and who it is shared with) from your artifact
+   folder's sign-in and brand list.
+2. Read `<folder>/artifact.json` before building anything. If it is missing, stop: do not run the
+   snapshot (it pulls two Amazon reports for every account) and never create an artifact. In a chat, say
+   that the dashboard is kept up to date by the person who set it up, so a teammate only opens the link
+   they shared; to set up a dashboard of their own, they say "set up the portfolio dashboard". In a
+   scheduled run, say this task's folder is not the one used at setup.
+3. Run `mixshift portfolio snapshot --json --out <folder>` until `"status":"complete"` (at most 40
+   calls). On `"busy"`, wait and retry as above. On `"status":"error"`, stop and report (see above).
+4. Get the artifact's current state (its live version and who it is shared with) from your artifact
    tools. Republishing must name the live version as the base, and must state the sharing mode when the
    page is shared with the organization.
-4. Read `site/data.json` (and `site/index.html` when it will be sent), then republish to that artifact:
+5. Read `site/data.json` (and `site/index.html` when it will be sent), then republish to that artifact:
    `data.json` only, plus `index.html` when the snapshot's `page_sha256` differs from the one in
    `artifact.json`. With `"mode": "inline"`, rebuild and republish the single page as in the inline
    fallback.
-5. On success, write the new version and the `page_sha256` you published back to `artifact.json`.
-6. Report in one line: the counts, the link, and any warning. If publishing failed, say so and why;
+6. On success, write the new version and the `page_sha256` you published back to `artifact.json`.
+7. Report in one line: the counts, the link, and any warning. If publishing failed, say so and why;
    the data is saved in the folder and the next refresh publishes it.
 
 ## Flow C: change a dashboard rule
