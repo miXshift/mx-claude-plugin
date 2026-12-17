@@ -368,6 +368,11 @@ function renderLiteralBlockBody(text: string, col: number): string {
     .join('\n');
 }
 
+/** True when a block header (`|2-`, `>-1`, ...) sets an explicit indent; a digit in a trailing comment does not count. */
+function hasExplicitIndent(header: string): boolean {
+  return /[|>][+-]?\d/.test(header.split('#')[0] ?? '');
+}
+
 /** Column of a node's first character within its line. */
 function columnOf(src: string, pos: number): number {
   return pos - lineStart(src, pos);
@@ -440,7 +445,7 @@ function spliceOp(src: string, op: ProposalOp): string {
         if (typeof op.value !== 'string') throw new SpliceError(`${op.path} is a text block; set it to text`);
         // Replace the body, keep a literal header.
         const header = src.slice(start, afterLine(src, start));
-        if (/\d/.test(header)) throw new SpliceError(`${op.path} uses an explicit block indent this command does not edit`);
+        if (hasExplicitIndent(header)) throw new SpliceError(`${op.path} uses an explicit block indent this command does not edit`);
         const bodyStart = afterLine(src, start);
         const bodyCol = blockBodyColumn(src, bodyStart, valueEnd, loc.pair ? columnOf(src, rangeOf(loc.pair.key as YamlNode)[0]) + 2 : 2);
         const newBody = `${renderLiteralBlockBody(op.value, bodyCol)}\n`;
@@ -519,10 +524,35 @@ function spliceOp(src: string, op: ProposalOp): string {
       if (!isScalar(loc.node)) throw new SpliceError(`${op.path} is not text in the file`);
       const sc = loc.node as Scalar;
       const [start, valueEnd] = rangeOf(loc.node);
-      if (sc.type === 'BLOCK_FOLDED') throw new SpliceError(`${op.path} is a folded (>) block; append_note supports | blocks and single-line text`);
+      if (sc.type === 'BLOCK_FOLDED') {
+        // A folded block joins single line breaks into spaces, so the note goes in as its own
+        // paragraph: a blank line, then each note line separated by a blank line (which folding
+        // turns back into one line break). That parses to appendParagraph(old, text); the
+        // round-trip check in planProposal refuses anything that does not.
+        const header = src.slice(start, afterLine(src, start));
+        if (hasExplicitIndent(header)) throw new SpliceError(`${op.path} uses an explicit block indent this command does not edit`);
+        if (text.split('\n').some((l) => /^\s/.test(l))) {
+          throw new SpliceError(`${op.path} is a folded (>) block; a note line that starts with a space cannot be added to it, use set`);
+        }
+        const bodyStart = afterLine(src, start);
+        const body = src.slice(bodyStart, valueEnd);
+        const lastContent = body.search(/\S\s*$/);
+        if (lastContent === -1) throw new SpliceError(`${op.path} is an empty block`);
+        const keyCol = loc.pair ? columnOf(src, rangeOf(loc.pair.key as YamlNode)[0]) : 0;
+        const col = blockBodyColumn(src, bodyStart, valueEnd, keyCol + 2);
+        const pos = afterLine(src, bodyStart + lastContent + 1);
+        // Folding turns a run of k+1 line breaks into k, so each run of k breaks in the
+        // note is written as k+1.
+        const folded = text
+          .split('\n')
+          .map((l) => (l.length === 0 ? '' : ' '.repeat(col) + l))
+          .join('\n')
+          .replace(/\n+/g, (run) => `${run}\n`);
+        return insertAt(src, pos, `\n${folded}\n`);
+      }
       if (sc.type === 'BLOCK_LITERAL') {
         const header = src.slice(start, afterLine(src, start));
-        if (/\d/.test(header)) throw new SpliceError(`${op.path} uses an explicit block indent this command does not edit`);
+        if (hasExplicitIndent(header)) throw new SpliceError(`${op.path} uses an explicit block indent this command does not edit`);
         const bodyStart = afterLine(src, start);
         const body = src.slice(bodyStart, valueEnd);
         const lastContent = body.search(/\S\s*$/);

@@ -224,9 +224,44 @@ describe('planProposal: fails closed', () => {
     if (!r.ok) expect(r.reason).toBe('unreadable_yaml');
   });
 
-  it('refuses append_note on a folded block', () => {
-    const src = 'notes: >\n  folded text\n  here\n';
-    const r = planProposal(src, proposal([{ op: 'append_note', path: 'notes', text: 'more' }]));
+  it('appends a note to a folded (>-) block as a new paragraph', () => {
+    const src = 'a: 1\nnotes: >-\n  folded text\n  here\nb: 2\n';
+    const r = planProposal(src, proposal([{ op: 'append_note', path: 'notes', text: 'Dec 16: more.' }]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.content).toBe('a: 1\nnotes: >-\n  folded text\n  here\n\n  Dec 16: more.\nb: 2\n');
+    expect((parseYaml(r.content) as { notes: string }).notes).toBe('folded text here\nDec 16: more.');
+  });
+
+  it('appends to a folded (>) block in a list item, keeping the clip newline', () => {
+    const src = 'items:\n  - id: x\n    note: >\n      old line one\n      old line two\n  - id: y\n';
+    const r = planProposal(src, proposal([{ op: 'append_note', path: 'items[id=x].note', text: 'new one\nnew two' }]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const items = (parseYaml(r.content) as { items: { id: string; note?: string }[] }).items;
+    expect(items[0]!.note).toBe('old line one old line two\nnew one\nnew two\n');
+    expect(items[1]!.id).toBe('y');
+  });
+
+  it('keeps a blank line inside a multi-line note on a folded block', () => {
+    const src = 'notes: >\n  a\nk: 1\n';
+    const r = planProposal(src, proposal([{ op: 'append_note', path: 'notes', text: 'p1\n\np2' }]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((parseYaml(r.content) as { notes: string }).notes).toBe('a\np1\n\np2\n');
+  });
+
+  it('treats a digit in a block header comment as a comment, not an indent', () => {
+    const src = 'notes: > # 2026\n  a\n';
+    const r = planProposal(src, proposal([{ op: 'append_note', path: 'notes', text: 'b' }]));
+    expect(r.ok).toBe(true);
+    const explicit = planProposal('notes: >2\n  a\n', proposal([{ op: 'append_note', path: 'notes', text: 'b' }]));
+    expect(explicit.ok).toBe(false);
+  });
+
+  it('refuses a folded-block note line that starts with a space', () => {
+    const src = 'notes: >\n  folded text\n';
+    const r = planProposal(src, proposal([{ op: 'append_note', path: 'notes', text: '  indented' }]));
     expect(r.ok).toBe(false);
   });
 });
