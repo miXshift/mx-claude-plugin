@@ -24,13 +24,17 @@ import { pluginPath } from '../prefetch/plugin-root.js';
 import { extractCalibration } from '../calibration/manifest-schema.js';
 import { prepareConfirmation, applyConfirmation } from '../calibration/confirm-flow.js';
 import { createTimelineClient, listAllEvents } from '../timeline/client.js';
-import type { PostTimelineEventInput, PostTimelineEventResult, WireTimelineEvent } from '../timeline/types.js';
+import type { WireTimelineEvent } from '../timeline/types.js';
 import { loadCredentials, getValidAccessToken } from '../auth/credentials.js';
 import { intentHeader } from '../auth/intent.js';
 import * as amazon from '../amazon/reports.js';
 import { fetchWarehouse } from './queries.js';
 import { advanceReports, marketplaceIdFor, reportsComplete, type ReportJob, type ReportDeps } from './reports.js';
-import { planTransitions, postTransitions, type StakeTrack, type TransitionInput } from './timeline-events.js';
+import { flushTransitions, planTransitions, stageTransitions, type FlushDeps, type StakeTrack, type TransitionInput } from './timeline-events.js';
+
+/** Per call timeout for a timeline post or close, and the most calls one run makes. */
+const TIMELINE_POST_TIMEOUT_MS = 8_000;
+const TIMELINE_MAX_CALLS = 30;
 import {
   DEFAULT_CONFIG,
   RULE_IDS,
@@ -294,6 +298,8 @@ export function buildTimelineView(actions: WireTimelineEvent[], stakes: WireTime
     view.actions.set(e.brand_slug, list);
   }
   for (const e of stakes) {
+    // The dashboard's own stock-out and suppression events are not context: they must not soften its alerts.
+    if (Array.isArray(e.tags) && e.tags.includes('portfolio-dashboard')) continue;
     const start = Date.parse(e.ts);
     const end = e.end_ts ? Date.parse(e.end_ts) : null;
     const label = eventText(e);
@@ -505,7 +511,7 @@ export interface SnapshotOptions {
   /** Post stock-out and suppression events to the brand timeline (default true; off for dry runs). */
   timelineWrites?: boolean;
   /** Test injection for the timeline post. */
-  timelinePost?: (input: PostTimelineEventInput) => Promise<PostTimelineEventResult>;
+  timelineDeps?: FlushDeps;
   /** Injection points for tests. */
   now?: () => number;
   reportDeps?: Partial<ReportDeps>;
@@ -897,14 +903,24 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
             suppressed: sup && fresh(sup.checked_at, nowMs) ? sup : null,
           };
         });
-      const open = nextHistory.timeline_tracks ?? {};
-      const plan = planTransitions(open, inputs);
-      const client = opts.timelinePost ? null : createTimelineClient({ dataDirOverride: opts.dataDir });
-      const post = opts.timelinePost ?? ((input: PostTimelineEventInput) => client!.postEvent(input));
-      const res = await postTransitions(open, plan, post, run.run_id);
+      // Stage first and save it, so a run killed mid-post retries the same keys next time instead of opening new ones.
+      nextHistory.timeline_tracks = stageTransitions(nextHistory.timeline_tracks ?? {}, planTransitions(nextHistory.timeline_tracks ?? {}, inputs));
+      await writeJsonAtomic(historyPath, nextHistory);
+      const client = opts.timelineDeps ? null : createTimelineClient({ dataDirOverride: opts.dataDir });
+      const deps: FlushDeps = opts.timelineDeps ?? {
+        post: (input) => client!.postEvent(input, { timeoutMs: TIMELINE_POST_TIMEOUT_MS }),
+        corroborate: (id, input) => client!.corroborateEvent(id, input, { timeoutMs: TIMELINE_POST_TIMEOUT_MS }),
+        now,
+      };
+      // Within this call's budget (the data is already written), at most a few dozen calls a run.
+      const res = await flushTransitions(nextHistory.timeline_tracks, deps, run.run_id, {
+        deadlineMs: started + budget - 2_000,
+        maxCalls: TIMELINE_MAX_CALLS,
+      });
       nextHistory.timeline_tracks = res.open;
       timelineOutcome = { posted: res.posted, failed: res.failed, skipped: false };
-      if (res.failed) warnings.push(`${res.failed} stock-out or suppression event(s) could not be written to the brand timeline; they are retried on the next run.`);
+      if (res.failed) warnings.push(`${res.failed} stock-out or suppression event(s) could not be written to the brand timeline; retryable ones are tried again on the next run.`);
+      if (res.stopped) warnings.push('Some stock-out or suppression events wait for the next run (time or call limit reached).');
     }
     await writeJsonAtomic(historyPath, nextHistory);
     run.phase = 'complete';

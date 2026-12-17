@@ -171,7 +171,7 @@ paste into Claude to dig in.
 ## What it writes to the brand timeline
 
 A full refresh records when a top seller goes out of stock in FBA, or gets suppressed, as one event on
-that brand's timeline (source: system), and adds the end date when it comes back. The health check, the
+that brand's timeline (source: system), and adds the end date once it has been back for two readings. The health check, the
 monthly report and forecasting then see "out of stock Dec 12 to 15" without anyone logging it. Only top
 sellers, only from fresh data, one event per stock-out (a fixed key, so it is never posted twice). Data
 outages and account health stay off the timeline. A `--brand` look writes nothing; add

@@ -185,6 +185,42 @@ describe('runSnapshot, follow-ups', () => {
   });
 });
 
+describe('runSnapshot, timeline events', () => {
+  const withStockout = () => {
+    const w = warehouse();
+    w.skus = new Map([[1, [{ asin: 'B000000001', units_7d: 10, units_28d: 40, sales_28d: 800, buybox_7d: 95 }]]]) as never;
+    w.inventory = new Map([[1, { snap: '2026-12-16', byAsin: new Map([['B000000001', 0]]) }]]) as never;
+    return w;
+  };
+  const spyDeps = () => ({
+    post: vi.fn(async (_i: unknown) => ({ ok: true as const, id: 'ev-9' })),
+    corroborate: vi.fn(async () => ({ ok: true as const, event: {} as never, corroboration_id: 'c' })),
+    now: () => T,
+  });
+
+  it('a full run posts a top seller stock-out once and saves the track with its id', async () => {
+    fetchWarehouse.mockResolvedValue(withStockout());
+    const d = spyDeps();
+    const r = await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out, timelineDeps: d as never });
+    expect(r.timeline).toMatchObject({ posted: 1, failed: 0, skipped: false });
+    expect(d.post.mock.calls[0]![0]).toMatchObject({ kind: 'structural.stockout', idempotency_key: 'alpha:1:US:B000000001:stockout:2026-12-16' });
+    const h = JSON.parse(await readFile(join(out, 'history.json'), 'utf-8'));
+    expect(Object.values(h.timeline_tracks)).toEqual([expect.objectContaining({ posted: true, event_id: 'ev-9' })]);
+    const again = await runSnapshot({ outDir: out, reports: false, now: () => T + 60_000, dataDir: out, timelineDeps: d as never, newRun: true });
+    expect(again.timeline).toMatchObject({ posted: 0 });
+    expect(d.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('a --brand look and --no-timeline-writes never touch the timeline', async () => {
+    fetchWarehouse.mockResolvedValue(withStockout());
+    const d = spyDeps();
+    await runSnapshot({ outDir: out, brands: ['alpha'], now: () => T, dataDir: out, timelineDeps: d as never });
+    await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out, timelineDeps: d as never, timelineWrites: false });
+    expect(d.post).not.toHaveBeenCalled();
+    expect(d.corroborate).not.toHaveBeenCalled();
+  });
+});
+
 describe('inlinePage', () => {
   it('inserts the data before the last </body> and escapes every <', () => {
     const page = '<html><body><p>a</p><!-- </body> --><script>x</script></body></html>';
