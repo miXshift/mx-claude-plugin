@@ -673,7 +673,7 @@ footer.wrap { padding-block: 16px 32px; color: var(--rc-text-mute); font-size: 1
     // No matching change is not "nobody acted": changes made in Seller Central or elsewhere never reach the timeline.
     const acted = ac
       ? `<p class="acted">${I.check}<span>Changed by ${esc(str(ac.actor) || 'a teammate')} ${esc(rel(ac.ts))}${str(ac.summary) ? ': ' + esc(ac.summary) : ''}</span></p>`
-      : `<p class="detail" title="Changes made directly in Seller Central or other tools do not show here.">No MixShift change seen since this opened.</p>`;
+      : `<p class="detail" title="Changes made directly in Seller Central or other tools do not show here.">No MixShift change seen in the last 7 days.</p>`;
     const btn = COPY.has(al._k) ? `<div class="acts"><button type="button" class="btn btn-sm" data-copy="${esc(al._k)}">${I.chat}Copy prompt</button></div>` : '';
     return `<article class="alert" data-copyhost>
       <span class="ic">${sevIc(s)}</span>

@@ -317,7 +317,7 @@ async function fetchTimeline(dataDir: string | undefined, nowMs: number, warning
     try {
       const r = await listAllEvents(client, q as never, TIMELINE_CAP);
       if (r.ok) {
-        if (r.events.length >= TIMELINE_CAP) warnings.push(`Timeline ${label}: only the latest ${TIMELINE_CAP} events were read.`);
+        if (r.events.length >= TIMELINE_CAP) warnings.push(`Timeline ${label}: the read stopped at ${TIMELINE_CAP.toLocaleString('en-US')} events, so some may be missing.`);
         return r.events;
       }
       warnings.push(`Timeline ${label} could not be read.`);
