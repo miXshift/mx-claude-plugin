@@ -407,10 +407,23 @@ describe('preflightEvent', () => {
     expect(reason).toContain(base.id);
   });
 
-  it('rejects an over-long interpretation before any round trip', () => {
-    const reason = preflightEvent({ ...base, interpretation: 'x'.repeat(4001) }, new Set());
-    expect(reason).toContain('4001');
-    expect(reason).toContain('4000');
+  it('lets an over-long interpretation through (the stake body shortens it)', () => {
+    expect(preflightEvent({ ...base, interpretation: 'x'.repeat(4001) }, new Set())).toBeNull();
+  });
+
+  it('shortens an over-long interpretation at a word, with a pointer to the full text', () => {
+    const long = 'word '.repeat(1200).trim();
+    const body = mapEventToStake('demo-brand', { ...base, interpretation: long });
+    const text = body.interpretation as string;
+    expect(text.length).toBeLessThanOrEqual(4000);
+    expect(text).toMatch(/\[Shortened for the timeline\. Full text: brand context, structural event .+\.\]$/);
+    expect(text).not.toMatch(/wor\n/);
+    expect(body.evidence).toMatchObject({ interpretation_shortened: true, interpretation_full_chars: long.length });
+    const emoji = mapEventToStake('demo-brand', { ...base, interpretation: '\u{1F600}'.repeat(3000) });
+    expect(emoji.interpretation as string).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    const short = mapEventToStake('demo-brand', { ...base, interpretation: 'Short.' });
+    expect(short.interpretation).toBe('Short.');
+    expect(short.evidence).not.toHaveProperty('interpretation_shortened');
   });
 
   it('rejects too many affects and an over-long affects ref', () => {

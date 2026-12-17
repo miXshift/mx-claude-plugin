@@ -425,7 +425,7 @@ describe('review fixes', () => {
     expect(vi.mocked(syncStakes)).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses an event too long for the timeline before writing anything', async () => {
+  it('previews an event too long for the timeline and says it will be shortened there', async () => {
     await seed();
     await writeProposal({
       ...GOOD,
@@ -435,9 +435,22 @@ describe('review fixes', () => {
       ],
     });
     await propose();
-    expect(lastJson()).toMatchObject({ status: 'refused', reason: 'timeline_limit', timeline_problems: [{ id: 'long-1' }] });
-    expect(String(lastJson().message)).toMatch(/brand timeline's checks for long-1.*continuation event/);
+    expect(lastJson()).toMatchObject({ status: 'ok', result: 'dry_run', timeline_shortened: [{ id: 'long-1', chars: 4501 }] });
     expect(await readFile(contextFile(), 'utf8')).toBe(CONTEXT);
+  });
+
+  it('refuses an event the timeline can never take (a duplicate id) before writing anything', async () => {
+    await seed();
+    const ev = { id: 'dup-1', type: 'promotional_window', affects: [], start: '2030-03-01', interpretation: 'One.' };
+    await writeProposal({ ...GOOD, ops: [{ op: 'add', path: 'structural_events', value: ev }] });
+    await propose();
+    const hash = lastJson().plan_hash as string;
+    await propose('--commit', '--expect', hash);
+    // a second, different event under the same id
+    await writeProposal({ ...GOOD, ops: [{ op: 'add', path: 'structural_events', value: { ...ev, interpretation: 'Two.' } }] });
+    stdout = [];
+    await propose();
+    expect(lastJson()).toMatchObject({ status: 'refused', reason: 'timeline_limit', timeline_problems: [{ id: 'dup-1' }] });
   });
 
   it('names the structural events that did not reach the timeline', async () => {
