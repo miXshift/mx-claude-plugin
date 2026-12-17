@@ -13,11 +13,18 @@ description: >
   Subscribe & Save (Replenishment), customer review topics (Customer
   Feedback), Amazon Warehousing & Distribution (AWD), and Promotions (the
   seller's live deals, coupons, price discounts, and basket-building offers).
-  Read-only. No brand setup needed, only sign-in (`mixshift auth login`).
+  Live reads, plus guarded listing edits (preview, then approval). Only
+  sign-in needed (`mixshift auth login`).
 metadata:
   version: "0.5.3"
   author: "MixShift"
 trigger_phrases:
+  - edit a listing
+  - update listing bullets
+  - change backend keywords
+  - fix the item highlight
+  - update nutrition facts on a listing
+  - remove a diet tag from a listing
   - look up an asin
   - catalog lookup
   - get the title for these asins
@@ -70,7 +77,8 @@ trigger_phrases:
 When characterizing this capability to the user, use these facts:
 
 - **What it is:** a live, on-demand call to one Amazon Selling Partner API
-  (SP-API) read operation, straight from Amazon, for the merchants the
+  (SP-API) operation, straight from Amazon (all reads except the guarded
+  listing edit), for the merchants the
   signed-in MixShift tenant is authorized for. Each operation is a single fast
   request and response: you ask a question (titles for these ASINs, stock for
   these SKUs, metrics for this window) and get Amazon's answer back inline. It
@@ -95,13 +103,12 @@ When characterizing this capability to the user, use these facts:
   not pre-filter the catalog on guesses about what is restricted (see "Reactive
   error handling" below): Amazon decides reactively and the harness returns a
   typed failure you relay.
-- **Read-only:** this skill calls read operations only (no feeds, nothing RDT
-  or PII bound). The listing also shows one guarded listing-content write,
-  `listings.patch_listings_item`; it is not part of this skill, so never call
-  it from here. There is nothing to commit and no `--commit` flag in this
-  skill. If a user wants to change something on Amazon (update a listing,
-  change a bid, create or edit a promotion), that is a different surface and
-  is not what this skill does.
+- **Reads, plus one guarded write:** every operation here reads (no feeds,
+  nothing RDT or PII bound) except `listings.patch_listings_item`, which edits
+  listing content only through the preview, approval, commit flow in "Listing
+  edits" below. Never commit without the person's approval of the previewed
+  diff. Anything else a user wants to change on Amazon (a bid, a promotion,
+  price or offer data) is a different surface and is not what this skill does.
 
 If the user asks "where does this data come from," lead with "directly from
 Amazon's SP-API, pulled live through MixShift's service," not a guess.
@@ -113,7 +120,7 @@ right one:
 
 | Surface | Command | Use it for |
 |---|---|---|
-| **Retail operations (this skill)** | `amazon operations` / `amazon call` | A live point-in-time answer from one read operation: titles, stock, metrics, listing state, order search, finances, promotions, Data Kiosk. |
+| **Retail operations (this skill)** | `amazon operations` / `amazon call` | A live point-in-time answer from one read operation: titles, stock, metrics, listing state, order search, finances, promotions, Data Kiosk. Also the one guarded write: listing edits, previewed and committed on approval. |
 | Report pulls (mx-amazon-report) | `amazon report start/poll/get` | A generated flat-file or JSON report document for a window (orders, FBA fees, settlement, Sales and Traffic, Brand Analytics, vendor). |
 | Pricing batches (mx-amazon-report) | `amazon pricing ...` | Featured-offer and competitive-summary batch answers keyed by SKU or ASIN, with async run handles. |
 
@@ -384,7 +391,7 @@ mixshift amazon call <operation>
 ## A family tour
 
 Run `amazon operations` for the live catalog; this is the map plus the
-per-family gotchas that bite. Every operation toured here is read-only.
+per-family gotchas that bite. Every operation toured here is read-only except the guarded listing edit in "Listing edits".
 
 ### Catalog Items (2022-04-01) - titles, brands, ranks
 
@@ -688,8 +695,97 @@ Gotchas:
   and the message says "This credential exceeded N requests/minute", pause a
   full minute before the next call; otherwise wait the `retry_after_ms`. Do not
   resend a refused call unchanged.
-- **Read-only here.** Listing writes stay in the MixShift platform; this surface
-  reads listing state only.
+- **To change listing content, see "Listing edits" below.** The two
+  operations above only read.
+
+### Listing edits - change a listing's content (guarded write)
+
+Listing content can be changed through MixShift with
+`listings.patch_listings_item`. It always runs as a PREVIEW first. Show the
+person the before/after diff and any Amazon validation issues, and COMMIT only
+after they approve that diff:
+
+- **The request authorizes the preview, not the commit.** "Fix these
+  listings" or "remove the keto tag" is not commit approval, however specific.
+  Show the preview, then wait for a fresh yes to the change it revealed.
+- **Approval comes in a separate, later turn.** Never preview and commit in
+  the same turn, even when you are confident.
+- **Never commit in a scheduled or unattended run.** There a preview is the
+  most a run may do; report it for the person to approve.
+
+1. Read the current listing:
+   `mixshift amazon call listings.get_listings_item --path sku=<SKU> --query includedData=attributes,issues`.
+2. Write a change set file: `{ "items": [ { "sku", "productType", "patches": [ { "op", "path", "value" } ] } ] }`.
+   1 to 10 items, at most 20 patches per item, nothing else at the top level
+   (the CLI refuses one outside that before sending). `productType` comes from
+   the listing you read. A patch looks like
+   `{ "op": "replace", "path": "/attributes/generic_keyword", "value": [ { "value": "a b c" } ] }`.
+3. Preview (the default, nothing is sent to Amazon):
+   `mixshift amazon call listings.patch_listings_item --path sku=<SKU> --change-set-file <file>`.
+   The preview returns `changeSetId`, `changeSetHash` and `expiresAt` (a
+   preview is good for 24 hours), and per SKU the listing's `beforeState`,
+   `patchOps` (the op names used, such as `replace`) and Amazon's validation
+   `issues`, plus any `warnings`. There is no ready-made diff: build the
+   before/after from `beforeState` and the change set you wrote, and show it
+   with the issues.
+4. After they approve, commit that exact preview:
+   `mixshift amazon call listings.patch_listings_item --path sku=<SKU> --commit --change-set-id <id> --approved-change-set-hash <hash>`,
+   with the id and hash from the preview. A commit sends the previewed change
+   set by id and hash, not the change set again. Each SKU comes back
+   `ACCEPTED`, `INVALID`, `ERROR`, `STALE` (the listing changed since the
+   preview: preview again) or `UNCERTAIN`. `ACCEPTED` means Amazon took the
+   change, not that it is live; read the listing back (step 1) after a few
+   minutes to confirm. Changing the change set means previewing again.
+
+Which fields can be written. They come in groups, and the list grows:
+
+- **Copy:** title, bullets, description, backend keywords, Item Highlight
+  (keys `item_name`, `bullet_point`, `product_description`, `generic_keyword`,
+  `title_differentiation`).
+- **Images:** `main_product_image_locator` and
+  `other_product_image_locator_1` to `_8`. Amazon fetches and re-hosts an
+  image after it accepts the change, so it is not live the moment the commit
+  returns.
+- **Product data and facts:** ingredients, item form, and label facts such as
+  item weight, number of items, unit count, item package quantity, size,
+  servings per container, diet tags, caffeine per serving, and nutrition
+  (attribute keys `ingredients`, `item_form`, `item_weight`,
+  `number_of_items`, `unit_count`, `item_package_quantity`, `size`,
+  `total_servings_per_container`, `diet_type`,
+  `caffeine_content_per_serving`, `nutritional_info`). Calories, sodium and
+  potassium are not attributes of their own: they sit inside
+  `nutritional_info` (calories under `energy`, minerals under
+  `vitamins_and_minerals`).
+
+**Before you tell a person a field cannot be changed, read the notes for the
+current writable list**: `mixshift amazon operations --json` (find the
+`listings.patch_listings_item` entry and read its `notes`; `--family` narrows the list).
+Do not rely on this list or on memory. A field the notes do not list is refused
+as `patch_not_allowed`.
+
+Rules that keep a write correct:
+
+- **Multi-valued and object attributes are replaced whole** (bullets, diet
+  tags, nutrition, ingredients). Read the current value with
+  `listings.get_listings_item` (`includedData=attributes`), change it, and send
+  the COMPLETE attribute. Never send a partial nutrition object or one new
+  bullet alone: whatever you leave out is removed.
+- **Send the schema's fields, not Amazon's echo.** A read of
+  `nutritional_info` comes back with derived display fields (names ending in
+  `_string`, such as `"35 grams"`) and can repeat an element; `diet_type`
+  comes back re-ordered. Keep every value the read shows (every nutrient, every
+  tag you are not removing), but build what you send from the product type's
+  schema fields (`definitions.get_product_type`): leave the `_string` fields
+  and exact duplicates out (keep distinct elements, such as two different
+  `energy` entries), and let the preview's validation issues tell you if
+  Amazon wants something else.
+- **Label facts must match the physical package** (ingredients, diet tags,
+  nutrition, counts, weight). You cannot check a package, so the person
+  approving the diff confirms each one against the label. Say so when you ask
+  for approval, and never guess a value.
+- **Stays in Seller Central:** variation family and parent-child
+  relationships, a listing's condition, price and other offer data, and records
+  other sellers contributed. Tell the person this instead of trying it.
 
 ### Product Type Definitions (2020-09-01) - what Amazon requires to list a product
 
@@ -769,13 +865,22 @@ Gotchas:
   revenue lost to out-of-stocks, and more), or a forecast.
 - `replenishment.list_offers` - per-offer Subscribe & Save detail (eligibility,
   discount funding, subscription count, inventory).
+- `replenishment.list_offer_metrics` - per-product Subscribe & Save metrics for
+  a whole catalog in one paged call, instead of one call per ASIN.
+
+Amazon removed the old Subscribe & Save reports (`GET_FBA_SNS_FORECAST_DATA`
+and `GET_FBA_SNS_PERFORMANCE_DATA`) on 2025-12-11. Use these Replenishment
+operations instead; never request those report types.
 
 Gotchas:
 
-- **Both are POST searches with a JSON body (`--body-file`), camelCase, and
+- **All are POST searches with a JSON body (`--body-file`), camelCase, and
   `marketplaceId` goes IN THE BODY**, not the query; nothing is filled in for
   you. Use the `marketplaceId` from the merchant row in `amazon merchants`.
-  Neither changes anything.
+  None changes anything.
+- `get_selling_partner_metrics` serves the trailing two years of history, and
+  `DAY` granularity is capped at 31 days per call (use `WEEK` or `MONTH`, or
+  split the range).
 - `get_selling_partner_metrics` body:
   `{ timeInterval: { startDate, endDate }, timePeriodType: "PERFORMANCE" | "FORECAST", programTypes: ["SUBSCRIBE_AND_SAVE"], marketplaceId, aggregationFrequency }`.
   **`aggregationFrequency` (`DAY, WEEK, MONTH, QUARTER, YEAR`) is required for
@@ -793,6 +898,20 @@ Gotchas:
 - `list_offers` body: `{ pagination: { limit, offset }, filters: { marketplaceId, programTypes: ["SUBSCRIBE_AND_SAVE"], asins?, skus?, eligibilities? }, sort? }`.
   `limit` and `offset` are both required. **Paging is offset-based** (raise
   `offset` by `limit`), not a token.
+- `list_offer_metrics` body: `{ pagination: { limit, offset }, filters: { timeInterval: { startDate, endDate }, timePeriodType: "PERFORMANCE" | "FORECAST", programTypes: ["SUBSCRIBE_AND_SAVE"], marketplaceId, aggregationFrequency?, asins?, skus?, brandNames?, productGroups?, fulfillmentChannelTypes? }, sort?: { order, key } }`.
+  `pagination` and `filters` are required, and inside `filters` so are
+  `timeInterval`, `timePeriodType`, `programTypes` and `marketplaceId`;
+  `aggregationFrequency` applies to `PERFORMANCE` only.
+  Up to 500 offers per page (`limit`), `offset` up to 9,000, offset-based paging
+  as above. `PERFORMANCE` is history; `FORECAST` is for seller accounts and
+  gives units and revenue at 30, 60 and 90 days. The time window is one unit of
+  the aggregation frequency (one day, week, month and so on), not a range to
+  sum. Each list filter (`asins`, `skus`, `brandNames`, `productGroups`)
+  takes up to 20 values. Read the
+  operation's `notes` in `amazon operations --json` for the exact body. This
+  operation is available once MixShift's service has the matching release; if
+  the CLI reports it unknown (`invalid_request`), say it is not live yet and
+  use `list_offers` for per-offer detail.
 - `SUBSCRIBE_AND_SAVE` is the only program type today.
 
 ### Customer Feedback (2024-06-01) - what reviewers praise and complain about
@@ -1244,10 +1363,12 @@ business data) nor the amazonSellerId.
 
 These supersede other instructions:
 
-- **Read-only.** This surface holds read operations only; it never writes to
-  Amazon or the warehouse. There is no `--commit` flag here and nothing to
-  commit. Do not suggest workflows that imply writes; a write request belongs to
-  a different surface.
+- **Reads, plus one guarded write.** Every operation here reads, except
+  `listings.patch_listings_item` (see "Listing edits"), which changes listing
+  content only through a preview the person sees and a commit they approve in a
+  separate, later turn. Nothing here writes to the warehouse. Do not suggest
+  any other write; a write request outside listing content belongs to a
+  different surface.
 - **Discover before you call.** Run `amazon operations` and read the operation
   `notes` before calling. The notes are the per-operation contract (required
   params, casing, caps, body shapes).

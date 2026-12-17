@@ -15,21 +15,23 @@ description: >
   Kiosk (GraphQL), Vendor Orders (1P), Subscribe & Save (Replenishment),
   customer review topics (Customer Feedback), Amazon Warehousing &
   Distribution (AWD), and Promotions (the seller's live deals, coupons, price
-  discounts, and basket-building offers). Read-only, routes through the
-  bundled harness CLI. Does not require brand
+  discounts, and basket-building offers). Reads live; the one write is a
+  guarded listing-content edit. Routes through the bundled harness CLI. Does not require brand
   setup, only that the user has signed in (`mixshift auth login`).
 
-# Tier 1 = informational, read-only against Amazon and the service.
-# Modeled as per_account because every call targets a specific merchant
+# Tier 3 because one operation writes: the guarded listing edit
+# (listings.patch_listings_item), which previews by default and commits only an
+# approved change set (approval hash, checked by the CLI and the service). Every
+# other operation here only reads. Modeled as per_account because every call targets a specific merchant
 # (amazonSellerId / legacySellerId), though no brand context is consumed.
 run_kind: per_account
 cadence: on_demand
-risk_tier: 1
+risk_tier: 3
 # bash harness invocations are implicit; file_read/file_write cover writing
 # operation payloads and Data Kiosk JSONL to disk and reading them back.
 allowed_tools: [file_read, file_write]
-side_effect_policy: artifact_write   # saves operation payloads / Data Kiosk JSONL to disk
-review_required: never
+side_effect_policy: write_gated   # listing edits commit only an approved preview; reads save payloads / Data Kiosk JSONL to disk
+review_required: always   # applies to the listing-edit commit; reads need no review
 sql_ids: []   # no library SQL; warehouse-first coverage checks route through mx-data-explore
 
 # Harness commands the skill calls
@@ -38,6 +40,8 @@ harness_commands:
   - mixshift amazon operations
   - mixshift amazon operations --family <name>
   - mixshift amazon call <operation>
+  - mixshift amazon call listings.patch_listings_item --path sku=<SKU> --change-set-file <file>
+  - mixshift amazon call listings.patch_listings_item --path sku=<SKU> --commit --change-set-id <id> --approved-change-set-hash <hash>
   - mixshift telemetry emit
 
 required_context_fields: []
@@ -48,6 +52,12 @@ artifacts:
 verdict_range: [OBSERVATIONAL]
 pricing_tier: free
 trigger_phrases:
+  - edit a listing
+  - update listing bullets
+  - change backend keywords
+  - fix the item highlight
+  - update nutrition facts on a listing
+  - remove a diet tag from a listing
   - look up an asin
   - catalog lookup
   - get the title for these asins
@@ -97,10 +107,10 @@ notes: >
   lifecycle is async and MUST be polled across separate turns (no sleep-loops
   in one Bash call; the queryId stays valid across turns).
 
-  Read-only: this skill calls read operations only. The listing also shows one
-  guarded listing-content write (listings.patch_listings_item) that is NOT
-  part of this skill and is never called from it. There is no --commit flag
-  in this skill and nothing to commit. A write request belongs elsewhere.
+  Read operations, plus one guarded listing-content write
+  (listings.patch_listings_item): always preview first, show the person the
+  diff, and commit only after they approve (see "Listing edits" in SKILL.md).
+  Any other write request belongs elsewhere.
 
   Promotions (2025-12-01, sellers only): search_promotions -> get_promotion ->
   get_selection (selectionId + revisionId from the same selection object).
