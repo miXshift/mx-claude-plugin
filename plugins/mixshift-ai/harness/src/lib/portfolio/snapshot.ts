@@ -24,18 +24,22 @@ import { pluginPath } from '../prefetch/plugin-root.js';
 import { extractCalibration } from '../calibration/manifest-schema.js';
 import { prepareConfirmation, applyConfirmation } from '../calibration/confirm-flow.js';
 import { createTimelineClient, listAllEvents } from '../timeline/client.js';
-import type { WireTimelineEvent } from '../timeline/types.js';
+import type { PostTimelineEventInput, PostTimelineEventResult, WireTimelineEvent } from '../timeline/types.js';
 import { loadCredentials, getValidAccessToken } from '../auth/credentials.js';
 import { intentHeader } from '../auth/intent.js';
 import * as amazon from '../amazon/reports.js';
 import { fetchWarehouse } from './queries.js';
 import { advanceReports, marketplaceIdFor, reportsComplete, type ReportJob, type ReportDeps } from './reports.js';
+import { planTransitions, postTransitions, type StakeTrack, type TransitionInput } from './timeline-events.js';
 import {
   DEFAULT_CONFIG,
   RULE_IDS,
   RULE_TEXT,
+  STALE_DAYS,
   addDays,
   currencyFor,
+  daysBetween,
+  rankTopSkus,
   evaluateAccount,
   markActedOn,
   type AccountInput,
@@ -343,6 +347,8 @@ export { currencyFor };
 export interface History {
   alerts_open: Record<string, string>;
   last_reports: Record<string, { health?: HealthReading; suppressed?: { rows: SuppressedRow[]; checked_at: string } }>;
+  /** Stock-outs and suppressions open on the brand timeline, by fixed key. */
+  timeline_tracks?: Record<string, StakeTrack>;
 }
 
 export interface AssembleInput {
@@ -360,14 +366,18 @@ export interface AssembleInput {
 export function normalizeHistory(h: unknown): History {
   const o = (h && typeof h === 'object' ? h : {}) as Partial<History>;
   const isMap = (v: unknown): v is Record<string, never> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-  return { alerts_open: isMap(o.alerts_open) ? o.alerts_open : {}, last_reports: isMap(o.last_reports) ? o.last_reports : {} };
+  return {
+    alerts_open: isMap(o.alerts_open) ? o.alerts_open : {},
+    last_reports: isMap(o.last_reports) ? o.last_reports : {},
+    timeline_tracks: isMap(o.timeline_tracks) ? o.timeline_tracks : {},
+  };
 }
 
 export function assembleData(inp: AssembleInput & { plugin_version?: string | null }): { data: Record<string, unknown>; history: History } {
   // Keep open dates for accounts outside this run (a --brand run must not reset the others).
   const inRun = new Set(inp.accounts.map((a) => String(a.seller_id)));
   const kept = Object.fromEntries(Object.entries(inp.history.alerts_open).filter(([id]) => !inRun.has(id.split(':')[0]!)));
-  const history: History = { alerts_open: kept, last_reports: inp.history.last_reports };
+  const history: History = { alerts_open: kept, last_reports: inp.history.last_reports, timeline_tracks: inp.history.timeline_tracks ?? {} };
   const accounts: Record<string, unknown>[] = [];
   const alerts: Record<string, unknown>[] = [];
   const counts = { act: 0, watch: 0, clear: 0, stopped: 0 };
@@ -492,6 +502,10 @@ export interface SnapshotOptions {
   reports?: boolean;
   brands?: string[];
   newRun?: boolean;
+  /** Post stock-out and suppression events to the brand timeline (default true; off for dry runs). */
+  timelineWrites?: boolean;
+  /** Test injection for the timeline post. */
+  timelinePost?: (input: PostTimelineEventInput) => Promise<PostTimelineEventResult>;
   /** Injection points for tests. */
   now?: () => number;
   reportDeps?: Partial<ReportDeps>;
@@ -509,6 +523,8 @@ export interface SnapshotResult {
   page_file?: string;
   /** site/index.html with today's data inside, for hosts that can only publish one document. */
   inline_file?: string;
+  /** Stock-out and suppression events posted to the brand timeline this run. */
+  timeline?: { posted: number; failed: number; skipped: boolean };
   /** sha256 of site/index.html: republish the page when it differs from the one last published. */
   page_sha256?: string;
   counts?: { act: number; watch: number; clear: number; stopped: number };
@@ -862,6 +878,34 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
     } catch {
       warnings.push('The page template could not be copied.');
     }
+    // Stock-out and suppression events on the brand timeline: full runs only, fresh data only, top sellers only.
+    let timelineOutcome: SnapshotResult['timeline'] = { posted: 0, failed: 0, skipped: true };
+    if (!partial && opts.timelineWrites !== false) {
+      const inputs: TransitionInput[] = accounts
+        .filter((acc) => acc.account_type === 'SC' && acc.retail_active)
+        .map((acc) => {
+          const inv = wh?.inventory.get(acc.seller_id) ?? null;
+          const invFresh = inv !== null && daysBetween(inv.snap, runDay) <= STALE_DAYS.inventory;
+          const sup = history.last_reports[String(acc.seller_id)]?.suppressed ?? null;
+          return {
+            brand_slug: acc.brand_slug,
+            seller_id: acc.seller_id,
+            account_name: acc.account_name,
+            marketplace: acc.marketplace,
+            top_asins: rankTopSkus(acc.input.skus, acc.config).map((s) => s.asin.toUpperCase()),
+            inventory: invFresh ? inv : null,
+            suppressed: sup && fresh(sup.checked_at, nowMs) ? sup : null,
+          };
+        });
+      const open = nextHistory.timeline_tracks ?? {};
+      const plan = planTransitions(open, inputs);
+      const client = opts.timelinePost ? null : createTimelineClient({ dataDirOverride: opts.dataDir });
+      const post = opts.timelinePost ?? ((input: PostTimelineEventInput) => client!.postEvent(input));
+      const res = await postTransitions(open, plan, post, run.run_id);
+      nextHistory.timeline_tracks = res.open;
+      timelineOutcome = { posted: res.posted, failed: res.failed, skipped: false };
+      if (res.failed) warnings.push(`${res.failed} stock-out or suppression event(s) could not be written to the brand timeline; they are retried on the next run.`);
+    }
     await writeJsonAtomic(historyPath, nextHistory);
     run.phase = 'complete';
     await writeJsonAtomic(statePath, run);
@@ -877,6 +921,7 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       data_file: dataFile,
       page_file: pageFile,
       inline_file: inlineFile,
+      timeline: timelineOutcome,
       page_sha256: pageSha,
       counts: meta.counts,
       accounts: accounts.length,
