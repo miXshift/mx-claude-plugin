@@ -77,10 +77,12 @@ reading); `--new` starts a fresh run; `--no-timeline-writes` skips the timeline 
    and run Flow B instead. Create a second artifact only when the user asks for a new page, and say the
    old link stops updating.
    Otherwise, ask whether someone on the team already set one up. One dashboard serves the whole
-   organization: the person who set it up keeps it updated, and everyone else opens their link. A second
-   one pulls the same Amazon reports again and writes a second set of stock-out notes to the timeline. If
-   a teammate already has one, tell the user to open that link (and to add their own brands, step 9), and
-   stop. Otherwise, say what will happen: about 2 to 10 minutes for the first build, then a link to share.
+   organization: the person who set it up keeps it updated, and everyone else opens that person's link. A
+   second one pulls the same Amazon reports again and writes a second set of stock-out notes to the
+   timeline. If a teammate has one and the user only wants to see it, tell them to open that person's
+   link (and to add their own brands, step 9), and stop. If they are not sure, or still want their own
+   (for example the teammate's page stopped updating), go ahead. Then say what will happen: about 2 to 10
+   minutes for the first build, then a link to share.
 2. Pick the folder. If the user will schedule the refresh (most will), set up the scheduled task's
    anchor folder with `mx-scheduled-task` first and use `<anchor>/portfolio`; otherwise use the
    default (leave out `--out`).
@@ -96,8 +98,8 @@ reading); `--new` starts a fresh run; `--no-timeline-writes` skips the timeline 
    new one.
 6. Give the user the link. Tell them to share it with their organization from the page's Share menu on
    claude.ai (you cannot change who can see it). Each teammate opens it signed in to their own Claude
-   account in the organization. Teammates only open the link: the page updates itself for everyone, and
-   only the person who set it up refreshes it.
+   account in the organization. Teammates only open the link: it shows everyone the latest data after
+   each refresh, and only the person who set it up refreshes it.
 7. Offer the daily refresh, and set it up with `mx-scheduled-task` using the Flow B steps (with the same
    `--out` folder) as the task instructions. Suggest one run early in the team's working morning. A
    desktop scheduled task runs only while the computer is on and the Claude app is open.
@@ -112,11 +114,15 @@ reading); `--new` starts a fresh run; `--no-timeline-writes` skips the timeline 
 1. In a scheduled run, first run the task's MixShift preflight (Step 0 that `mx-scheduled-task` puts at
    the top of every task) and export the `MIXSHIFT_DATA_DIR` it prints, so the CLI uses the anchor
    folder's sign-in and brand list.
-2. Read `<folder>/artifact.json` before building anything. If it is missing, stop: do not run the
-   snapshot (it pulls two Amazon reports for every account) and never create an artifact. In a chat, say
-   that the dashboard is kept up to date by the person who set it up, so a teammate only opens the link
-   they shared; to set up a dashboard of their own, they say "set up the portfolio dashboard". In a
-   scheduled run, say this task's folder is not the one used at setup.
+2. Read `<folder>/artifact.json` before building anything. `<folder>` is the `--out` folder from the
+   task instructions; in a chat without one it is the default the snapshot uses: `portfolio` inside
+   `$MIXSHIFT_DATA_DIR`, or `~/.mixshift/portfolio` when that variable is unset. If the file is missing,
+   do not run the snapshot (it pulls two Amazon reports for every account) and never create an artifact.
+   In a chat, ask whether the user set the dashboard up themselves. If they did, ask where (a scheduled
+   task's folder, such as `<anchor>/portfolio`) and look there. If not, say the dashboard is kept up to
+   date by the person who set it up, so they only open that person's link; to set up a dashboard of their
+   own, they say "set up the portfolio dashboard". In a scheduled run, stop and say this task's folder is
+   not the one used at setup.
 3. Run `mixshift portfolio snapshot --json --out <folder>` until `"status":"complete"` (at most 40
    calls). On `"busy"`, wait and retry as above. On `"status":"error"`, stop and report (see above).
 4. Get the artifact's current state (its live version and who it is shared with) from your artifact
