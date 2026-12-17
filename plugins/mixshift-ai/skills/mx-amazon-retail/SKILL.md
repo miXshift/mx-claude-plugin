@@ -720,8 +720,15 @@ Which fields can be written. They come in groups, and the list grows:
 - **Copy:** title, bullets, description, backend keywords, Item Highlight.
 - **Images.**
 - **Product data and facts:** ingredients, item form, and label facts such as
-  item weight, number of items, unit count, item package quantity, size, diet
-  tags, and nutrition.
+  item weight, number of items, unit count, item package quantity, size,
+  servings per container, diet tags, caffeine per serving, and nutrition
+  (attribute keys `ingredients`, `item_form`, `item_weight`,
+  `number_of_items`, `unit_count`, `item_package_quantity`, `size`,
+  `total_servings_per_container`, `diet_type`,
+  `caffeine_content_per_serving`, `nutritional_info`). Calories, sodium and
+  potassium are not attributes of their own: they sit inside
+  `nutritional_info` (calories under `energy`, minerals under
+  `vitamins_and_minerals`).
 
 **Before you tell a person a field cannot be changed, read the notes for the
 current writable list**: `mixshift amazon operations --json` (find the
@@ -736,6 +743,14 @@ Rules that keep a write correct:
   `listings.get_listings_item` (`includedData=attributes`), change it, and send
   the COMPLETE attribute. Never send a partial nutrition object or one new
   bullet alone: whatever you leave out is removed.
+- **Send the schema's fields, not Amazon's echo.** A read of
+  `nutritional_info` comes back with derived display fields (names ending in
+  `_string`, such as `"35 grams"`) and can repeat an element; `diet_type`
+  comes back re-ordered. Keep every value the read shows (every nutrient, every
+  tag you are not removing), but build what you send from the product type's
+  schema fields (`definitions.get_product_type`): leave the `_string` fields
+  and duplicates out, and let the preview's validation issues tell you if
+  Amazon wants something else.
 - **Label facts must match the physical package** (ingredients, diet tags,
   nutrition, counts, weight). You cannot check a package, so the person
   approving the diff confirms each one against the label. Say so when you ask
