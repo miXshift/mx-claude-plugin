@@ -1,0 +1,132 @@
+schema_version: 1
+skill_id: mx-portfolio-dashboard
+display_name: Portfolio Dashboard
+version: "0.1.0"
+description: >
+  A shared, daily-refreshed dashboard of every active brand and account in the organization,
+  published as a Claude artifact the team opens in a browser. Shows what needs attention today
+  (data stopped, sales and ad spend outside the normal range, ACoS and TACoS over target, low or
+  out-of-stock inventory, Buy Box share, slow movers, suppressed listings, account health), the
+  team's recent activity per brand from the timeline, and each brand's alert rules.
+run_kind: portfolio
+cadence: daily
+risk_tier: 2
+allowed_tools: [file_read, file_write]
+side_effect_policy: artifact_write
+review_required: never
+sql_ids: []   # queries are built in the harness (lib/portfolio/queries.ts), one per data family across all sellers
+harness_commands:
+  - mixshift portfolio snapshot
+optional_context_fields:
+  - accounts[*].status            # retired accounts drop off the board
+  - management.acos_target_pct    # seeds the ACoS rule
+  - management.acos_target_source # a 'default' target is shown as a placeholder
+  - management.tacos_goal_pct     # seeds the TACoS rule
+artifacts:
+  - name: portfolio-dashboard
+    type: report_html
+verdict_range: [GREEN, YELLOW, RED, OBSERVATIONAL]
+pricing_tier: pro
+trigger_phrases:
+  - set up the portfolio dashboard
+  - refresh my dashboard
+  - update the portfolio dashboard
+  - change a dashboard alert
+  - bird's eye view of all brands
+notes: >
+  Resumable: `mixshift portfolio snapshot --json` prints status pending until the on-demand
+  account health and suppressed listing reports are in; run it again until complete. Data lands
+  in site/data.json beside the page (published from files), never inside the page HTML.
+
+# OCL: the dashboard's own alert rules per brand (D-069). Only values someone changes are
+# stored, in ~/.mixshift/clients/<slug>/config.yaml::mx-portfolio-dashboard, which syncs to the
+# org store. Targets seed from brand context; everything else starts at the default.
+calibration:
+  schema_version: 1
+  fields:
+    - id: acos_target
+      label: "ACoS target"
+      prompt: "ACoS target the dashboard should hold {brand_name} to?"
+      help: >
+        The ACoS alert fires when the last 7 days run above this. Defaults to the brand's ACoS
+        target from brand context. Set it here only when the dashboard should differ.
+      type: percent
+      range: { min: 0.05, max: 1.0 }
+      seed_from: context.management.acos_target_pct
+      required: false
+    - id: tacos_goal
+      label: "TACoS goal"
+      prompt: "TACoS goal for {brand_name}? Leave empty to skip the TACoS alert."
+      help: >
+        The TACoS alert fires when ad spend over the last 7 days is a larger share of total sales
+        than this. Defaults to the brand's TACoS goal from brand context.
+      type: percent
+      range: { min: 0.01, max: 1.0 }
+      seed_from: context.management.tacos_goal_pct
+      required: false
+    - id: cover_watch_days
+      label: "Low inventory (days of cover)"
+      prompt: "Flag a top seller for {brand_name} when its FBA stock covers fewer than how many days?"
+      help: >
+        Days of cover are FBA fulfillable units divided by the last 28 days' daily unit rate.
+        Below this the alert is Watch; out of stock or under the Act level is Act today.
+      type: int
+      default: 21
+      range: { min: 1, max: 180 }
+      required: false
+    - id: cover_act_days
+      label: "Act today below (days of cover)"
+      prompt: "Make low inventory an Act today alert for {brand_name} below how many days of cover?"
+      help: >
+        Out of stock is always Act today. This sets the cover level that also counts as urgent.
+      type: int
+      default: 7
+      range: { min: 0, max: 90 }
+      required: false
+    - id: top_skus
+      label: "Top sellers watched"
+      prompt: "How many of {brand_name}'s best sellers (by last 28 days of sales) should the product alerts watch?"
+      help: >
+        The inventory, Buy Box, slow mover and suppressed listing alerts look at this many top
+        sellers per account. More means more alerts.
+      type: int
+      default: 10
+      range: { min: 1, max: 50 }
+      required: false
+    - id: buybox_floor
+      label: "Buy Box floor"
+      prompt: "Flag a top seller for {brand_name} when its Buy Box share over the last 7 days drops below what percent?"
+      help: >
+        Buy Box share is weighted by page views. Below the floor the alert is Watch.
+      type: percent
+      default: 0.90
+      range: { min: 0.1, max: 1.0 }
+      required: false
+    - id: slow_mover_drop
+      label: "Slow mover drop"
+      prompt: "Flag a top seller for {brand_name} when its units in the last 7 days fall how far below its rate in the 3 weeks before?"
+      help: >
+        0.40 means 40 percent below. Out-of-stock items are left to the inventory alert.
+      type: percent
+      default: 0.40
+      range: { min: 0.1, max: 0.9 }
+      required: false
+    - id: rules_off
+      label: "Alerts turned off"
+      prompt: "Which dashboard alerts should be off for {brand_name}? (comma-separated: data_stopped, sales_drop, spend_spike, acos, tacos, low_cover, buybox, slow_mover, suppressed, account_health)"
+      help: >
+        Leave empty to keep every alert on.
+      type: string
+      default: ""
+      max_length: 280
+      required: false
+    - id: ignored_asins
+      label: "Ignored ASINs"
+      prompt: "Which ASINs should the dashboard ignore for {brand_name}, such as discontinued items?"
+      help: >
+        Ignored ASINs never count as top sellers, so they raise no inventory, Buy Box, slow mover
+        or suppressed listing alerts.
+      type: asin_list
+      default: []
+      max_items: 500
+      required: false

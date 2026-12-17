@@ -447,6 +447,9 @@ export const EventName = {
   // carry filters, counts, kinds + duration/outcome — never event contents
   // (timeline events are the customer's business record, not telemetry).
   TimelineListed: 'timeline.listed',
+  // portfolio snapshot: counts, phase and duration only; never account names,
+  // numbers or report contents (the customer's business data).
+  PortfolioSnapshot: 'portfolio.snapshot',
   TimelineEventAdded: 'timeline.event_added',
   TimelineEventCorroborated: 'timeline.event_corroborated',
   TimelineStakesSynced: 'timeline.stakes_synced',

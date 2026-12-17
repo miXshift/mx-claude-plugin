@@ -64,7 +64,7 @@ Full step-by-step in the install docs.
 
 ## Available skills
 
-The plugin ships **37 skills**. Each is invoked naturally in chat: say what you want and Claude picks the right one. Two tiers, based on whether the skill needs a brand-context build first:
+The plugin ships **38 skills**. Each is invoked naturally in chat: say what you want and Claude picks the right one. Two tiers, based on whether the skill needs a brand-context build first:
 
 ### Available right after sign-in (no brand setup needed)
 
@@ -106,6 +106,7 @@ The plugin ships **37 skills**. Each is invoked naturally in chat: say what you 
 | `mx-max-report` | The max tier of MixShift reporting: a client-ready brief plus a private internal companion (talking points, numbers to keep off the call, last call's commitments checked against the data), on any cadence. Intelligence-served core figures, page-view-weighted Buy Box, live featured-offer diagnosis; works out of the box on brand-new or empty accounts. |
 | `mx-dsp-plan` | Plan a month or quarter of Amazon DSP with Amazon Marketing Cloud: checks the AMC datasets it needs, audits past DSP (including where it actually served), sets the bar from your margins, profiles customer pools and the persona traits that set buyers apart, writes a bottom-line-up-front plan page, and builds the AMC audiences behind each line plus one holdout that shows what DSP added. Audiences preview first and are created only on your confirmation. |
 | `mx-portfolio-quick-scan` | Multi-brand daily triage. One status card per brand: do I need to log in today? GREEN / YELLOW / RED verdicts. |
+| `mx-portfolio-dashboard` | A shared, daily-refreshed dashboard of every brand and account: what needs attention today (data stopped, sales and spend outside the normal range, ACoS/TACoS, stock and cover, Buy Box, slow movers, suppressed listings, account health), team activity, and alert rules per brand you change by asking. |
 | `mx-search-term-negation` | Search-term irrelevance analysis + surgical negative keywords. |
 | `mx-search-term-harvest` | Promote high-performing auto / broad search terms to explicit keyword targeting. |
 | `mx-search-term-data-pull` | Pure data-extraction layer for search-term analysis (consumed by negation + harvest). |
