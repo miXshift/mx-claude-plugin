@@ -42,15 +42,22 @@ numbers of its own, and you never write or edit numbers by hand.
 
 ## How the data is built
 
-`mixshift portfolio snapshot --json` builds today's data. It is resumable: each call works for at most
-about 40 seconds, saves its progress, and prints one JSON line. Run it again until that line says
-`"status":"complete"`. The first run of a day usually needs several calls because it pulls two Amazon
-reports per seller account (suppressed listings and account health).
+`mixshift portfolio snapshot --json --out <folder>` builds today's data. It is resumable: each call
+works for at most about 40 seconds, saves its progress, and prints one JSON line. Run it again until
+that line says `"status":"complete"`. The first run of a day usually needs several calls because it
+pulls two Amazon reports per seller account (suppressed listings and account health).
 
-The complete line carries `out_dir`, `data_file` (`<out_dir>/site/data.json`), `page_file`
-(`<out_dir>/site/index.html`, the page template), `page_changed`, `counts` (act, watch, clear, stopped),
-`accounts` and `warnings`. Say the counts and any warnings in plain words. If a call prints
-`"status":"error"` with a sign-in message, sign the user in with `mx-auth-login` and run it again.
+- `<folder>` is where the dashboard keeps its files between runs (`site/`, `artifact.json`, the run
+  state and history). Use the same folder every time. For a scheduled task, use the durable folder
+  `mx-scheduled-task` sets up (its anchor folder, plus `/portfolio`); a fresh sandbox loses anything else.
+- `"status":"busy"` means another update is running in that folder: wait a few minutes, do not start a
+  second one.
+- The complete line carries `data_file` (`<folder>/site/data.json`), `page_file`
+  (`<folder>/site/index.html`, the page template), `page_sha256`, `counts` (act, watch, clear,
+  stopped), `accounts` and `warnings`. Say the counts and any warnings in plain words.
+- If a call prints `"status":"error"` with a sign-in message: in a chat with the user, sign them in with
+  `mx-auth-login` and run it again; in a scheduled run, stop and report that the task lost its sign-in
+  and that `mx-scheduled-task` fixes it. Never start an interactive sign-in in a scheduled run.
 
 Useful flags: `--brand <slug>` (repeatable) limits the board; `--no-reports` skips the two Amazon
 reports (faster; health and suppressed listings keep their last reading); `--new` starts a fresh run.
@@ -58,36 +65,47 @@ reports (faster; health and suppressed listings keep their last reading); `--new
 ## Flow A: set up (first time, with the user)
 
 1. Say what will happen: about 2 to 10 minutes for the first build, then a link to share.
-2. Run the snapshot until complete. Summarize the counts.
-3. Publish a NEW artifact from the two files in `<out_dir>/site/`: `index.html` served as
-   `index.html` and `data.json` served as `data.json`. Use the tool that publishes from files on disk,
-   with the title "Portfolio dashboard" (or the user's own name for it). Read both files first if your
-   tools require it; never change their contents. If your only publishing tool takes one HTML document,
-   use the inline fallback below.
-4. Save the result to `<out_dir>/artifact.json` as `{"slug": "...", "url": "...", "version": "...",
-   "published_at": "<ISO time>", "mode": "files"}` (or `"mode": "inline"`). Scheduled runs republish to
-   this artifact and never create a new one.
-5. Give the user the link. Tell them to share it with their organization from the page's Share menu on
+2. Pick the folder. If the user will schedule the refresh (most will), set up the scheduled task's
+   anchor folder with `mx-scheduled-task` first and use `<anchor>/portfolio`; otherwise use the
+   default (leave out `--out`).
+3. Run the snapshot until complete. Summarize the counts.
+4. Read `site/index.html` and `site/data.json` (your publishing tools require reading files you did not
+   write; never change their contents). Create a NEW artifact from the two files: `index.html` served as
+   `index.html` and `data.json` served as `data.json`, with the title "Portfolio dashboard" (or the
+   user's own name for it). Use the tool that publishes from files on disk. If your only publishing tool
+   takes one HTML document, use the inline fallback below.
+5. Save `<folder>/artifact.json` as `{"slug": "...", "url": "...", "version": "<version from the
+   publish result>", "page_sha256": "<page_sha256 from the snapshot>", "published_at": "<ISO time>",
+   "mode": "files"}` (or `"mode": "inline"`). Refreshes republish to this artifact and never create a
+   new one.
+6. Give the user the link. Tell them to share it with their organization from the page's Share menu on
    claude.ai (you cannot change who can see it). Each teammate opens it signed in to their own Claude
    account in the organization.
-6. Offer the daily refresh, and set it up with `mx-scheduled-task` using the Flow B steps as the task
-   instructions. Suggest one run early in the team's working morning. A desktop scheduled task runs only
-   while the computer is on and the Claude app is open.
-7. Before you finish, run the scheduled task once ("run now") and check that the page updates with no
+7. Offer the daily refresh, and set it up with `mx-scheduled-task` using the Flow B steps (with the same
+   `--out` folder) as the task instructions. Suggest one run early in the team's working morning. A
+   desktop scheduled task runs only while the computer is on and the Claude app is open.
+8. Before you finish, run the scheduled task once ("run now") and check that the page updates with no
    question waiting for an answer. If the run stops at a permission prompt, tell the user which one and
    how to allow it; until then the daily refresh is one "refresh my dashboard" in chat.
-8. Account manager filter: each person adds their own brands with "make <brand> one of my key brands"
+9. Account manager filter: each person adds their own brands with "make <brand> one of my key brands"
    (`mixshift brand key add <brand>`); the page lists the brands under their name.
 
 ## Flow B: daily refresh (scheduled, or "refresh my dashboard")
 
-1. Run `mixshift portfolio snapshot --json` until `"status":"complete"` (at most 40 calls).
-2. Read `<out_dir>/artifact.json`. If it is missing, stop and say the dashboard has not been set up yet;
-   a refresh never creates a new artifact.
-3. Republish to that artifact: `data.json` only, plus `index.html` when `page_changed` is true. With
-   `"mode": "inline"`, rebuild and republish the single page as in the inline fallback.
-4. Report in one line: the counts, the link, and any warning. If publishing failed, say so; the data is
-   saved locally and the next refresh publishes it.
+1. Run `mixshift portfolio snapshot --json --out <folder>` until `"status":"complete"` (at most 40
+   calls). On `"busy"`, stop: another update is already running.
+2. Read `<folder>/artifact.json`. If it is missing, stop and say the dashboard has not been set up yet
+   (or that this task's folder is not the one used at setup); a refresh never creates a new artifact.
+3. Get the artifact's current state (its live version and who it is shared with) from your artifact
+   tools. Republishing must name the live version as the base, and must state the sharing mode when the
+   page is shared with the organization.
+4. Read `site/data.json` (and `site/index.html` when it will be sent), then republish to that artifact:
+   `data.json` only, plus `index.html` when the snapshot's `page_sha256` differs from the one in
+   `artifact.json`. With `"mode": "inline"`, rebuild and republish the single page as in the inline
+   fallback.
+5. On success, write the new version and the `page_sha256` you published back to `artifact.json`.
+6. Report in one line: the counts, the link, and any warning. If publishing failed, say so and why;
+   the data is saved in the folder and the next refresh publishes it.
 
 ## Flow C: change a dashboard rule
 
@@ -140,6 +158,11 @@ paste into Claude to dig in.
 
 No client view, no assigning or snoozing alerts in the page, no email, Slack or ClickUp delivery, no
 keyword rank tracking. When someone asks for one, offer to send it as a request with `mx-feedback`.
+
+Vendor Central accounts show ads only for now: their retail sales and inventory are not read yet, so
+retail alerts never fire for them (they read as not checked, never as stopped). Account health and
+suppressed listings are Seller Central reports. A reading older than 3 days is shown with its date but
+no longer raises an alert.
 
 ## Inline fallback (only when publishing from files is not available)
 

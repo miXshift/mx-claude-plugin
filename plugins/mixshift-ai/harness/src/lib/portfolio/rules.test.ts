@@ -5,7 +5,6 @@ import {
   evaluateAccount,
   markActedOn,
   normalRange,
-  normalizeCutoff,
   percentile,
   type AccountInput,
   type PortfolioConfig,
@@ -66,15 +65,13 @@ const sku = (asin: string, s: Partial<SkuStat> = {}): SkuStat => ({
 const cfg = (over: Partial<PortfolioConfig> = {}): PortfolioConfig => ({ ...DEFAULT_CONFIG, ...over });
 
 describe('normal range helpers', () => {
-  it('interpolates percentiles and accepts cutoffs as fractions or percents', () => {
+  it('interpolates percentiles', () => {
     expect(percentile([1, 2, 3, 4, 5], 0.5)).toBe(3);
     expect(percentile([0, 10], 0.25)).toBe(2.5);
-    expect(normalizeCutoff(97.5, 0.9)).toBeCloseTo(0.975);
-    expect(normalizeCutoff(0.025, 0.9)).toBe(0.025);
-    expect(normalizeCutoff(null, 0.9)).toBe(0.9);
   });
   it('needs 14 days before it gives a range', () => {
     expect(normalRange([1, 2, 3], null)).toBeNull();
+    expect(normalRange(Array.from({ length: 30 }, () => 0), null, 5)).toBeNull(); // a new account: mostly zero-filled
     expect(normalRange(Array.from({ length: 30 }, (_, i) => i), null)).toEqual({ lo: 0.73, hi: 28.28 });
   });
 });

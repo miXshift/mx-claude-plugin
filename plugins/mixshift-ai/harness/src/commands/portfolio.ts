@@ -40,7 +40,7 @@ export function registerPortfolioCommands(program: Command): void {
         'run it again until it prints "complete".',
     )
     .option('--out <dir>', 'output folder (default: <data dir>/portfolio)')
-    .option('--budget-seconds <n>', 'stop and save within this many seconds (default 40)')
+    .option('--budget-seconds <n>', 'stop and save within this many seconds (25 to 600, default 40)')
     .option('--no-reports', 'skip the on-demand account health and suppressed listing reports')
     .option('--brand <slug>', 'limit to one brand (repeatable)', collect, [] as string[])
     .option('--new', "start a new run even if today's run is unfinished", false)
@@ -49,8 +49,9 @@ export function registerPortfolioCommands(program: Command): void {
       const t0 = Date.now();
       try {
         const budget = flags.budgetSeconds !== undefined ? Number(flags.budgetSeconds) : 40;
-        if (!Number.isFinite(budget) || budget < 5 || budget > 600) {
-          emitError('--budget-seconds must be a number from 5 to 600.', root);
+        // At least 25 s: the last call needs about 20 s to assemble after the reports.
+        if (!Number.isFinite(budget) || budget < 25 || budget > 600) {
+          emitError('--budget-seconds must be a number from 25 to 600.', root);
           return;
         }
         const result = await runSnapshot({
@@ -64,7 +65,7 @@ export function registerPortfolioCommands(program: Command): void {
         await track(
           {
             event_name: EventName.PortfolioSnapshot,
-            outcome: result.status === 'pending' ? 'deferred' : 'ok',
+            outcome: result.status === 'pending' ? 'deferred' : result.status === 'busy' ? 'skipped' : 'ok',
             duration_ms: Date.now() - t0,
             payload: {
               status: result.status,
@@ -79,6 +80,10 @@ export function registerPortfolioCommands(program: Command): void {
         );
         if (root.json) {
           process.stdout.write(`${JSON.stringify(result)}\n`);
+          return;
+        }
+        if (result.status === 'busy') {
+          process.stdout.write(`${result.warnings[0] ?? 'Another dashboard update is running.'}\n`);
           return;
         }
         if (result.status === 'pending') {

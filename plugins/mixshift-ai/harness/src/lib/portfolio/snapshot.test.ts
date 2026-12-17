@@ -127,7 +127,7 @@ describe('queries', () => {
     expect(() => sqlAdsDaily([], '2026-11-02')).toThrow(/No seller ids/);
     expect(() => sqlAdsDaily([1], "2026-11-02' OR 1=1 --")).toThrow(/Not a date/);
     expect(sqlInventoryLatest([1], '2026-12-10')).toContain("NOT IN ('DEFAULT', 'Merchant', 'MFN', 'FBM')");
-    expect(sqlSkuWindows([1], '2026-12-15', '2026-11-18', '2026-12-09')).toContain('MAX(BuyBoxPercentage)');
+    expect(sqlSkuWindows([1], '2026-11-02')).toContain('MAX(s.BuyBoxPercentage)');
   });
   it('maps marketplaces to currencies', () => {
     expect([currencyFor('US'), currencyFor('United Kingdom'), currencyFor('Australia'), currencyFor('??')]).toEqual(['USD', 'GBP', 'AUD', 'USD']);

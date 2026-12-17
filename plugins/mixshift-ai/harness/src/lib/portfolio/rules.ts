@@ -223,18 +223,20 @@ export function percentile(sorted: number[], p: number): number {
   return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo);
 }
 
-/** Cutoffs may be stored as fractions (0.975) or percents (97.5). */
-export function normalizeCutoff(v: unknown, fallback: number): number {
-  const n = typeof v === 'number' ? v : Number(v);
-  if (!Number.isFinite(n) || n <= 0) return fallback;
-  return n > 1 ? n / 100 : n;
-}
+/** Days with fewer than this many days of real data in the 30-day window get no normal range. */
+export const MIN_RANGE_DAYS = 14;
 
+/**
+ * Percentile cutoffs over the window (missing days count as zero, a real
+ * no-sales day); `daysWithData` guards new accounts, whose zero-filled window
+ * would otherwise make every normal day look like a spike.
+ */
 export function normalRange(
   values: number[],
   limits: { lo: number; hi: number } | null,
+  daysWithData: number = values.length,
 ): Range | null {
-  if (values.length < 14) return null;
+  if (values.length === 0 || daysWithData < MIN_RANGE_DAYS) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const lo = percentile(sorted, limits?.lo ?? 0.025);
   const hi = percentile(sorted, limits?.hi ?? 0.975);
@@ -251,6 +253,12 @@ function windowValues(
     out.push(daily.get(addDays(endInclusive, -i)) ?? 0);
   }
   return out;
+}
+
+function daysPresent(daily: ReadonlyMap<string, number>, endInclusive: string, days: number): number {
+  let n = 0;
+  for (let i = 0; i < days; i++) if (daily.has(addDays(endInclusive, -i))) n++;
+  return n;
 }
 
 function sumWindow(daily: ReadonlyMap<string, number>, endInclusive: string, days: number): number {
@@ -318,15 +326,16 @@ export function evaluateAccount(
   const isSeller = a.account_type === 'SC';
 
   // --- freshness ------------------------------------------------------------
+  // Retail is Seller Central business reports; a vendor account's retail is not read yet (not checked, never "stopped").
   const stale = {
     ads: a.ads_active && (a.through.ads === null || daysBetween(a.through.ads, today) > STALE_DAYS.ads),
-    retail: a.retail_active && (a.through.retail === null || daysBetween(a.through.retail, today) > STALE_DAYS.retail),
+    retail: isSeller && a.retail_active && (a.through.retail === null || daysBetween(a.through.retail, today) > STALE_DAYS.retail),
     inventory:
       a.retail_active && isSeller && a.through.inventory !== null && daysBetween(a.through.inventory, today) > STALE_DAYS.inventory,
   };
   if (stale.ads || stale.retail) {
     const fams = [stale.ads ? 'ads' : '', stale.retail ? 'retail' : ''].filter(Boolean).join(' and ');
-    const last = [stale.ads ? `ads ${a.through.ads ?? 'none in 35 days'}` : '', stale.retail ? `retail ${a.through.retail ?? 'none in 35 days'}` : '']
+    const last = [stale.ads ? `ads ${a.through.ads ?? 'none in the last 45 days'}` : '', stale.retail ? `retail ${a.through.retail ?? 'none in the last 45 days'}` : '']
       .filter(Boolean)
       .join(', ');
     add(
@@ -378,7 +387,7 @@ export function evaluateAccount(
   let salesVsNormal: AccountKpis['sales_vs_normal'] = null;
   if (a.through.retail && !stale.retail) {
     const end = a.through.retail;
-    salesNormal = normalRange(windowValues(sales, addDays(end, -1), 30), a.limits.sales);
+    salesNormal = normalRange(windowValues(sales, addDays(end, -1), 30), a.limits.sales, daysPresent(sales, addDays(end, -1), 30));
     if (salesNormal) {
       const latest = sales.get(end) ?? 0;
       salesVsNormal = latest < salesNormal.lo ? 'below' : latest > salesNormal.hi ? 'above' : 'within';
@@ -402,7 +411,7 @@ export function evaluateAccount(
   let spendNormal: Range | null = null;
   if (a.through.ads && !stale.ads) {
     const end = a.through.ads;
-    spendNormal = normalRange(windowValues(spend, addDays(end, -1), 30), a.limits.spend);
+    spendNormal = normalRange(windowValues(spend, addDays(end, -1), 30), a.limits.spend, daysPresent(spend, addDays(end, -1), 30));
     const latest = spend.get(end) ?? 0;
     if (spendNormal && latest > spendNormal.hi) {
       const last3 = windowValues(spend, end, 3);
@@ -495,9 +504,11 @@ export function evaluateAccount(
     buybox_pct: s.buybox_7d,
   }));
 
+  // Product rules need fresh retail windows (and, for cover, a current FBA snapshot).
+  const productsFresh = isSeller && a.retail_active && !stale.retail;
   let outOfStockN = 0;
   let coverMin: number | null = null;
-  if (isSeller && a.retail_active) {
+  if (productsFresh && a.through.inventory !== null && !stale.inventory) {
     const oos = top.filter((s) => s.fulfillable === 0);
     const low = top.filter((s) => {
       const c = coverOf(s);
@@ -531,7 +542,7 @@ export function evaluateAccount(
   }
 
   let buyboxLowN = 0;
-  if (isSeller && a.retail_active) {
+  if (productsFresh) {
     const lowBb = top.filter((s) => s.buybox_7d !== null && s.buybox_7d < cfg.buybox_floor);
     buyboxLowN = lowBb.length;
     if (lowBb.length) {
@@ -547,7 +558,7 @@ export function evaluateAccount(
     }
   }
 
-  if (a.retail_active) {
+  if (productsFresh) {
     const slow = top.filter((s) => {
       if (s.fulfillable === 0) return false; // a stock-out explains it; low_cover owns that
       if (s.units_28d < SLOW_MOVER_MIN_UNITS_28D) return false;
