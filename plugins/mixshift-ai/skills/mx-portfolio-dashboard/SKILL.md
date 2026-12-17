@@ -63,8 +63,9 @@ pulls two Amazon reports per seller account (suppressed listings and account hea
     again. In a scheduled run, stop and report that the task lost its sign-in and that
     `mx-scheduled-task` fixes it. This overrides the sign-in note at the top: a scheduled run NEVER
     starts an interactive sign-in.
-  - `"kind":"warehouse_unavailable"`: the ads or retail data could not be read. Report it and stop; the
-    next refresh tries again.
+  - `"kind":"warehouse_unavailable"`: the brand list or the ads or retail data could not be read. Report
+    it and stop; the next refresh tries again.
+  - `"kind":"no_accounts"`: no active brand has ads or retail data switched on yet. Say so and stop.
 
 Useful flags: `--brand <slug>` (repeatable) limits the board to those brands, for a look in chat only;
 `--no-reports` skips the two Amazon reports (faster; health and suppressed listings keep their last
@@ -103,8 +104,10 @@ reading); `--new` starts a fresh run.
 
 ## Flow B: daily refresh (scheduled, or "refresh my dashboard")
 
-1. Run `mixshift portfolio snapshot --json --out <folder>` until `"status":"complete"` (at most 40
-   calls). On `"busy"`, wait and retry as above. On `"status":"error"`, stop and report (see above).
+1. In a scheduled run, first run the task's MixShift preflight (Step 0 that `mx-scheduled-task` puts at
+   the top of every task) and export the `MIXSHIFT_DATA_DIR` it prints, so the CLI uses the anchor
+   folder's sign-in and brand list. Then run `mixshift portfolio snapshot --json --out <folder>` until
+   `"status":"complete"` (at most 40 calls). On `"busy"`, wait and retry as above. On `"status":"error"`, stop and report (see above).
 2. Read `<folder>/artifact.json`. If it is missing, stop and say the dashboard has not been set up yet
    (or that this task's folder is not the one used at setup); a refresh never creates a new artifact.
 3. Get the artifact's current state (its live version and who it is shared with) from your artifact

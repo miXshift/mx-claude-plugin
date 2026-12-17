@@ -458,13 +458,16 @@ export function evaluateAccount(
   let tacos7: number | null = null;
   let sales7: number | null = null;
   let salesPrev7: number | null = null;
-  if (a.through.retail) {
-    sales7 = round(sumWindow(sales, a.through.retail, 7));
-    salesPrev7 = round(sumWindow(sales, addDays(a.through.retail, -7), 7));
+  // Retail windows end no later than T-2 (the newest Seller Central day can still be short).
+  const retailCap = addDays(today, -2);
+  const retailEnd = a.through.retail === null ? null : a.through.retail > retailCap ? retailCap : a.through.retail;
+  if (retailEnd) {
+    sales7 = round(sumWindow(sales, retailEnd, 7));
+    salesPrev7 = round(sumWindow(sales, addDays(retailEnd, -7), 7));
   }
-  if (a.through.ads && a.through.retail) {
+  if (a.through.ads && retailEnd) {
     // Align both sides on the latest day that both families have.
-    const end = daysBetween(a.through.ads, a.through.retail) < 0 ? a.through.retail : a.through.ads;
+    const end = daysBetween(a.through.ads, retailEnd) < 0 ? retailEnd : a.through.ads;
     const s = sumWindow(sales, end, 7);
     const sp = sumWindow(spend, end, 7);
     tacos7 = s > 0 ? round((sp / s) * 100, 1) : null;

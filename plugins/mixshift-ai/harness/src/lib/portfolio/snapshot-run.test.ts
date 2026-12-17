@@ -104,10 +104,37 @@ describe('runSnapshot', () => {
     fetchWarehouse.mockResolvedValue(warehouse());
     await writeFile(
       join(out, 'state.json'),
-      JSON.stringify({ run_id: '2026-12-16-abc123', today: '2026-12-16', started_at: '2026-12-16T23:55:00Z', phase: 'assemble', jobs: [], sellers: [1, 2], filter_key: '|no-reports' }),
+      JSON.stringify({ run_id: '2026-12-16-abc123', today: '2026-12-16', started_at: '2026-12-16T23:55:00Z', phase: 'assemble', jobs: [], sellers: [1, 2], filter_key: '|reports' }),
     );
-    const r = await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out });
+    const r = await runSnapshot({ outDir: out, now: () => T, dataDir: out });
     expect(r.run_id).toBe('2026-12-16-abc123');
+  });
+});
+
+describe('runSnapshot, third review', () => {
+  it('never publishes an empty board: no sign-in in a fresh sandbox reads as not_authenticated', async () => {
+    const idx = await import('../clients/index.js');
+    vi.mocked(idx.readIndex).mockResolvedValueOnce({ index: { discovered_at: '2026-12-17T00:00:00Z', brands: [] }, source: 'empty', path: 'x' } as never);
+    vi.mocked(idx.runDiscoveryAndPersist).mockRejectedValueOnce(new Error('No credentials configured. Run mixshift auth login.'));
+    const err = await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out }).catch((e) => e);
+    expect(err).toBeInstanceOf(SnapshotError);
+    expect(err.kind).toBe('not_authenticated');
+    expect(await exists(join(out, 'site', 'data.json'))).toBe(false);
+  });
+
+  it('reuses report readings from the last 12 hours instead of pulling again', async () => {
+    fetchWarehouse.mockResolvedValue(warehouse());
+    const recent = new Date(T - 60 * 60_000).toISOString();
+    const reading = { health: { status: 'GOOD', standing_issue: null, summary: 's', checked_at: recent }, suppressed: { rows: [], checked_at: recent } };
+    await writeFile(join(out, 'history.json'), JSON.stringify({ alerts_open: {}, last_reports: { '1': reading, '2': reading } }));
+    const r = await runSnapshot({ outDir: out, now: () => T, dataDir: out });
+    expect(r).toMatchObject({ status: 'complete', reports: { total: 0 } });
+  });
+
+  it('keeps a partial run in its own state file', async () => {
+    fetchWarehouse.mockResolvedValue(warehouse());
+    await runSnapshot({ outDir: out, reports: false, brands: ['alpha'], now: () => T, dataDir: out });
+    expect(await exists(join(out, 'state.json'))).toBe(false);
   });
 });
 

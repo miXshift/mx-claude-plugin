@@ -10,7 +10,7 @@
  * the last good report readings and alert open dates in <out>/history.json.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -174,6 +174,9 @@ async function brandConfig(
     if (!manifest) throw new Error('skill manifest has no calibration block');
     const payload = await prepareConfirmation({ brandSlug: slug, brandName: name, skillId: SKILL_ID, manifest, dataDirOverride: dataDir });
     const applied = await applyConfirmation(payload, { action: 'confirm' } as never, { dataDirOverride: dataDir });
+    // Anything but ok (a required field missing, a threshold to reconfirm) falls back to defaults with a warning,
+    // so the board and the Rules view never disagree.
+    if (applied.status !== 'ok') throw new Error(`the saved rules need attention (${applied.status})`);
     const eff = applied.effective_config ?? {};
     const acosEntry = payload.fields.find((f) => f.field.id === 'acos_target');
     const acosSource: PortfolioConfig['acos_target_source'] =
@@ -430,11 +433,13 @@ interface RunState {
 const REPORT_MAX_AGE_DAYS = 3;
 /** An unfinished run older than this is abandoned and a new one starts (runs may cross UTC midnight). */
 const RUN_MAX_AGE_MS = 2 * 60 * 60_000;
+/** A report read this recently is reused instead of pulled again. */
+const REPORT_REUSE_MS = 12 * 60 * 60_000;
 
 /** A snapshot that must not publish: the caller keeps the previous data. */
 export class SnapshotError extends Error {
   constructor(
-    readonly kind: 'not_authenticated' | 'warehouse_unavailable',
+    readonly kind: 'not_authenticated' | 'warehouse_unavailable' | 'no_accounts',
     message: string,
   ) {
     super(message);
@@ -506,25 +511,36 @@ function pidAlive(pid: unknown): boolean {
   }
 }
 
+/** A lock whose process is still alive counts as held, up to this cap (a hung call). */
+const LOCK_HARD_CAP_MS = 15 * 60_000;
+
 /**
  * One run at a time per output folder (a scheduled run and "refresh my
- * dashboard" can overlap). The lock records its process and when it expires
- * (the call's budget plus a minute), so a call killed by a shell time limit
- * does not block the next one.
+ * dashboard" can overlap). The lock is held while its process is alive (up to
+ * the hard cap), so a call killed by a shell time limit frees it at once. A
+ * stale lock is removed and the exclusive create is retried, so two callers
+ * cannot both take it; only the owner (by token) removes it.
  */
-async function takeLock(path: string, nowMs: number, budgetMs: number): Promise<boolean> {
+async function takeLock(path: string, nowMs: number, token: string): Promise<boolean> {
   await mkdir(dirname(path), { recursive: true });
-  const mine = JSON.stringify({ pid: process.pid, at: nowMs, expires_at: nowMs + budgetMs + 60_000 });
-  try {
-    await writeFile(path, mine, { flag: 'wx' });
-    return true;
-  } catch {
-    const held = await readJson<{ pid?: number; expires_at?: number } | null>(path, null);
-    const live = held && typeof held.expires_at === 'number' && nowMs < held.expires_at && pidAlive(held.pid);
-    if (live) return false;
-    await writeFile(path, mine);
-    return true;
+  const mine = JSON.stringify({ pid: process.pid, at: nowMs, token });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await writeFile(path, mine, { flag: 'wx' });
+      return true;
+    } catch {
+      const held = await readJson<{ pid?: number; at?: number } | null>(path, null);
+      const alive = held !== null && pidAlive(held.pid) && typeof held.at === 'number' && nowMs - held.at < LOCK_HARD_CAP_MS;
+      if (alive) return false;
+      await unlink(path).catch(() => undefined);
+    }
   }
+  return false;
+}
+
+async function releaseLock(path: string, token: string): Promise<void> {
+  const held = await readJson<{ token?: string } | null>(path, null);
+  if (held?.token === token) await unlink(path).catch(() => undefined);
 }
 
 async function pluginVersion(): Promise<string | null> {
@@ -548,26 +564,30 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
   const started = now();
   const budget = opts.budgetMs ?? 40_000;
   const out = opts.outDir ?? join(resolveDataDir(opts.dataDir), 'portfolio');
-  const statePath = join(out, 'state.json');
-  const historyPath = join(out, 'history.json');
-  const lockPath = join(out, 'run.lock');
   const today = new Date(started).toISOString().slice(0, 10);
   const warnings: string[] = [];
   const empty = { total: 0, done: 0, failed: 0, open: 0 };
   const brandFilter = [...new Set(opts.brands ?? [])].sort();
   const partial = brandFilter.length > 0;
   const filterKey = `${brandFilter.join(',')}|${opts.reports === false ? 'no-reports' : 'reports'}`;
+  // One state file per filter, so a --brand or --no-reports call never replaces the full run's state.
+  const statePath = join(out, filterKey === '|reports' ? 'state.json' : `state-${createHash('sha256').update(filterKey).digest('hex').slice(0, 8)}.json`);
+  const historyPath = join(out, 'history.json');
+  const lockPath = join(out, 'run.lock');
+  const lockToken = randomBytes(8).toString('hex');
 
-  if (!(await takeLock(lockPath, started, budget))) {
+  if (!(await takeLock(lockPath, started, lockToken))) {
     return { status: 'busy', run_id: null, phase: null, reports: empty, out_dir: out, warnings: ['Another dashboard update is running; try again in a few minutes.'] };
   }
   try {
     // Accounts (refresh a stale registry first).
     let { index } = await readIndex(opts.dataDir);
+    let discoveryError: string | null = null;
     if (index.brands.length === 0 || isStale(index)) {
       try {
         index = (await runDiscoveryAndPersist({ dataDirOverride: opts.dataDir })).index;
-      } catch {
+      } catch (err) {
+        discoveryError = err instanceof Error ? err.message : String(err);
         warnings.push('The brand list could not be refreshed; using the saved one.');
       }
     }
@@ -577,6 +597,14 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
     const retired = new Map<string, Set<number> | 'all'>();
     for (const [slug, f] of facts) retired.set(slug, f.allRetired ? 'all' : f.retiredSellers);
     const board = boardAccounts(brands, retired, partial ? new Set(brandFilter) : undefined);
+    // An empty board is never published over the shared page (a fresh sandbox with no sign-in reads no brands).
+    if (!partial && board.length === 0) {
+      if (discoveryError && AUTH_HINT.test(discoveryError)) {
+        throw new SnapshotError('not_authenticated', `MixShift could not list your brands because the sign-in is missing or expired (${discoveryError}).`);
+      }
+      if (discoveryError) throw new SnapshotError('warehouse_unavailable', `MixShift could not list your brands (${discoveryError}). Try again later.`);
+      throw new SnapshotError('no_accounts', 'No active brand has ads or retail data switched on, so there is nothing to show yet.');
+    }
     const history = normalizeHistory(await readJson<unknown>(historyPath, null));
 
     // Resume an unfinished run started with the same filter in the last 2 hours (even across UTC midnight), else start one.
@@ -589,11 +617,14 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       (state.filter_key ?? '|reports') === filterKey &&
       started - Date.parse(state.started_at) <= RUN_MAX_AGE_MS;
     if (!reusable) {
-      const lastRead = (id: number): number => {
+      const readAt = (id: number, kind: 'suppressed' | 'health'): number => {
         const r = history.last_reports[String(id)] ?? {};
-        const times = [r.health?.checked_at, r.suppressed?.checked_at].map((t) => (t ? Date.parse(t) : 0));
-        return Math.min(...times);
+        const t = kind === 'health' ? r.health?.checked_at : r.suppressed?.checked_at;
+        return t ? Date.parse(t) : 0;
       };
+      const lastRead = (id: number): number => Math.min(readAt(id, 'suppressed'), readAt(id, 'health'));
+      // Skip a report read in the last 12 hours (a chat refresh after the scheduled run), unless --new.
+      const due = (id: number, kind: 'suppressed' | 'health'): boolean => Boolean(opts.newRun) || started - readAt(id, kind) >= REPORT_REUSE_MS;
       // Oldest reading first, so a large portfolio does not starve the same accounts every day.
       const jobs: ReportJob[] =
         opts.reports === false
@@ -602,7 +633,9 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
               .filter((a) => a.account_type === 'SC' && a.retail_active)
               .sort((x, y) => lastRead(x.seller_id) - lastRead(y.seller_id) || x.seller_id - y.seller_id)
               .flatMap((a) =>
-                (['suppressed', 'health'] as const).map((kind) => ({ seller_id: a.seller_id, kind, marketplace_id: marketplaceIdFor(a.marketplace), status: 'pending' as const })),
+                (['suppressed', 'health'] as const)
+                  .filter((kind) => due(a.seller_id, kind))
+                  .map((kind) => ({ seller_id: a.seller_id, kind, marketplace_id: marketplaceIdFor(a.marketplace), status: 'pending' as const })),
               );
       state = {
         run_id: `${today}-${createHash('sha256').update(String(started)).digest('hex').slice(0, 6)}`,
@@ -776,6 +809,6 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       warnings,
     };
   } finally {
-    await unlink(lockPath).catch(() => undefined);
+    await releaseLock(lockPath, lockToken);
   }
 }
