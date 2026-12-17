@@ -263,7 +263,19 @@ export async function flushTransitions(
       }
       if (!canCall()) break;
       const r = await tryPost(eventFor(t, runId));
-      if (r && r.ok) {
+      if (r && r.ok && r.duplicate) {
+        // The open had landed (an earlier post timed out after the server stored it): the key returns
+        // that row unchanged, so close it with the end date instead.
+        if (!canCall()) {
+          next[t.key] = { ...t, posted: true, event_id: r.id };
+          break;
+        }
+        const c = await tryClose(r.id, closeFor(t, runId));
+        if (c && c.ok) {
+          delete next[t.key];
+          posted++;
+        } else miss({ ...t, posted: true, event_id: r.id }, failKind(c), true);
+      } else if (r && r.ok) {
         delete next[t.key];
         posted++;
       } else miss(t, failKind(r), true);

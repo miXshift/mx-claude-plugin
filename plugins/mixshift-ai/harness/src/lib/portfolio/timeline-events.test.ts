@@ -128,6 +128,14 @@ describe('flushTransitions', () => {
     expect(r2.open).toEqual({});
   });
 
+  it('closes a range whose open had landed unseen (the post answers duplicate) through corroborate', async () => {
+    const t = track({ end: '2026-12-17', posted: false, event_id: null });
+    const d = deps({ post: vi.fn(async () => ({ ok: true as const, id: 'ev-landed', duplicate: true })) as never });
+    const r = await flushTransitions(keyed(t), d, 'r', opts);
+    expect(d.corroborate).toHaveBeenCalledWith('ev-landed', expect.objectContaining({ end_ts: '2026-12-17T00:00:00Z' }));
+    expect(r.open).toEqual({});
+  });
+
   it('gives up on a post that cannot succeed, and after three failures, so history stays small', async () => {
     const t = track({ posted: false, event_id: null });
     const scope = deps({ post: vi.fn(async () => ({ ok: false as const, kind: 'insufficient_scope' as const, message: 'x', friendly: 'x' })) as never });
