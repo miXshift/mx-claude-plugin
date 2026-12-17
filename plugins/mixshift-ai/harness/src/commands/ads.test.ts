@@ -16,7 +16,7 @@ import { registerAdsCommands } from './ads.js';
 import { adsCall } from '../lib/amazon/ads-call.js';
 import { emitAdsCommitEvent } from '../lib/timeline/ads-emit.js';
 import { track } from '../lib/telemetry/index.js';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { saveCredentials } from '../lib/auth/credentials.js';
@@ -448,6 +448,97 @@ describe('ads call dsp.create_ads --for-order', () => {
     process.exitCode = undefined;
     await create(['--for-order', 'order-one']);
     expect(process.exitCode).toBe(1);
+    expect(adsCall).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// --body / --body-file keep ids above 2^53 exact on the wire (mx-ops#694)
+// ---------------------------------------------------------------------------
+
+describe('ads call --body / --body-file: ids above 2^53 reach the wire exact', () => {
+  // A synthetic id from the gateway's own fixtures, not a customer id. As a
+  // JS double it rounds to 144168386349539040.
+  const ID = '144168386349539039';
+  const EXPECTED_WIRE =
+    `{"operation":"sp.list_campaigns","body":{"campaignIdFilter":{"include":["${ID}"]}}}`;
+  let dir: string;
+  let fetchImpl: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'mx-ads-lossless-'));
+    fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          operation: 'sp.list_campaigns',
+          profileId: 'p1',
+          legacySellerId: 574,
+          marketplaceId: 'ATVPDKIKX0DER',
+          payload: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    // Run the REAL client against a fake service, so the test pins the bytes
+    // that leave the CLI, not just the input object.
+    const actual = await vi.importActual<typeof import('../lib/amazon/ads-call.js')>(
+      '../lib/amazon/ads-call.js',
+    );
+    vi.mocked(adsCall).mockImplementation((input, opts) =>
+      actual.adsCall(input, {
+        ...opts,
+        apiBaseOverride: 'https://svc.test',
+        tokenProvider: async () => 'tok',
+        fetchImpl: fetchImpl as never,
+      }),
+    );
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  function wireBody(): string {
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe('https://svc.test/api/amazon/ads/call');
+    return String(init.body);
+  }
+
+  it('--body sends the unquoted id as its exact digits', async () => {
+    await runAds('call', 'sp.list_campaigns', '--body', `{"campaignIdFilter":{"include":[${ID}]}}`);
+    const sent = wireBody();
+    expect(sent).toBe(EXPECTED_WIRE);
+    expect(sent).not.toContain('144168386349539040');
+  });
+
+  it('--body-file sends the unquoted id as its exact digits', async () => {
+    const f = join(dir, 'body.json');
+    await writeFile(f, `{\n  "campaignIdFilter": { "include": [${ID}] }\n}\n`, 'utf8');
+    await runAds('call', 'sp.list_campaigns', '--body-file', f);
+    expect(wireBody()).toBe(EXPECTED_WIRE);
+  });
+
+  it('safe numbers, decimals and strings are sent unchanged', async () => {
+    await runAds(
+      'call',
+      'sp.list_campaigns',
+      '--body',
+      '{"bid":0.85,"count":9007199254740991,"name":"id 144168386349539039","neg":-1}',
+    );
+    expect(wireBody()).toBe(
+      '{"operation":"sp.list_campaigns","body":{"bid":0.85,"count":9007199254740991,"name":"id 144168386349539039","neg":-1}}',
+    );
+  });
+
+  it('invalid JSON in --body still fails before anything is sent', async () => {
+    try {
+      await runAds('call', 'sp.list_campaigns', '--body', `{"include":[${ID}]`);
+    } catch {
+      // how the parse error is surfaced is not what this test is about
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
     expect(adsCall).not.toHaveBeenCalled();
   });
 });
