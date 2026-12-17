@@ -5,4 +5,6 @@
   Box share, slow movers, suppressed listings and account health, with each brand's recent
   team activity. Account managers can filter to their own brands, every alert comes with a
   prompt to dig in with Claude, and you change any brand's alert rules by asking. It only
-  reads; it never changes your Amazon accounts.
+  reads your Amazon accounts and never changes them. When a best seller runs out of stock or
+  gets suppressed, it notes that on the brand's timeline, with the dates, so later reports can
+  explain the dip.

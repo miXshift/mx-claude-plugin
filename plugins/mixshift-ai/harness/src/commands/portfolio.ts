@@ -21,6 +21,7 @@ interface SnapshotFlags {
   reports?: boolean;
   brand?: string[];
   new?: boolean;
+  timelineWrites?: boolean;
 }
 
 function collect(value: string, prev: string[]): string[] {
@@ -44,6 +45,7 @@ export function registerPortfolioCommands(program: Command): void {
     .option('--no-reports', 'skip the on-demand account health and suppressed listing reports')
     .option('--brand <slug>', 'limit to one brand (repeatable)', collect, [] as string[])
     .option('--new', "start a new run even if today's run is unfinished", false)
+    .option('--no-timeline-writes', 'do not post stock-out and suppression events to the brand timeline (dry runs)')
     .action(async (flags: SnapshotFlags, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
       const t0 = Date.now();
@@ -61,6 +63,7 @@ export function registerPortfolioCommands(program: Command): void {
           reports: flags.reports !== false,
           brands: flags.brand,
           newRun: Boolean(flags.new),
+          timelineWrites: flags.timelineWrites !== false,
         });
         await track(
           {
@@ -74,6 +77,8 @@ export function registerPortfolioCommands(program: Command): void {
               reports_total: result.reports.total,
               reports_failed: result.reports.failed,
               warnings: result.warnings.length,
+              timeline_posted: result.timeline?.posted ?? 0,
+              timeline_failed: result.timeline?.failed ?? 0,
             },
           },
           root.dataDir,

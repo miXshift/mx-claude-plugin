@@ -142,9 +142,9 @@ describe('health per marketplace', () => {
 
 describe('history after review', () => {
   it('loads a partial or damaged history file', () => {
-    expect(normalizeHistory({ alerts_open: { a: '2026-12-01' } })).toEqual({ alerts_open: { a: '2026-12-01' }, last_reports: {} });
-    expect(normalizeHistory(null)).toEqual({ alerts_open: {}, last_reports: {} });
-    expect(normalizeHistory({ alerts_open: [], last_reports: 'x' })).toEqual({ alerts_open: {}, last_reports: {} });
+    expect(normalizeHistory({ alerts_open: { a: '2026-12-01' } })).toEqual({ alerts_open: { a: '2026-12-01' }, last_reports: {}, timeline_tracks: {} });
+    expect(normalizeHistory(null)).toEqual({ alerts_open: {}, last_reports: {}, timeline_tracks: {} });
+    expect(normalizeHistory({ alerts_open: [], last_reports: 'x' })).toEqual({ alerts_open: {}, last_reports: {}, timeline_tracks: {} });
   });
 
   it('keeps alert open dates for accounts outside a --brand run', () => {

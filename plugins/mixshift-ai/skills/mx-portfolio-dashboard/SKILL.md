@@ -69,7 +69,7 @@ pulls two Amazon reports per seller account (suppressed listings and account hea
 
 Useful flags: `--brand <slug>` (repeatable) limits the board to those brands, for a look in chat only (it pulls no reports);
 `--no-reports` skips the two Amazon reports (faster; health and suppressed listings keep their last
-reading); `--new` starts a fresh run.
+reading); `--new` starts a fresh run; `--no-timeline-writes` skips the timeline events (test runs).
 
 ## Flow A: set up (first time, with the user)
 
@@ -167,6 +167,15 @@ The normal range comes from each account's anomaly settings over the 30 days bef
 the brand's timeline (a promotion, a planned stockout) lowers a performance alert from Act today to
 Watch and is named on it; the numbers are never changed. Each alert carries a ready prompt the team can
 paste into Claude to dig in.
+
+## What it writes to the brand timeline
+
+A full refresh records when a top seller goes out of stock in FBA, or gets suppressed, as one event on
+that brand's timeline (source: system), and adds the end date once it has been back for two readings. The health check, the
+monthly report and forecasting then see "out of stock Dec 12 to 15" without anyone logging it. Only top
+sellers, only from fresh data, one event per stock-out (a fixed key, so it is never posted twice). Data
+outages and account health stay off the timeline. A `--brand` look writes nothing; add
+`--no-timeline-writes` for a test run that must not write either.
 
 ## Not in this version
 

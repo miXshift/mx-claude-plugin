@@ -30,12 +30,20 @@ import { intentHeader } from '../auth/intent.js';
 import * as amazon from '../amazon/reports.js';
 import { fetchWarehouse } from './queries.js';
 import { advanceReports, marketplaceIdFor, reportsComplete, type ReportJob, type ReportDeps } from './reports.js';
+import { flushTransitions, planTransitions, stageTransitions, type FlushDeps, type StakeTrack, type TransitionInput } from './timeline-events.js';
+
+/** Per call timeout for a timeline post or close, and the most calls one run makes. */
+const TIMELINE_POST_TIMEOUT_MS = 8_000;
+const TIMELINE_MAX_CALLS = 30;
 import {
   DEFAULT_CONFIG,
   RULE_IDS,
   RULE_TEXT,
+  STALE_DAYS,
   addDays,
   currencyFor,
+  daysBetween,
+  rankTopSkus,
   evaluateAccount,
   markActedOn,
   type AccountInput,
@@ -290,6 +298,8 @@ export function buildTimelineView(actions: WireTimelineEvent[], stakes: WireTime
     view.actions.set(e.brand_slug, list);
   }
   for (const e of stakes) {
+    // The dashboard's own stock-out and suppression events are not context: they must not soften its alerts.
+    if (Array.isArray(e.tags) && e.tags.includes('portfolio-dashboard')) continue;
     const start = Date.parse(e.ts);
     const end = e.end_ts ? Date.parse(e.end_ts) : null;
     const label = eventText(e);
@@ -343,6 +353,8 @@ export { currencyFor };
 export interface History {
   alerts_open: Record<string, string>;
   last_reports: Record<string, { health?: HealthReading; suppressed?: { rows: SuppressedRow[]; checked_at: string } }>;
+  /** Stock-outs and suppressions open on the brand timeline, by fixed key. */
+  timeline_tracks?: Record<string, StakeTrack>;
 }
 
 export interface AssembleInput {
@@ -360,14 +372,18 @@ export interface AssembleInput {
 export function normalizeHistory(h: unknown): History {
   const o = (h && typeof h === 'object' ? h : {}) as Partial<History>;
   const isMap = (v: unknown): v is Record<string, never> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-  return { alerts_open: isMap(o.alerts_open) ? o.alerts_open : {}, last_reports: isMap(o.last_reports) ? o.last_reports : {} };
+  return {
+    alerts_open: isMap(o.alerts_open) ? o.alerts_open : {},
+    last_reports: isMap(o.last_reports) ? o.last_reports : {},
+    timeline_tracks: isMap(o.timeline_tracks) ? o.timeline_tracks : {},
+  };
 }
 
 export function assembleData(inp: AssembleInput & { plugin_version?: string | null }): { data: Record<string, unknown>; history: History } {
   // Keep open dates for accounts outside this run (a --brand run must not reset the others).
   const inRun = new Set(inp.accounts.map((a) => String(a.seller_id)));
   const kept = Object.fromEntries(Object.entries(inp.history.alerts_open).filter(([id]) => !inRun.has(id.split(':')[0]!)));
-  const history: History = { alerts_open: kept, last_reports: inp.history.last_reports };
+  const history: History = { alerts_open: kept, last_reports: inp.history.last_reports, timeline_tracks: inp.history.timeline_tracks ?? {} };
   const accounts: Record<string, unknown>[] = [];
   const alerts: Record<string, unknown>[] = [];
   const counts = { act: 0, watch: 0, clear: 0, stopped: 0 };
@@ -492,6 +508,10 @@ export interface SnapshotOptions {
   reports?: boolean;
   brands?: string[];
   newRun?: boolean;
+  /** Post stock-out and suppression events to the brand timeline (default true; off for dry runs). */
+  timelineWrites?: boolean;
+  /** Test injection for the timeline post. */
+  timelineDeps?: FlushDeps;
   /** Injection points for tests. */
   now?: () => number;
   reportDeps?: Partial<ReportDeps>;
@@ -509,6 +529,8 @@ export interface SnapshotResult {
   page_file?: string;
   /** site/index.html with today's data inside, for hosts that can only publish one document. */
   inline_file?: string;
+  /** Stock-out and suppression events posted to the brand timeline this run. */
+  timeline?: { posted: number; failed: number; skipped: boolean };
   /** sha256 of site/index.html: republish the page when it differs from the one last published. */
   page_sha256?: string;
   counts?: { act: number; watch: number; clear: number; stopped: number };
@@ -862,6 +884,44 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
     } catch {
       warnings.push('The page template could not be copied.');
     }
+    // Stock-out and suppression events on the brand timeline: full runs only, fresh data only, top sellers only.
+    let timelineOutcome: SnapshotResult['timeline'] = { posted: 0, failed: 0, skipped: true };
+    if (!partial && opts.timelineWrites !== false) {
+      const inputs: TransitionInput[] = accounts
+        .filter((acc) => acc.account_type === 'SC' && acc.retail_active)
+        .map((acc) => {
+          const inv = wh?.inventory.get(acc.seller_id) ?? null;
+          const invFresh = inv !== null && daysBetween(inv.snap, runDay) <= STALE_DAYS.inventory;
+          const sup = history.last_reports[String(acc.seller_id)]?.suppressed ?? null;
+          return {
+            brand_slug: acc.brand_slug,
+            seller_id: acc.seller_id,
+            account_name: acc.account_name,
+            marketplace: acc.marketplace,
+            top_asins: rankTopSkus(acc.input.skus, acc.config).map((s) => s.asin.toUpperCase()),
+            inventory: invFresh ? inv : null,
+            suppressed: sup && fresh(sup.checked_at, nowMs) ? sup : null,
+          };
+        });
+      // Stage first and save it, so a run killed mid-post retries the same keys next time instead of opening new ones.
+      nextHistory.timeline_tracks = stageTransitions(nextHistory.timeline_tracks ?? {}, planTransitions(nextHistory.timeline_tracks ?? {}, inputs));
+      await writeJsonAtomic(historyPath, nextHistory);
+      const client = opts.timelineDeps ? null : createTimelineClient({ dataDirOverride: opts.dataDir });
+      const deps: FlushDeps = opts.timelineDeps ?? {
+        post: (input) => client!.postEvent(input, { timeoutMs: TIMELINE_POST_TIMEOUT_MS }),
+        corroborate: (id, input) => client!.corroborateEvent(id, input, { timeoutMs: TIMELINE_POST_TIMEOUT_MS }),
+        now,
+      };
+      // Within this call's budget (the data is already written), at most a few dozen calls a run.
+      const res = await flushTransitions(nextHistory.timeline_tracks, deps, run.run_id, {
+        deadlineMs: started + budget - 2_000,
+        maxCalls: TIMELINE_MAX_CALLS,
+      });
+      nextHistory.timeline_tracks = res.open;
+      timelineOutcome = { posted: res.posted, failed: res.failed, skipped: false };
+      if (res.failed) warnings.push(`${res.failed} stock-out or suppression event(s) could not be written to the brand timeline; retryable ones are tried again on the next run.`);
+      if (res.stopped) warnings.push('Some stock-out or suppression events wait for the next run (time or call limit reached).');
+    }
     await writeJsonAtomic(historyPath, nextHistory);
     run.phase = 'complete';
     await writeJsonAtomic(statePath, run);
@@ -877,6 +937,7 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       data_file: dataFile,
       page_file: pageFile,
       inline_file: inlineFile,
+      timeline: timelineOutcome,
       page_sha256: pageSha,
       counts: meta.counts,
       accounts: accounts.length,

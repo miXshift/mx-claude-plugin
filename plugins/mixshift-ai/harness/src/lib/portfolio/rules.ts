@@ -290,6 +290,15 @@ function plural(n: number, one: string, many = `${one}s`): string {
 // Evaluation
 // ---------------------------------------------------------------------------
 
+/** The account's top sellers by the last 28 days of sales (ignored ASINs and SKUs with no units left out). */
+export function rankTopSkus(skus: SkuStat[], cfg: PortfolioConfig): SkuStat[] {
+  const ignored = new Set(cfg.ignored_asins.map((x) => x.trim().toUpperCase()));
+  return [...skus]
+    .filter((s) => !ignored.has(s.asin.toUpperCase()) && s.units_28d > 0)
+    .sort((x, y) => y.sales_28d - x.sales_28d || x.asin.localeCompare(y.asin))
+    .slice(0, Math.max(1, cfg.top_skus));
+}
+
 export function evaluateAccount(
   a: AccountInput,
   cfg: PortfolioConfig,
@@ -488,11 +497,7 @@ export function evaluateAccount(
   }
 
   // --- SKU rules (top sellers) ----------------------------------------------
-  const ignored = new Set(cfg.ignored_asins.map((x) => x.trim().toUpperCase()));
-  const top = [...a.skus]
-    .filter((s) => !ignored.has(s.asin.toUpperCase()) && s.units_28d > 0)
-    .sort((x, y) => y.sales_28d - x.sales_28d || x.asin.localeCompare(y.asin))
-    .slice(0, Math.max(1, cfg.top_skus));
+  const top = rankTopSkus(a.skus, cfg);
   const rank = new Map(top.map((s, i) => [s.asin.toUpperCase(), i]));
   const daily = (s: SkuStat): number => s.sales_28d / 28;
   const coverOf = (s: SkuStat): number | null => {
