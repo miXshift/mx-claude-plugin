@@ -243,6 +243,22 @@ describe('planProposal: fails closed', () => {
     expect(items[1]!.id).toBe('y');
   });
 
+  it('keeps a blank line inside a multi-line note on a folded block', () => {
+    const src = 'notes: >\n  a\nk: 1\n';
+    const r = planProposal(src, proposal([{ op: 'append_note', path: 'notes', text: 'p1\n\np2' }]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((parseYaml(r.content) as { notes: string }).notes).toBe('a\np1\n\np2\n');
+  });
+
+  it('treats a digit in a block header comment as a comment, not an indent', () => {
+    const src = 'notes: > # 2026\n  a\n';
+    const r = planProposal(src, proposal([{ op: 'append_note', path: 'notes', text: 'b' }]));
+    expect(r.ok).toBe(true);
+    const explicit = planProposal('notes: >2\n  a\n', proposal([{ op: 'append_note', path: 'notes', text: 'b' }]));
+    expect(explicit.ok).toBe(false);
+  });
+
   it('refuses a folded-block note line that starts with a space', () => {
     const src = 'notes: >\n  folded text\n';
     const r = planProposal(src, proposal([{ op: 'append_note', path: 'notes', text: '  indented' }]));

@@ -57,7 +57,7 @@ Give every extracted item exactly one kind:
 | Kind | Test | Where it goes once approved |
 |---|---|---|
 | **Task** | A named owner, a concrete deliverable and a definition of done are all in the meeting, or one answer away | The task tool, with a due date when one was said; or a timeline follow-up when there is no task tool |
-| **Check-back** | Something to verify after a date or an event ("after the agency meeting", "once the forecast lands") | A check-back note on the brand's timeline, with its due date in the note. Raised again at the next meeting or session on that brand once it is due |
+| **Check-back** | Something to verify after a date or an event ("after the agency meeting", "once the forecast lands") | A check-back note on the brand's timeline, with its due date (or the event it waits on) in the note. Raised again at each review or session on that brand once it is due, or every time when it waits on an event, until it is answered |
 | **Open question** | Unresolved, with no owner yet | `open_gaps` in brand context |
 | **Fact or decision** | Something now true about the brand | A brand context change, through `mixshift context propose` |
 | **Event** | Something dated that happened or will happen (a launch, a price change, a promotion, a stockout) | A structural event in brand context; committing it also sends it to the brand timeline |
@@ -172,7 +172,7 @@ A staged item that nobody has reviewed is raised again at the next review or ses
    - `other`.
 4. Apply what was approved:
    - **Tasks:** in the task tool, search for the key first. If it exists, link to it and do not create it again. Otherwise create the task, with the key, the meeting link and the done-when line in its description. Record the task id in the ledger.
-   - **Tasks with no task tool, and check-backs:** `mixshift timeline add --brand <brand-slug> --kind comment --note "Follow-up <key>: <what>. Owner: <who>. Due: <date, or none said>. Done when: <line>. Source: <link>"`. Start the note with `Check-back <key>:` for a check-back. Leave out `--ts`: the timeline records when something was noted and refuses a time more than a day ahead, so the due date always goes in the note as `Due:`, never in `--ts`.
+   - **Tasks with no task tool, and check-backs:** `mixshift timeline add --brand <brand-slug> --kind comment --note "Follow-up <key>: <what>. Owner: <who>. Due: <YYYY-MM-DD, or the event it waits on, or none said>. Done when: <line>. Source: <link>"`. Start the note with `Check-back <key>:` for a check-back. Leave out `--ts`: the note is recorded when it was made, and the timeline refuses or hides a comment dated more than a day ahead, so the due date always goes in the note as `Due:`, never in `--ts`. When a follow-up or check-back is answered, add one more note: `Answered <key>: <what happened>. Source: <link>`.
    - **Facts, events and open questions:** write ONE proposal file. Use the format in "Proposal format" below. Then preview it with `mixshift context propose --brand <brand-slug> --file <path> --json` and show the person the diff. On their yes, run it again with `--commit --expect <plan_hash>` from the preview. The command publishes the change and records a timeline note with the source.
    - **Rejected facts, events and questions:** run `mixshift context propose --brand <brand-slug> --file <path> --decline --reason <code>` on a file holding just the rejected items, with one of the codes above. Nothing is written. Rejected tasks and check-backs are recorded only in the team rules (step 5).
 5. **Teach.** Turn this review's edits and rejects into at most three new team rules, plus any rule the person stated outright. Examples:
@@ -189,7 +189,7 @@ A staged item that nobody has reviewed is raised again at the next review or ses
 
    Never call an item missed just because nothing shows.
 
-   Also list the brand's `Check-back <key>:` notes on the timeline (`mixshift timeline list --brand <brand-slug>`) whose `Due:` date has passed, and raise each one that has no later note saying it was answered.
+   Also read the brand's notes with `mixshift timeline list --brand <brand-slug> --family comment --all`. Raise every `Check-back <key>:` and timeline `Follow-up <key>:` that has no `Answered <key>:` note and is either past its `Due:` date or has no date (it waits on an event, or none was said). One without a date is raised at every review until it is answered.
 7. If the setup asks for it, offer a client recap draft built only from approved items. The person sends it; never send it yourself.
 
 ## Proposal format (`mixshift context propose`)
@@ -210,7 +210,7 @@ A staged item that nobody has reviewed is raised again at the next review or ses
 ```
 
 - Each op is one of `set`, `add`, `remove`, `delete` or `append_note`.
-- `set` replaces one value (text, a number, a date). To change a list, such as an event's `tags`, use `remove` and `add` with one value each, never `set`.
+- `set` replaces one value (text, a number, a date). To change an existing list, such as an event's `tags`, use `add` and `remove` with one value each, not `set`. Add before you remove: `remove` refuses to empty a list.
 - A path is dotted keys. `[field=value]` picks a list item.
 - Ops apply in order. After an op renames the field a selector matches on (for example `set` on `client_contacts[name=...].name`), later ops must select the item by its new value.
 - Identity fields (`brand_slug`, `brand_name`, `accounts`, `schema_version`, `lifecycle`) cannot be changed here.
