@@ -81,6 +81,7 @@ import {
 } from '../lib/ads/dsp-creative-map.js';
 import { track, EventName } from '../lib/telemetry/index.js';
 import { keyValueOption, merchantTokenOption } from '../lib/cli/option-parsers.js';
+import { parseJsonLossless } from '../lib/cli/json-lossless.js';
 
 interface RootOptions {
   json?: boolean;
@@ -400,10 +401,11 @@ function registerCall(ads: Command): void {
         if (opts.bodyFile && opts.body) {
           return emitError(new Error('Pass --body-file or --body, not both.'), !!root.json);
         }
+        // Lossless: an unquoted id above 2^53 is sent as its exact digits (mx-ops#694).
         if (opts.bodyFile) {
-          body = JSON.parse(await readFile(opts.bodyFile, 'utf8'));
+          body = parseJsonLossless(await readFile(opts.bodyFile, 'utf8'));
         } else if (opts.body) {
-          body = JSON.parse(opts.body);
+          body = parseJsonLossless(opts.body);
         }
 
         const input: AdsCallInput = {

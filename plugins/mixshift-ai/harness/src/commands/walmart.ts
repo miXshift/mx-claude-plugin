@@ -41,6 +41,7 @@ import {
 import { cleanServerText, CONTRACT_WORD } from '../lib/amazon/reports.js';
 import { track, EventName } from '../lib/telemetry/index.js';
 import { keyValueOption } from '../lib/cli/option-parsers.js';
+import { parseJsonLossless } from '../lib/cli/json-lossless.js';
 import { registerMarketplace } from './walmart-marketplace.js';
 
 interface RootOptions {
@@ -203,10 +204,11 @@ function registerCall(ads: Command): void {
           return emitError(new Error('Pass --body-file or --body, not both.'), !!root.json);
         }
         let body: unknown;
+        // Lossless: an unquoted id above 2^53 is sent as its exact digits (mx-ops#694).
         if (opts.bodyFile) {
-          body = JSON.parse(await readFile(opts.bodyFile, 'utf8'));
+          body = parseJsonLossless(await readFile(opts.bodyFile, 'utf8'));
         } else if (opts.body) {
-          body = JSON.parse(opts.body);
+          body = parseJsonLossless(opts.body);
         }
 
         const input: WalmartAdsCallInput = {

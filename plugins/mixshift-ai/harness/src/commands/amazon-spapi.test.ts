@@ -648,3 +648,46 @@ describe('amazon call listings.patch_listings_item: the change set goes top-leve
     expect(help).toContain('must agree with --commit');
   });
 });
+
+describe('amazon call --body: ids above 2^53 reach the wire exact (mx-ops#694)', () => {
+  // A synthetic id, not a customer id. As a JS double it rounds to 144168386349539040.
+  const ID = '144168386349539039';
+  let fetchImpl: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          operation: 'reports.create_report',
+          amazonSellerId: 'A1',
+          legacySellerId: 71,
+          marketplaceId: 'ATVPDKIKX0DER',
+          payload: {},
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    const actual = await vi.importActual<typeof import('../lib/amazon/spapi-call.js')>(
+      '../lib/amazon/spapi-call.js',
+    );
+    vi.mocked(spapiCall).mockImplementation((input, opts) =>
+      actual.spapiCall(input, {
+        ...opts,
+        apiBaseOverride: 'https://svc.test',
+        tokenProvider: async () => 'tok',
+        fetchImpl: fetchImpl as never,
+      }),
+    );
+  });
+
+  it('--body sends the unquoted id as its exact digits', async () => {
+    await runAmazon('call', 'reports.create_report', '--body', `{"reportType":"X","id":${ID},"n":5}`);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe('https://svc.test/api/amazon/spapi/call');
+    expect(String(init.body)).toBe(
+      `{"operation":"reports.create_report","body":{"reportType":"X","id":"${ID}","n":5}}`,
+    );
+  });
+});

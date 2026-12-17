@@ -325,3 +325,51 @@ describe('walmart ads call: refusals and rejections (mx-ops#144 P5)', () => {
     expect(JSON.stringify(lastTrack().payload)).not.toContain('campaignId must be numeric');
   });
 });
+
+describe('walmart ads call --body: ids above 2^53 reach the wire exact (mx-ops#694)', () => {
+  // A synthetic id, not a customer id. As a JS double it rounds to 144168386349539040.
+  const ID = '144168386349539039';
+
+  it('--body sends the unquoted id as its exact digits', async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          operation: 'ss.update_campaigns',
+          environment: 'production',
+          advertiserId: '1000001',
+          status: 200,
+          payload: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    const actual = await vi.importActual<typeof import('../lib/walmart/ads-call.js')>(
+      '../lib/walmart/ads-call.js',
+    );
+    vi.mocked(walmartAdsCall).mockImplementation((input, opts) =>
+      actual.walmartAdsCall(input, {
+        ...opts,
+        apiBaseOverride: 'https://svc.test',
+        tokenProvider: async () => 'tok',
+        fetchImpl: fetchImpl as never,
+      }),
+    );
+    await run(
+      'walmart',
+      'ads',
+      'call',
+      'ss.update_campaigns',
+      '--advertiser-id',
+      '1000001',
+      '--body',
+      `[{"campaignId":${ID},"dailyBudget":50.5}]`,
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0]! as unknown as [string, RequestInit];
+    expect(url).toBe('https://svc.test/api/walmart/ads/call');
+    expect(String(init.body)).toBe(
+      `{"operation":"ss.update_campaigns","advertiserId":"1000001","body":[{"campaignId":"${ID}","dailyBudget":50.5}]}`,
+    );
+  });
+});
