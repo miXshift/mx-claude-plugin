@@ -138,6 +138,24 @@ describe('runSnapshot, third review', () => {
   });
 });
 
+describe('runSnapshot, follow-ups', () => {
+  it('never pulls reports in a --brand look, even with reports on', async () => {
+    fetchWarehouse.mockResolvedValue(warehouse());
+    const r = await runSnapshot({ outDir: out, brands: ['alpha'], now: () => T, dataDir: out });
+    expect(r).toMatchObject({ status: 'complete', partial: true, reports: { total: 0 } });
+  });
+
+  it('honors another machine\'s lock until the hard cap, and a half-written lock', async () => {
+    fetchWarehouse.mockResolvedValue(warehouse());
+    await mkdir(out, { recursive: true });
+    await writeFile(join(out, 'run.lock'), JSON.stringify({ pid: 999_999_999, host: 'some-other-machine', at: T - 60_000, token: 'x' }));
+    expect((await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out })).status).toBe('busy');
+    expect((await runSnapshot({ outDir: out, reports: false, now: () => T + 16 * 60_000, dataDir: out })).status).toBe('complete');
+    await writeFile(join(out, 'run.lock'), '');
+    expect((await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out })).status).toBe('busy');
+  });
+});
+
 describe('inlinePage', () => {
   it('inserts the data before the last </body> and escapes every <', () => {
     const page = '<html><body><p>a</p><!-- </body> --><script>x</script></body></html>';

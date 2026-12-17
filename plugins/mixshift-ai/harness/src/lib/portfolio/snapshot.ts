@@ -12,6 +12,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
@@ -521,18 +522,40 @@ const LOCK_HARD_CAP_MS = 15 * 60_000;
  * stale lock is removed and the exclusive create is retried, so two callers
  * cannot both take it; only the owner (by token) removes it.
  */
+interface LockInfo {
+  pid?: number;
+  host?: string;
+  at?: number;
+  token?: string;
+}
+
 async function takeLock(path: string, nowMs: number, token: string): Promise<boolean> {
   await mkdir(dirname(path), { recursive: true });
-  const mine = JSON.stringify({ pid: process.pid, at: nowMs, token });
+  const host = hostname();
+  const mine = JSON.stringify({ pid: process.pid, host, at: nowMs, token });
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       await writeFile(path, mine, { flag: 'wx' });
-      return true;
+      // Read it back: a racing caller that judged an older lock stale may have replaced ours.
+      const back = await readJson<{ token?: string } | null>(path, null);
+      return back?.token === token;
     } catch {
-      const held = await readJson<{ pid?: number; at?: number } | null>(path, null);
-      const alive = held !== null && pidAlive(held.pid) && typeof held.at === 'number' && nowMs - held.at < LOCK_HARD_CAP_MS;
+      const raw = await readFile(path, 'utf-8').catch(() => null);
+      let held: LockInfo | null = null;
+      try {
+        held = raw ? (JSON.parse(raw) as LockInfo) : null;
+      } catch {
+        held = null;
+      }
+      // Being written right now (empty or half written): treat as held.
+      if (raw !== null && held === null) return false;
+      const young = held !== null && typeof held.at === 'number' && nowMs - held.at < LOCK_HARD_CAP_MS;
+      // A pid only means something on its own machine; another host's lock is held until the hard cap.
+      const alive = young && (held!.host && held!.host !== host ? true : pidAlive(held!.pid));
       if (alive) return false;
-      await unlink(path).catch(() => undefined);
+      // Remove it only if it is still the lock we judged stale.
+      const again = await readFile(path, 'utf-8').catch(() => null);
+      if (again === raw) await unlink(path).catch(() => undefined);
     }
   }
   return false;
@@ -569,7 +592,9 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
   const empty = { total: 0, done: 0, failed: 0, open: 0 };
   const brandFilter = [...new Set(opts.brands ?? [])].sort();
   const partial = brandFilter.length > 0;
-  const filterKey = `${brandFilter.join(',')}|${opts.reports === false ? 'no-reports' : 'reports'}`;
+  // A --brand look never pulls reports: the full run may have the same reports open (no duplicate Amazon requests).
+  const reportsOn = opts.reports !== false && !partial;
+  const filterKey = `${brandFilter.join(',')}|${reportsOn ? 'reports' : 'no-reports'}`;
   // One state file per filter, so a --brand or --no-reports call never replaces the full run's state.
   const statePath = join(out, filterKey === '|reports' ? 'state.json' : `state-${createHash('sha256').update(filterKey).digest('hex').slice(0, 8)}.json`);
   const historyPath = join(out, 'history.json');
@@ -620,14 +645,15 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       const readAt = (id: number, kind: 'suppressed' | 'health'): number => {
         const r = history.last_reports[String(id)] ?? {};
         const t = kind === 'health' ? r.health?.checked_at : r.suppressed?.checked_at;
-        return t ? Date.parse(t) : 0;
+        const ms = t ? Date.parse(t) : NaN;
+        return Number.isFinite(ms) ? ms : 0; // an unreadable date counts as never read
       };
       const lastRead = (id: number): number => Math.min(readAt(id, 'suppressed'), readAt(id, 'health'));
       // Skip a report read in the last 12 hours (a chat refresh after the scheduled run), unless --new.
       const due = (id: number, kind: 'suppressed' | 'health'): boolean => Boolean(opts.newRun) || started - readAt(id, kind) >= REPORT_REUSE_MS;
       // Oldest reading first, so a large portfolio does not starve the same accounts every day.
       const jobs: ReportJob[] =
-        opts.reports === false
+        !reportsOn
           ? []
           : board
               .filter((a) => a.account_type === 'SC' && a.retail_active)
@@ -683,6 +709,10 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
     const runDay = run.today;
     const runSellers = new Set(run.sellers);
     const runBoard = board.filter((a) => runSellers.has(a.seller_id));
+    // A resumed run whose accounts are no longer on the board must not publish a short or empty page.
+    if (!partial && runBoard.length === 0) {
+      throw new SnapshotError('no_accounts', "None of this run's accounts are active any more; run again to start a fresh update.");
+    }
     for (const j of run.jobs) {
       const key = String(j.seller_id);
       const rec = (history.last_reports[key] ??= {});
