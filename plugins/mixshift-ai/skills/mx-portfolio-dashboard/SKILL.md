@@ -67,7 +67,7 @@ pulls two Amazon reports per seller account (suppressed listings and account hea
     it and stop; the next refresh tries again.
   - `"kind":"no_accounts"`: no active brand has ads or retail data switched on yet. Say so and stop.
 
-Useful flags: `--brand <slug>` (repeatable) limits the board to those brands, for a look in chat only;
+Useful flags: `--brand <slug>` (repeatable) limits the board to those brands, for a look in chat only (it pulls no reports);
 `--no-reports` skips the two Amazon reports (faster; health and suppressed listings keep their last
 reading); `--new` starts a fresh run.
 
