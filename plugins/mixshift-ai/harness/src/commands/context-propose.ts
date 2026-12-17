@@ -31,7 +31,7 @@ import { isSafeBrandSlug, localPathForKey } from '../lib/context-sync/local.js';
 import { loadState } from '../lib/context-sync/state.js';
 import { loadCredentials } from '../lib/auth/credentials.js';
 import { createTimelineClient } from '../lib/timeline/client.js';
-import { preflightEvent, syncStakes } from '../lib/timeline/stake-sync.js';
+import { MAX_INTERPRETATION_CHARS, preflightEvent, syncStakes } from '../lib/timeline/stake-sync.js';
 import { contextSchema, type StructuralEvent } from '../lib/context/schema.js';
 import { track, EventName } from '../lib/telemetry/index.js';
 import { parseProposal, type Proposal, type ProposalOpKind } from '../lib/context-propose/proposal.js';
@@ -147,23 +147,26 @@ async function readProposalInput(file: string): Promise<{ ok: true; raw: unknown
   }
 }
 
+function structuralEventsOf(text: string): StructuralEvent[] {
+  try {
+    const parsed = contextSchema.safeParse(parseYaml(text));
+    return parsed.success ? (parsed.data.structural_events ?? []) : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Structural events this change would newly push past the timeline's field limits (the same check `context push`
- * runs before posting a stake). The context schema accepts such an event, but its stake would then fail on every
- * sync until someone shortens it, so the change is refused up front. Events already over a limit are left alone.
+ * Structural events this change would newly make impossible to post to the timeline (the same check `context push`
+ * runs before posting a stake: a duplicate id, too many or too long `affects` entries). The context schema accepts
+ * such an event, but its stake would fail on every sync, so the change is refused up front. Long text is not a
+ * problem: the timeline gets a shortened copy (see `timelineShortened`). Events already failing are left alone.
  */
 function newTimelineProblems(before: string, after: string): Array<{ id: string; detail: string }> {
   const problems = (text: string): Map<string, string> => {
     const out = new Map<string, string>();
-    let events: StructuralEvent[] = [];
-    try {
-      const parsed = contextSchema.safeParse(parseYaml(text));
-      events = parsed.success ? (parsed.data.structural_events ?? []) : [];
-    } catch {
-      events = [];
-    }
     const seen = new Set<string>();
-    for (const event of events) {
+    for (const event of structuralEventsOf(text)) {
       const reason = preflightEvent(event, seen);
       seen.add(event.id);
       if (reason) out.set(event.id, reason);
@@ -172,6 +175,14 @@ function newTimelineProblems(before: string, after: string): Array<{ id: string;
   };
   const was = problems(before);
   return [...problems(after)].filter(([id]) => !was.has(id)).map(([id, detail]) => ({ id, detail }));
+}
+
+/** Changed or new structural events whose text is over the timeline's cap: the timeline will show a shortened copy. */
+function timelineShortened(before: string, after: string): Array<{ id: string; chars: number }> {
+  const old = new Map(structuralEventsOf(before).map((e) => [e.id, e.interpretation]));
+  return structuralEventsOf(after)
+    .filter((e) => e.interpretation.length > MAX_INTERPRETATION_CHARS && old.get(e.id) !== e.interpretation)
+    .map((e) => ({ id: e.id, chars: e.interpretation.length }));
 }
 
 /**
@@ -432,14 +443,15 @@ async function runPropose(
       await refuse(
         'timeline_limit',
         `The change would break the brand timeline's checks for ${timelineProblems.map((p) => `${p.id} (${p.detail})`).join('; ')}, ` +
-          'so its timeline entry could not be updated. Nothing was written. ' +
-          (timelineProblems.some((p) => p.detail.includes('characters'))
-            ? 'Put part of the text in another event (for example a continuation event) and preview again.'
-            : 'Fix the event and preview again.'),
+          'so its timeline entry could not be posted. Nothing was written. Fix the event and preview again.',
         { results: plan.results, timeline_problems: timelineProblems },
       );
       return;
     }
+    const shortened = timelineShortened(content, plan.content);
+    const shortenedNotes = shortened.map(
+      (s) => `${s.id} is ${s.chars} characters; the timeline will show its first ${MAX_INTERPRETATION_CHARS} with a pointer to the full text here.`,
+    );
     const planHash = planHashOf(plan.content, proposal);
     const notePreview = timelineNote(proposal, undefined, plan.results);
     const diff = lineDiff(content, plan.content, 2);
@@ -460,6 +472,7 @@ async function runPropose(
           evidence: proposal.ops.map((o, i) => ({ index: i, evidence: o.evidence ?? null })),
           diff: diff.hunks,
           timeline_note: notePreview,
+          ...(shortenedNotes.length ? { timeline_shortened: shortened } : {}),
           plan_hash: planHash,
           message: plan.changed
             ? 'Preview only: brought the brand up to date and wrote nothing else. Show this diff to the person; on their yes, re-run with --commit --expect ' +
@@ -471,7 +484,15 @@ async function runPropose(
           `Preview for ${brand}: ${proposal.summary}`,
           ...describeResults(plan.results),
           ...(plan.changed
-            ? ['', ...diffLines, '', `Timeline note on commit: ${notePreview}`, `plan hash: ${planHash}`, `Nothing was written. On approval: --commit --expect ${planHash}`]
+            ? [
+                '',
+                ...diffLines,
+                '',
+                `Timeline note on commit: ${notePreview}`,
+                ...shortenedNotes,
+                `plan hash: ${planHash}`,
+                `Nothing was written. On approval: --commit --expect ${planHash}`,
+              ]
             : ['Nothing would change.']),
         ],
       );

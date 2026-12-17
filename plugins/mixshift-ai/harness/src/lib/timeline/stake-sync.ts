@@ -64,6 +64,22 @@ export const MAX_AFFECTS = 64;
 export const MAX_AFFECT_CHARS = 256;
 
 /**
+ * Fit an event's interpretation inside the timeline's cap. Brand context keeps the full text (it is the source of
+ * truth); a long-lived event that keeps collecting notes would otherwise fail to reach the timeline for good and
+ * leave someone to restructure it by hand. Cuts at a word boundary and ends with a pointer to the full text.
+ */
+export function fitInterpretation(eventId: string, text: string): { text: string; shortened: boolean } {
+  if (text.length <= MAX_INTERPRETATION_CHARS) return { text, shortened: false };
+  const pointer = `\n\n[Shortened for the timeline. Full text: brand context, structural event ${eventId}.]`;
+  const room = Math.max(0, MAX_INTERPRETATION_CHARS - pointer.length);
+  let head = text.slice(0, room);
+  const lastSpace = head.search(/\s\S*$/);
+  if (lastSpace > room * 0.8) head = head.slice(0, lastSpace);
+  const fitted = `${head.trimEnd()}${pointer}`;
+  return { text: fitted.slice(0, MAX_INTERPRETATION_CHARS), shortened: true };
+}
+
+/**
  * Failure kinds that will NEVER succeed on a retry without a context edit:
  * the request itself is unacceptable. Distinguishing these from transient
  * ones (host_unreachable, timeout, insufficient_scope) is what stops ONE bad
@@ -243,13 +259,14 @@ export function mapEventToStake(
     .map(mapAffectsRef)
     .filter((r): r is string => r !== null);
   const { category, kindLeaf } = resolveCategory(event);
+  const fitted = fitInterpretation(event.id, event.interpretation);
   return {
     brand_slug: brandSlug,
     family: 'structural',
     kind: `structural.${kindLeaf}`,
     category,
     source: 'declared',
-    interpretation: event.interpretation,
+    interpretation: fitted.text,
     ...(ts !== undefined ? { ts } : {}),
     ...(end !== undefined ? { end_ts: normalizeEndTs(end) } : {}),
     ...(affects.length > 0 ? { affects } : {}),
@@ -266,6 +283,8 @@ export function mapEventToStake(
       ...(category === 'other' && event.type !== 'other'
         ? { local_type: event.type }
         : {}),
+      // The timeline holds a shortened copy; the full text stays in context.yaml.
+      ...(fitted.shortened ? { interpretation_shortened: true, interpretation_full_chars: event.interpretation.length } : {}),
     },
     idempotency_key: stakeIdempotencyKey(brandSlug, event.id),
   };
@@ -290,9 +309,6 @@ export function preflightEvent(
 ): string | null {
   if (seenIds.has(event.id)) {
     return `duplicate id '${event.id}' in structural_events; ids must be unique (both events would resolve to the same timeline record)`;
-  }
-  if (event.interpretation.length > MAX_INTERPRETATION_CHARS) {
-    return `interpretation is ${event.interpretation.length} characters; the limit is ${MAX_INTERPRETATION_CHARS}`;
   }
   const refs = (event.affects ?? []).map(mapAffectsRef).filter((r): r is string => r !== null);
   if (refs.length > MAX_AFFECTS) {
