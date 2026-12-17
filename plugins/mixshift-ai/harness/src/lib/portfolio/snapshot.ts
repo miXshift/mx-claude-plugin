@@ -422,12 +422,26 @@ interface RunState {
   phase: 'reports' | 'assemble' | 'complete';
   jobs: ReportJob[];
   sellers: number[];
+  /** Brands filter and reports flag the run was started with; a call with a different one starts a new run. */
+  filter_key?: string;
 }
 
 /** A report reading older than this no longer drives alerts (it is still shown with its date). */
 const REPORT_MAX_AGE_DAYS = 3;
-/** A lock older than this belongs to a run that died; take it over. */
-const LOCK_STALE_MS = 10 * 60_000;
+/** An unfinished run older than this is abandoned and a new one starts (runs may cross UTC midnight). */
+const RUN_MAX_AGE_MS = 2 * 60 * 60_000;
+
+/** A snapshot that must not publish: the caller keeps the previous data. */
+export class SnapshotError extends Error {
+  constructor(
+    readonly kind: 'not_authenticated' | 'warehouse_unavailable',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const AUTH_HINT = /credential|sign in|signed in|not_authenticated|session expired|session_expired|log ?in|401/i;
 
 export interface SnapshotOptions {
   dataDir?: string;
@@ -447,8 +461,12 @@ export interface SnapshotResult {
   phase: RunState['phase'] | null;
   reports: { total: number; done: number; failed: number; open: number };
   out_dir: string;
+  /** True for a --brand run: its data is written to partial/ and must never be published. */
+  partial?: boolean;
   data_file?: string;
   page_file?: string;
+  /** site/index.html with today's data inside, for hosts that can only publish one document. */
+  inline_file?: string;
   /** sha256 of site/index.html: republish the page when it differs from the one last published. */
   page_sha256?: string;
   counts?: { act: number; watch: number; clear: number; stopped: number };
@@ -471,16 +489,40 @@ async function writeJsonAtomic(path: string, value: unknown): Promise<void> {
   await rename(tmp, path);
 }
 
-/** One run at a time per output folder (a scheduled run and "refresh my dashboard" can overlap). */
-async function takeLock(path: string, nowMs: number): Promise<boolean> {
+async function writeTextAtomic(path: string, text: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  await writeFile(tmp, text, 'utf-8');
+  await rename(tmp, path);
+}
+
+function pidAlive(pid: unknown): boolean {
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false;
   try {
-    await writeFile(path, JSON.stringify({ pid: process.pid, at: nowMs }), { flag: 'wx' });
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * One run at a time per output folder (a scheduled run and "refresh my
+ * dashboard" can overlap). The lock records its process and when it expires
+ * (the call's budget plus a minute), so a call killed by a shell time limit
+ * does not block the next one.
+ */
+async function takeLock(path: string, nowMs: number, budgetMs: number): Promise<boolean> {
+  await mkdir(dirname(path), { recursive: true });
+  const mine = JSON.stringify({ pid: process.pid, at: nowMs, expires_at: nowMs + budgetMs + 60_000 });
+  try {
+    await writeFile(path, mine, { flag: 'wx' });
     return true;
   } catch {
-    const held = await readJson<{ at?: number } | null>(path, null);
-    if (held && typeof held.at === 'number' && nowMs - held.at < LOCK_STALE_MS) return false;
-    await writeFile(path, JSON.stringify({ pid: process.pid, at: nowMs }));
+    const held = await readJson<{ pid?: number; expires_at?: number } | null>(path, null);
+    const live = held && typeof held.expires_at === 'number' && nowMs < held.expires_at && pidAlive(held.pid);
+    if (live) return false;
+    await writeFile(path, mine);
     return true;
   }
 }
@@ -493,6 +535,14 @@ async function pluginVersion(): Promise<string | null> {
 const fresh = (iso: string | undefined, nowMs: number): boolean =>
   typeof iso === 'string' && nowMs - Date.parse(iso) <= REPORT_MAX_AGE_DAYS * 86_400_000;
 
+/** The page with the data inside, before its LAST </body>; every < in the JSON escaped so no value can end the element. */
+export function inlinePage(template: string, data: unknown): string {
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  const at = template.lastIndexOf('</body>');
+  const tag = `<script type="application/json" id="portfolio-data">${json}</script>\n`;
+  return at < 0 ? `${template}\n${tag}` : `${template.slice(0, at)}${tag}${template.slice(at)}`;
+}
+
 export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotResult> {
   const now = opts.now ?? Date.now;
   const started = now();
@@ -504,8 +554,11 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
   const today = new Date(started).toISOString().slice(0, 10);
   const warnings: string[] = [];
   const empty = { total: 0, done: 0, failed: 0, open: 0 };
+  const brandFilter = [...new Set(opts.brands ?? [])].sort();
+  const partial = brandFilter.length > 0;
+  const filterKey = `${brandFilter.join(',')}|${opts.reports === false ? 'no-reports' : 'reports'}`;
 
-  if (!(await takeLock(lockPath, started))) {
+  if (!(await takeLock(lockPath, started, budget))) {
     return { status: 'busy', run_id: null, phase: null, reports: empty, out_dir: out, warnings: ['Another dashboard update is running; try again in a few minutes.'] };
   }
   try {
@@ -523,17 +576,31 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
     const facts = new Map<string, ContextFacts>(factList);
     const retired = new Map<string, Set<number> | 'all'>();
     for (const [slug, f] of facts) retired.set(slug, f.allRetired ? 'all' : f.retiredSellers);
-    const board = boardAccounts(brands, retired, opts.brands?.length ? new Set(opts.brands) : undefined);
+    const board = boardAccounts(brands, retired, partial ? new Set(brandFilter) : undefined);
+    const history = normalizeHistory(await readJson<unknown>(historyPath, null));
 
-    // Today's run: resume an unfinished one (with its own accounts and report list), else start a new one.
+    // Resume an unfinished run started with the same filter in the last 2 hours (even across UTC midnight), else start one.
     let state = await readJson<RunState | null>(statePath, null);
-    if (!state || !Array.isArray(state.jobs) || opts.newRun || state.today !== today || state.phase === 'complete') {
-      const sellers = board.map((a) => a.seller_id);
+    const reusable =
+      state !== null &&
+      Array.isArray(state.jobs) &&
+      !opts.newRun &&
+      state.phase !== 'complete' &&
+      (state.filter_key ?? '|reports') === filterKey &&
+      started - Date.parse(state.started_at) <= RUN_MAX_AGE_MS;
+    if (!reusable) {
+      const lastRead = (id: number): number => {
+        const r = history.last_reports[String(id)] ?? {};
+        const times = [r.health?.checked_at, r.suppressed?.checked_at].map((t) => (t ? Date.parse(t) : 0));
+        return Math.min(...times);
+      };
+      // Oldest reading first, so a large portfolio does not starve the same accounts every day.
       const jobs: ReportJob[] =
         opts.reports === false
           ? []
           : board
               .filter((a) => a.account_type === 'SC' && a.retail_active)
+              .sort((x, y) => lastRead(x.seller_id) - lastRead(y.seller_id) || x.seller_id - y.seller_id)
               .flatMap((a) =>
                 (['suppressed', 'health'] as const).map((kind) => ({ seller_id: a.seller_id, kind, marketplace_id: marketplaceIdFor(a.marketplace), status: 'pending' as const })),
               );
@@ -543,17 +610,18 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
         started_at: new Date(started).toISOString(),
         phase: jobs.length ? 'reports' : 'assemble',
         jobs,
-        sellers,
+        sellers: board.map((a) => a.seller_id),
+        filter_key: filterKey,
       };
       await writeJsonAtomic(statePath, state);
     }
-    const run = state;
+    const run = state!;
 
     const summarize = (s: RunState): SnapshotResult['reports'] => ({
       total: s.jobs.length,
       done: s.jobs.filter((j) => j.status === 'done').length,
       failed: s.jobs.filter((j) => j.status === 'failed').length,
-      open: s.jobs.filter((j) => j.status === 'pending' || j.status === 'started').length,
+      open: s.jobs.filter((j) => j.status === 'pending' || j.status === 'starting' || j.status === 'started').length,
     });
 
     if (run.phase === 'reports') {
@@ -574,14 +642,14 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       if (reportsComplete(run.jobs)) run.phase = 'assemble';
       await writeJsonAtomic(statePath, run);
       if (run.phase !== 'assemble' || budget - (now() - started) < ASSEMBLE_RESERVE_MS) {
-        return { status: 'pending', run_id: run.run_id, phase: run.phase, reports: summarize(run), out_dir: out, warnings };
+        return { status: 'pending', run_id: run.run_id, phase: run.phase, reports: summarize(run), out_dir: out, partial, warnings };
       }
     }
 
     // Assemble: only the run's own accounts, every read in parallel.
+    const runDay = run.today;
     const runSellers = new Set(run.sellers);
     const runBoard = board.filter((a) => runSellers.has(a.seller_id));
-    const history = normalizeHistory(await readJson<unknown>(historyPath, null));
     for (const j of run.jobs) {
       const key = String(j.seller_id);
       const rec = (history.last_reports[key] ??= {});
@@ -597,7 +665,7 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
     const sellerIds = runBoard.map((a) => a.seller_id);
     const slugs = [...new Set(runBoard.map((a) => a.brand_slug))];
     const [wh, timeline, managers, configList, version] = await Promise.all([
-      sellerIds.length ? fetchWarehouse(sellerIds, today, { dataDirOverride: opts.dataDir }) : Promise.resolve(null),
+      sellerIds.length ? fetchWarehouse(sellerIds, runDay, { dataDirOverride: opts.dataDir }) : Promise.resolve(null),
       fetchTimeline(opts.dataDir, now(), warnings),
       fetchAssignments(opts.dataDir).catch(() => {
         warnings.push('Account manager assignments could not be read.');
@@ -610,6 +678,14 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       ),
       pluginVersion(),
     ]);
+
+    // Without ads or retail the board would read every account as "data stopped": never publish that.
+    const core = (wh?.errors ?? []).filter((e) => e.family === 'ads' || e.family === 'retail');
+    if (core.length) {
+      const msg = core.map((e) => `${e.family}: ${e.message}`).join('; ');
+      if (AUTH_HINT.test(msg)) throw new SnapshotError('not_authenticated', `MixShift could not read the warehouse because the sign-in is missing or expired (${msg}).`);
+      throw new SnapshotError('warehouse_unavailable', `The ads or retail data could not be read, so the dashboard was not updated (${msg}). Try again later.`);
+    }
     for (const e of wh?.errors ?? []) warnings.push(`The ${e.family} data could not be read: ${e.message}`);
     const configs = new Map<string, PortfolioConfig>();
     const rulesDocs: RulesDoc[] = [];
@@ -626,7 +702,12 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       const inv = wh?.inventory.get(acc.seller_id);
       const input: AccountInput = {
         ...acc,
-        through: { ads: lastDay(wh?.ads.get(acc.seller_id)), retail: lastDay(wh?.retail.get(acc.seller_id)), inventory: inv?.snap ?? null },
+        through: {
+          ads: lastDay(wh?.ads.get(acc.seller_id)),
+          retail: lastDay(wh?.retail.get(acc.seller_id)),
+          inventory: inv?.snap ?? null,
+          products: wh?.skuEnd.get(acc.seller_id) ?? null,
+        },
         ads_daily: wh?.ads.get(acc.seller_id) ?? new Map(),
         retail_daily: wh?.retail.get(acc.seller_id) ?? new Map(),
         limits: wh?.limits.get(acc.seller_id) ?? { sales: null, spend: null },
@@ -643,7 +724,7 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
     const { data, history: nextHistory } = assembleData({
       run_id: run.run_id,
       generated_at: new Date(nowMs).toISOString(),
-      today,
+      today: runDay,
       accounts,
       rules: rulesDocs,
       timeline,
@@ -651,6 +732,7 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       warnings,
       plugin_version: version,
     });
+    (data.meta as Record<string, unknown>).partial = partial;
     // Show the last readings (with their dates) even when they are too old to alert on.
     for (const doc of data.accounts as Array<Record<string, unknown>>) {
       const last = history.last_reports[String(doc.seller_id)] ?? {};
@@ -658,14 +740,17 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       if (doc.suppressed === null && last.suppressed) doc.suppressed = last.suppressed.rows;
     }
 
-    const dataFile = join(out, 'site', 'data.json');
-    const pageFile = join(out, 'site', 'index.html');
+    // A --brand run never touches site/ (what gets published).
+    const dir = join(out, partial ? 'partial' : 'site');
+    const dataFile = join(dir, 'data.json');
+    const pageFile = join(dir, 'index.html');
+    const inlineFile = join(dir, 'inline.html');
     await writeJsonAtomic(dataFile, data);
     let pageSha: string | undefined;
     try {
       const template = await readFile(pluginPath('skills', SKILL_ID, 'assets', 'dashboard.html'), 'utf-8');
-      await mkdir(dirname(pageFile), { recursive: true });
-      await writeFile(pageFile, template, 'utf-8');
+      await writeTextAtomic(pageFile, template);
+      await writeTextAtomic(inlineFile, inlinePage(template, data));
       pageSha = createHash('sha256').update(template, 'utf8').digest('hex');
     } catch {
       warnings.push('The page template could not be copied.');
@@ -681,8 +766,10 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       phase: 'complete',
       reports: summarize(run),
       out_dir: out,
+      partial,
       data_file: dataFile,
       page_file: pageFile,
+      inline_file: inlineFile,
       page_sha256: pageSha,
       counts: meta.counts,
       accounts: accounts.length,

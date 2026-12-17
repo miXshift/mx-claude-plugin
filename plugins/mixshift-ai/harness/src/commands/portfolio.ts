@@ -7,7 +7,7 @@
  */
 
 import type { Command } from 'commander';
-import { runSnapshot } from '../lib/portfolio/snapshot.js';
+import { runSnapshot, SnapshotError } from '../lib/portfolio/snapshot.js';
 import { track, EventName } from '../lib/telemetry/index.js';
 
 interface RootOptions {
@@ -100,18 +100,20 @@ export function registerPortfolioCommands(program: Command): void {
         for (const w of result.warnings) process.stderr.write(`note: ${w}\n`);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        // A SnapshotError means nothing was written: the last published data stays as it was.
+        const kind = err instanceof SnapshotError ? err.kind : 'snapshot_failed';
         await track(
-          { event_name: EventName.PortfolioSnapshot, outcome: 'failed', duration_ms: Date.now() - t0, error_class: 'snapshot_failed', payload: {} },
+          { event_name: EventName.PortfolioSnapshot, outcome: 'failed', duration_ms: Date.now() - t0, error_class: kind, payload: {} },
           root.dataDir,
         );
-        emitError(message, root);
+        emitError(message, root, kind);
       }
     });
 }
 
-function emitError(message: string, root: RootOptions): void {
+function emitError(message: string, root: RootOptions, kind?: string): void {
   if (root.json) {
-    process.stdout.write(`${JSON.stringify({ status: 'error', message })}\n`);
+    process.stdout.write(`${JSON.stringify({ status: 'error', ...(kind ? { kind } : {}), message })}\n`);
   } else {
     process.stderr.write(`error: ${message}\n`);
   }

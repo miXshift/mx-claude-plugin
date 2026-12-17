@@ -37,7 +37,8 @@ export interface ReportJob {
   kind: ReportKind;
   /** Amazon marketplace id of the account, used to read its own health entry. */
   marketplace_id?: string | null;
-  status: 'pending' | 'started' | 'done' | 'failed';
+  /** `starting` is saved BEFORE a start is sent; one still `starting` on resume was cut off mid-send. */
+  status: 'pending' | 'starting' | 'started' | 'done' | 'failed';
   run_id?: string;
   started_at?: string;
   finished_at?: string;
@@ -97,6 +98,16 @@ export async function advanceReports(
     j.suppressed = [];
     j.finished_at = new Date(deps.now()).toISOString();
   };
+
+  // A start cut off mid-send (process killed): Amazon may have it. Never re-send (D-391).
+  let cut = false;
+  for (const j of jobs) {
+    if (j.status === 'starting') {
+      fail(j, 'start_unclear', 'The previous call stopped while sending this report; it waits for the next run.');
+      cut = true;
+    }
+  }
+  if (cut) await save();
 
   if (deps.now() >= opts.deadlineMs) {
     let changed = false;
@@ -171,6 +182,8 @@ export async function advanceReports(
       if (j.status !== 'pending') continue;
       if (j.retry_after && Date.parse(j.retry_after) > deps.now()) continue;
       let r: StartReportResult | ReportFailure;
+      j.status = 'starting';
+      await save();
       try {
         r = await deps.startReport({ legacySellerId: j.seller_id, reportType: REPORT_TYPES[j.kind] } as StartReportInput);
       } catch (err) {
@@ -181,6 +194,8 @@ export async function advanceReports(
       }
       if (isFailure(r)) {
         if (r.kind === 'paced') {
+          // MixShift held it back before sending: nothing reached Amazon, so it may be sent later.
+          j.status = 'pending';
           j.retry_after = new Date(deps.now() + (r.retryAfterMs ?? 30_000)).toISOString();
           await save();
           continue;

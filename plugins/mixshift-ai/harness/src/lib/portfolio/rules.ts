@@ -122,7 +122,8 @@ export interface AccountInput {
   ads_active: boolean;
   retail_active: boolean;
   /** Last day with rows in the window, YYYY-MM-DD, or null. */
-  through: { ads: string | null; retail: string | null; inventory: string | null };
+  /** `products` is the SKU table's own last day for the account (optional). */
+  through: { ads: string | null; retail: string | null; inventory: string | null; products?: string | null };
   /** Daily ads totals keyed YYYY-MM-DD. */
   ads_daily: ReadonlyMap<string, { spend: number; ad_sales: number }>;
   /** Daily retail totals keyed YYYY-MM-DD. */
@@ -386,7 +387,9 @@ export function evaluateAccount(
   let salesNormal: Range | null = null;
   let salesVsNormal: AccountKpis['sales_vs_normal'] = null;
   if (a.through.retail && !stale.retail) {
-    const end = a.through.retail;
+    // Judge no later than T-2: Seller Central's newest day can still be short (as in the daily health check).
+    const cap = addDays(today, -2);
+    const end = a.through.retail > cap ? cap : a.through.retail;
     salesNormal = normalRange(windowValues(sales, addDays(end, -1), 30), a.limits.sales, daysPresent(sales, addDays(end, -1), 30));
     if (salesNormal) {
       const latest = sales.get(end) ?? 0;
@@ -505,7 +508,11 @@ export function evaluateAccount(
   }));
 
   // Product rules need fresh retail windows (and, for cover, a current FBA snapshot).
-  const productsFresh = isSeller && a.retail_active && !stale.retail;
+  const productsFresh =
+    isSeller &&
+    a.retail_active &&
+    !stale.retail &&
+    (a.through.products == null || daysBetween(a.through.products, today) <= STALE_DAYS.retail);
   let outOfStockN = 0;
   let coverMin: number | null = null;
   if (productsFresh && a.through.inventory !== null && !stale.inventory) {

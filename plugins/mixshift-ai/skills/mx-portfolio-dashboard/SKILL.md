@@ -50,21 +50,32 @@ pulls two Amazon reports per seller account (suppressed listings and account hea
 - `<folder>` is where the dashboard keeps its files between runs (`site/`, `artifact.json`, the run
   state and history). Use the same folder every time. For a scheduled task, use the durable folder
   `mx-scheduled-task` sets up (its anchor folder, plus `/portfolio`); a fresh sandbox loses anything else.
-- `"status":"busy"` means another update is running in that folder: wait a few minutes, do not start a
-  second one.
+- `"status":"busy"` means another update is running in that folder. Wait about a minute and run it
+  again, up to 3 times; if it is still busy, report that and stop. Never start a second update.
 - The complete line carries `data_file` (`<folder>/site/data.json`), `page_file`
-  (`<folder>/site/index.html`, the page template), `page_sha256`, `counts` (act, watch, clear,
-  stopped), `accounts` and `warnings`. Say the counts and any warnings in plain words.
-- If a call prints `"status":"error"` with a sign-in message: in a chat with the user, sign them in with
-  `mx-auth-login` and run it again; in a scheduled run, stop and report that the task lost its sign-in
-  and that `mx-scheduled-task` fixes it. Never start an interactive sign-in in a scheduled run.
+  (`<folder>/site/index.html`, the page template), `inline_file` (the page with today's data inside),
+  `page_sha256`, `partial`, `counts` (act, watch, clear, stopped), `accounts` and `warnings`. Say the
+  counts and any warnings in plain words.
+- `"partial": true` (a `--brand` run) writes to `<folder>/partial/`, never to `site/`. Show it to the
+  user if they asked for it, but NEVER publish a partial result to the shared dashboard.
+- `"status":"error"` means nothing was updated and the shared page keeps yesterday's data:
+  - `"kind":"not_authenticated"`: in a chat with the user, sign them in with `mx-auth-login` and run it
+    again. In a scheduled run, stop and report that the task lost its sign-in and that
+    `mx-scheduled-task` fixes it. This overrides the sign-in note at the top: a scheduled run NEVER
+    starts an interactive sign-in.
+  - `"kind":"warehouse_unavailable"`: the ads or retail data could not be read. Report it and stop; the
+    next refresh tries again.
 
-Useful flags: `--brand <slug>` (repeatable) limits the board; `--no-reports` skips the two Amazon
-reports (faster; health and suppressed listings keep their last reading); `--new` starts a fresh run.
+Useful flags: `--brand <slug>` (repeatable) limits the board to those brands, for a look in chat only;
+`--no-reports` skips the two Amazon reports (faster; health and suppressed listings keep their last
+reading); `--new` starts a fresh run.
 
 ## Flow A: set up (first time, with the user)
 
-1. Say what will happen: about 2 to 10 minutes for the first build, then a link to share.
+1. If `<folder>/artifact.json` already exists, the dashboard is already set up: give the user its link
+   and run Flow B instead. Create a second artifact only when the user asks for a new page, and say the
+   old link stops updating.
+   Otherwise, say what will happen: about 2 to 10 minutes for the first build, then a link to share.
 2. Pick the folder. If the user will schedule the refresh (most will), set up the scheduled task's
    anchor folder with `mx-scheduled-task` first and use `<anchor>/portfolio`; otherwise use the
    default (leave out `--out`).
@@ -93,7 +104,7 @@ reports (faster; health and suppressed listings keep their last reading); `--new
 ## Flow B: daily refresh (scheduled, or "refresh my dashboard")
 
 1. Run `mixshift portfolio snapshot --json --out <folder>` until `"status":"complete"` (at most 40
-   calls). On `"busy"`, stop: another update is already running.
+   calls). On `"busy"`, wait and retry as above. On `"status":"error"`, stop and report (see above).
 2. Read `<folder>/artifact.json`. If it is missing, stop and say the dashboard has not been set up yet
    (or that this task's folder is not the one used at setup); a refresh never creates a new artifact.
 3. Get the artifact's current state (its live version and who it is shared with) from your artifact
@@ -144,7 +155,7 @@ brands first and confirm. Changes show on the next refresh; offer to refresh now
 | ACoS over target | last 7 days over target (always Watch for a placeholder target) | more than 10 points over |
 | TACoS over goal | last 7 days over goal | more than 5 points over |
 | Low inventory | a top seller under the cover setting | out of stock, or under the Act today setting |
-| Buy Box share | a top seller under the floor | |
+| Buy Box share | a top seller under the floor (counts days with sales, so it can read high) | |
 | Slow mover | a top seller well below its earlier rate | |
 | Suppressed listing | a top seller suppressed | one of the two best sellers suppressed |
 | Account health | rated fair | at risk, critical, or standing not normal |
@@ -166,12 +177,11 @@ no longer raises an alert.
 
 ## Inline fallback (only when publishing from files is not available)
 
-The page also reads data embedded in it: a `<script type="application/json" id="portfolio-data">`
-element. Build one document: the contents of `index.html` with that element added just before the
-LAST `</body>` in the file (never an earlier match), holding the contents of `data.json` with every
-`<` written as `\u003c`. Publish that document
-whole, then republish it whole on every refresh. This costs far more than publishing from files, so use
-it only when you must, and say so to the user.
+Every complete run also writes `site/inline.html`: the page with today's data already inside it (the
+page reads it from a `<script type="application/json" id="portfolio-data">` element). Read it and
+publish it as the single document, then republish it whole on every refresh. Never build or edit it by
+hand. This costs far more than publishing from files, so use it only when you must, and say so to the
+user.
 
 ## Telemetry (required)
 

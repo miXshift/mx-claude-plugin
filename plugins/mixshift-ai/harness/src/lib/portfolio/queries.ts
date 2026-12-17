@@ -125,6 +125,8 @@ export interface WarehouseData {
   limits: Map<number, { sales: { lo: number; hi: number } | null; spend: { lo: number; hi: number } | null }>;
   inventory: Map<number, { snap: string; byAsin: Map<string, number> }>;
   skus: Map<number, Array<{ asin: string; units_7d: number; units_28d: number; sales_28d: number; buybox_7d: number | null }>>;
+  /** Each seller's own last day in the SKU table (the product windows end there). */
+  skuEnd: Map<number, string>;
   /** Query failures by family, so a partial board says what is missing instead of failing whole. */
   errors: Array<{ family: string; message: string }>;
 }
@@ -155,7 +157,7 @@ export async function fetchWarehouse(
   opts: { dataDirOverride?: string; runner?: Runner } = {},
 ): Promise<WarehouseData> {
   const run = opts.runner ?? defaultRunner(opts.dataDirOverride);
-  const out: WarehouseData = { ads: new Map(), retail: new Map(), limits: new Map(), inventory: new Map(), skus: new Map(), errors: [] };
+  const out: WarehouseData = { ads: new Map(), retail: new Map(), limits: new Map(), inventory: new Map(), skus: new Map(), skuEnd: new Map(), errors: [] };
   const start = addDaysIso(today, -WINDOW_DAYS);
   const safe = async (sql: string): Promise<QueryResult> => {
     try {
@@ -223,6 +225,7 @@ export async function fetchWarehouse(
     for (const r of sku.rows) {
       const id = num(r.seller_id);
       const list = out.skus.get(id) ?? [];
+      if (r.end_d) out.skuEnd.set(id, String(r.end_d));
       const pv = num(r.pv_7d);
       list.push({
         asin: String(r.asin).toUpperCase(),

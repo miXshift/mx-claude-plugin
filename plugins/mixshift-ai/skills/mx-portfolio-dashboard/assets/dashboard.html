@@ -89,7 +89,11 @@ h1, h2, h3 { text-wrap: balance; }
 main.wrap { padding-block: 14px 40px; }
 .statusline { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; color: var(--rc-text-sub); font-size: 13px; margin-bottom: 14px; }
 .statusline .stale { color: var(--rc-warn); font-weight: 500; }
-main:not([data-phase="ready"]) .view, main:not([data-phase="ready"]) .statusline { display: none; }
+main:not([data-phase="ready"]) .view, main:not([data-phase="ready"]) .statusline, main:not([data-phase="ready"]) .banner, main:not([data-phase="ready"]) .notes { display: none; }
+.banner { margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--rc-warn); border-radius: var(--radius); background: var(--rc-warn-surface); color: var(--rc-ink); font-weight: 600; }
+.notes { margin: -6px 0 14px; font-size: 13px; color: var(--rc-text-sub); }
+.notes summary { cursor: pointer; padding-block: max(4px, calc((var(--tap) - 20px) / 2)); width: fit-content; }
+.notes ul { margin: 2px 0 0; padding-left: 20px; display: grid; gap: 2px; }
 main[data-phase="ready"] .gate { display: none; }
 .gate { max-width: 560px; margin: 48px auto; padding: 22px 24px; background: var(--rc-card); border: 1px solid var(--rc-border); border-radius: var(--radius-xl); box-shadow: var(--rc-shadow-1); }
 .gate h1 { margin: 0 0 4px; font-family: var(--font-heading); font-size: 1.15rem; font-weight: 600; color: var(--rc-ink); }
@@ -306,7 +310,9 @@ footer.wrap { padding-block: 16px 32px; color: var(--rc-text-mute); font-size: 1
     <div class="meter" id="gate-meter"><i id="gate-bar"></i></div>
   </div>
 
+  <div class="banner" id="partial" role="note" hidden>Partial view: only some brands are included. This file is not the shared dashboard.</div>
   <div class="statusline" id="status"></div>
+  <details class="notes" id="notes" hidden><summary id="notes-sum"></summary><ul id="notes-list"></ul></details>
 
   <section class="view" id="v-today" aria-labelledby="h-today">
     <div class="page-head"><h1 id="h-today">Today</h1><span class="sub" id="today-sub"></span></div>
@@ -633,6 +639,13 @@ footer.wrap { padding-block: 16px 32px; color: var(--rc-text-mute); font-size: 1
     }
     if (num(m.schema) != null && m.schema > 1) parts.push('<span class="stale">This data comes from a newer plugin; some parts may not show.</span>');
     $('status').innerHTML = parts.join('');
+    $('partial').hidden = m.partial !== true;
+    const warns = arr(m.warnings).map(str).filter(Boolean);
+    $('notes').hidden = !warns.length;
+    $('notes-sum').textContent = `${warns.length} ${warns.length === 1 ? 'note' : 'notes'} about today's data`;
+    const ul = $('notes-list');
+    ul.textContent = '';
+    warns.forEach((w) => { const li = document.createElement('li'); li.textContent = w; ul.appendChild(li); });
     const f = ['<span>MixShift portfolio dashboard</span>'];
     if (str(m.plugin_version)) f.push(`<span>Plugin ${esc(m.plugin_version)}</span>`);
     if (str(m.run_id)) f.push(`<span>Run ${esc(m.run_id)}</span>`);
