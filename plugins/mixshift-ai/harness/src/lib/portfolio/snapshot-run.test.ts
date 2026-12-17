@@ -4,7 +4,7 @@
  * resuming across UTC midnight, and the inline page. The clock is pinned
  * through the `now` option; nothing here reads the real clock.
  */
-import { mkdtemp, readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,7 +36,7 @@ vi.mock('../calibration/confirm-flow.js', () => ({
 const fetchWarehouse = vi.fn();
 vi.mock('./queries.js', async (orig) => ({ ...(await orig<typeof import('./queries.js')>()), fetchWarehouse: (...a: unknown[]) => fetchWarehouse(...a) }));
 
-const { runSnapshot, SnapshotError, inlinePage } = await import('./snapshot.js');
+const { runSnapshot, SnapshotError, inlinePage, groupActivities } = await import('./snapshot.js');
 
 const T = Date.parse('2026-12-17T00:10:00Z');
 
@@ -151,8 +151,37 @@ describe('runSnapshot, follow-ups', () => {
     await writeFile(join(out, 'run.lock'), JSON.stringify({ pid: 999_999_999, host: 'some-other-machine', at: T - 60_000, token: 'x' }));
     expect((await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out })).status).toBe('busy');
     expect((await runSnapshot({ outDir: out, reports: false, now: () => T + 16 * 60_000, dataDir: out })).status).toBe('complete');
+    // A half-written lock is held only briefly; one left behind by a killed process is cleared.
     await writeFile(join(out, 'run.lock'), '');
+    await utimes(join(out, 'run.lock'), (T - 10_000) / 1000, (T - 10_000) / 1000);
     expect((await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out })).status).toBe('busy');
+    await utimes(join(out, 'run.lock'), (T - 5 * 60_000) / 1000, (T - 5 * 60_000) / 1000);
+    expect((await runSnapshot({ outDir: out, reports: false, now: () => T, dataDir: out })).status).toBe('complete');
+  });
+
+  it('starts a fresh run when the saved run\'s accounts are no longer on the board', async () => {
+    fetchWarehouse.mockResolvedValue(warehouse());
+    await writeFile(
+      join(out, 'state.json'),
+      JSON.stringify({ run_id: 'old', today: '2026-12-17', started_at: '2026-12-17T00:05:00Z', phase: 'assemble', jobs: [], sellers: [99], filter_key: '|reports' }),
+    );
+    // Recent readings: no report is due, so the fresh run makes no Amazon calls.
+    const recent = new Date(T - 60 * 60_000).toISOString();
+    const reading = { health: { status: 'GOOD', standing_issue: null, summary: 's', checked_at: recent }, suppressed: { rows: [], checked_at: recent } };
+    await writeFile(join(out, 'history.json'), JSON.stringify({ alerts_open: {}, last_reports: { '1': reading, '2': reading } }));
+    const r = await runSnapshot({ outDir: out, now: () => T, dataDir: out });
+    expect(r).toMatchObject({ status: 'complete', accounts: 2, reports: { total: 0 } });
+    expect(r.run_id).not.toBe('old');
+  });
+
+  it('groups same-day changes by one person into one activity row', () => {
+    const e = (ts: string, actor = 'maria@x.com') => ({ ts, actor, surface: 'plugin', summary: 'bid change', kind: 'action.ads_change_committed' });
+    const rows = groupActivities([e('2026-12-16T15:00:00Z'), e('2026-12-16T14:00:00Z'), e('2026-12-16T13:00:00Z'), e('2026-12-16T12:00:00Z', 'jo@x.com'), e('2026-12-15T12:00:00Z', 'jo@x.com')]);
+    expect(rows.map((r) => [r.actor, r.summary])).toEqual([
+      ['maria@x.com', '3 ads changes'],
+      ['jo@x.com', 'bid change'],
+      ['jo@x.com', 'bid change'],
+    ]);
   });
 });
 

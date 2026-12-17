@@ -11,7 +11,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -247,13 +247,46 @@ function eventText(e: WireTimelineEvent): string {
   return e.kind.replace(/^[a-z]+\./, '').replace(/_/g, ' ');
 }
 
+/** Display names for timeline client ids (an assumption for `bids`: the PPC Engine's client). */
+const SURFACE_LABELS: Record<string, string> = { plugin: 'plugin', 'claude.ai': 'Claude', bids: 'PPC Engine' };
+
+/** How many events one timeline read takes at most (the client's cap). */
+const TIMELINE_CAP = 2000;
+
+const KIND_NOUNS: Record<string, [string, string]> = {
+  'action.ads_change_committed': ['ads change', 'ads changes'],
+};
+
+/**
+ * Activity rows for the page: consecutive changes by the same person, from the
+ * same place, of the same kind and on the same day become one row ("14 ads
+ * changes"), so a busy day is not a wall of single bid edits. Newest first.
+ */
+export function groupActivities(list: ActivityEvent[]): ActivityEvent[] {
+  const out: Array<ActivityEvent & { n: number }> = [];
+  for (const e of list) {
+    const last = out[out.length - 1];
+    if (last && last.actor === e.actor && last.surface === e.surface && last.kind === e.kind && last.ts.slice(0, 10) === e.ts.slice(0, 10)) {
+      last.n++;
+      continue;
+    }
+    out.push({ ...e, n: 1 });
+  }
+  return out.map(({ n, ...e }) => {
+    if (n === 1) return e;
+    const nouns = e.kind ? KIND_NOUNS[e.kind] : undefined;
+    return { ...e, summary: nouns ? `${n} ${nouns[1]}` : `${n} changes (${e.summary})` };
+  });
+}
+
 export function buildTimelineView(actions: WireTimelineEvent[], stakes: WireTimelineEvent[], comments: WireTimelineEvent[], nowMs: number): TimelineView {
   const view: TimelineView = { actions: new Map(), active: new Map(), upcoming: new Map(), notes: new Map() };
   const byTsDesc = (x: WireTimelineEvent, y: WireTimelineEvent): number => Date.parse(y.ts) - Date.parse(x.ts);
   for (const e of [...actions].sort(byTsDesc)) {
     const p = (e.payload ?? {}) as Record<string, unknown>;
     const list = view.actions.get(e.brand_slug) ?? [];
-    list.push({ ts: e.ts, actor: e.actor, surface: typeof p.surface === 'string' ? p.surface : e.client_id ?? null, summary: eventText(e) });
+    const surface = typeof p.surface === 'string' ? p.surface : e.client_id ? SURFACE_LABELS[e.client_id] ?? e.client_id : null;
+    list.push({ ts: e.ts, actor: e.actor, surface, summary: eventText(e), kind: e.kind });
     view.actions.set(e.brand_slug, list);
   }
   for (const e of stakes) {
@@ -282,8 +315,11 @@ async function fetchTimeline(dataDir: string | undefined, nowMs: number, warning
   const iso = (ms: number): string => new Date(ms).toISOString();
   const get = async (label: string, q: Record<string, unknown>): Promise<WireTimelineEvent[]> => {
     try {
-      const r = await listAllEvents(client, q as never, 2000);
-      if (r.ok) return r.events;
+      const r = await listAllEvents(client, q as never, TIMELINE_CAP);
+      if (r.ok) {
+        if (r.events.length >= TIMELINE_CAP) warnings.push(`Timeline ${label}: only the latest ${TIMELINE_CAP} events were read.`);
+        return r.events;
+      }
       warnings.push(`Timeline ${label} could not be read.`);
     } catch {
       warnings.push(`Timeline ${label} could not be read.`);
@@ -381,7 +417,7 @@ export function assembleData(inp: AssembleInput & { plugin_version?: string | nu
       series,
       normal: res.normal,
       top_skus: res.top_skus.slice(0, 5),
-      activities: actions.slice(0, 5),
+      activities: groupActivities(actions).slice(0, 5),
       upcoming: (inp.timeline.upcoming.get(acc.brand_slug) ?? []).slice(0, 5),
       note: inp.timeline.notes.get(acc.brand_slug) ?? null,
       health: a.health ?? null,
@@ -514,6 +550,8 @@ function pidAlive(pid: unknown): boolean {
 
 /** A lock whose process is still alive counts as held, up to this cap (a hung call). */
 const LOCK_HARD_CAP_MS = 15 * 60_000;
+/** An empty or half-written lock counts as held only this long after it was last written. */
+const LOCK_WRITE_GRACE_MS = 60_000;
 
 /**
  * One run at a time per output folder (a scheduled run and "refresh my
@@ -547,8 +585,12 @@ async function takeLock(path: string, nowMs: number, token: string): Promise<boo
       } catch {
         held = null;
       }
-      // Being written right now (empty or half written): treat as held.
-      if (raw !== null && held === null) return false;
+      // Empty or half written: held only while it is fresh (being written right now). A lock left half
+      // written by a killed process or a failed write is removed after the grace, like any stale lock.
+      if (raw !== null && held === null) {
+        const mtime = await stat(path).then((s) => s.mtimeMs, () => null);
+        if (mtime !== null && nowMs - mtime < LOCK_WRITE_GRACE_MS) return false;
+      }
       const young = held !== null && typeof held.at === 'number' && nowMs - held.at < LOCK_HARD_CAP_MS;
       // A pid only means something on its own machine; another host's lock is held until the hard cap.
       const alive = young && (held!.host && held!.host !== host ? true : pidAlive(held!.pid));
@@ -640,6 +682,8 @@ export async function runSnapshot(opts: SnapshotOptions = {}): Promise<SnapshotR
       !opts.newRun &&
       state.phase !== 'complete' &&
       (state.filter_key ?? '|reports') === filterKey &&
+      Array.isArray(state.sellers) &&
+      state.sellers.some((id) => board.some((a) => a.seller_id === id)) &&
       started - Date.parse(state.started_at) <= RUN_MAX_AGE_MS;
     if (!reusable) {
       const readAt = (id: number, kind: 'suppressed' | 'health'): number => {

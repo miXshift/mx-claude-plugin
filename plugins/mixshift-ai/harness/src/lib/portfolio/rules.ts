@@ -110,6 +110,8 @@ export interface ActivityEvent {
   actor: string;
   surface: string | null;
   summary: string;
+  /** Timeline event kind, e.g. action.ads_change_committed (used to group rows). */
+  kind?: string;
 }
 
 export interface AccountInput {
