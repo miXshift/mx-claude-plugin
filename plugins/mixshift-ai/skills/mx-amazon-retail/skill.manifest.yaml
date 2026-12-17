@@ -15,8 +15,8 @@ description: >
   Kiosk (GraphQL), Vendor Orders (1P), Subscribe & Save (Replenishment),
   customer review topics (Customer Feedback), Amazon Warehousing &
   Distribution (AWD), and Promotions (the seller's live deals, coupons, price
-  discounts, and basket-building offers). Read-only, routes through the
-  bundled harness CLI. Does not require brand
+  discounts, and basket-building offers). Reads live; the one write is a
+  guarded listing-content edit. Routes through the bundled harness CLI. Does not require brand
   setup, only that the user has signed in (`mixshift auth login`).
 
 # Tier 1 = informational, read-only against Amazon and the service.
@@ -97,10 +97,10 @@ notes: >
   lifecycle is async and MUST be polled across separate turns (no sleep-loops
   in one Bash call; the queryId stays valid across turns).
 
-  Read-only: this skill calls read operations only. The listing also shows one
-  guarded listing-content write (listings.patch_listings_item) that is NOT
-  part of this skill and is never called from it. There is no --commit flag
-  in this skill and nothing to commit. A write request belongs elsewhere.
+  Read operations, plus one guarded listing-content write
+  (listings.patch_listings_item): always preview first, show the person the
+  diff, and commit only after they approve (see "Listing edits" in SKILL.md).
+  Any other write request belongs elsewhere.
 
   Promotions (2025-12-01, sellers only): search_promotions -> get_promotion ->
   get_selection (selectionId + revisionId from the same selection object).

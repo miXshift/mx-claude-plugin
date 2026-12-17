@@ -13,7 +13,8 @@ description: >
   Subscribe & Save (Replenishment), customer review topics (Customer
   Feedback), Amazon Warehousing & Distribution (AWD), and Promotions (the
   seller's live deals, coupons, price discounts, and basket-building offers).
-  Read-only. No brand setup needed, only sign-in (`mixshift auth login`).
+  Live reads, plus guarded listing edits (preview, then approval). Only
+  sign-in needed (`mixshift auth login`).
 metadata:
   version: "0.5.3"
   author: "MixShift"
@@ -95,13 +96,12 @@ When characterizing this capability to the user, use these facts:
   not pre-filter the catalog on guesses about what is restricted (see "Reactive
   error handling" below): Amazon decides reactively and the harness returns a
   typed failure you relay.
-- **Read-only:** this skill calls read operations only (no feeds, nothing RDT
-  or PII bound). The listing also shows one guarded listing-content write,
-  `listings.patch_listings_item`; it is not part of this skill, so never call
-  it from here. There is nothing to commit and no `--commit` flag in this
-  skill. If a user wants to change something on Amazon (update a listing,
-  change a bid, create or edit a promotion), that is a different surface and
-  is not what this skill does.
+- **Reads, plus one guarded write:** every operation here reads (no feeds,
+  nothing RDT or PII bound) except `listings.patch_listings_item`, which edits
+  listing content only through the preview, approval, commit flow in "Listing
+  edits" below. Never commit without the person's approval of the previewed
+  diff. Anything else a user wants to change on Amazon (a bid, a promotion,
+  price or offer data) is a different surface and is not what this skill does.
 
 If the user asks "where does this data come from," lead with "directly from
 Amazon's SP-API, pulled live through MixShift's service," not a guess.
@@ -384,7 +384,7 @@ mixshift amazon call <operation>
 ## A family tour
 
 Run `amazon operations` for the live catalog; this is the map plus the
-per-family gotchas that bite. Every operation toured here is read-only.
+per-family gotchas that bite. Every operation toured here is read-only except the guarded listing edit in "Listing edits".
 
 ### Catalog Items (2022-04-01) - titles, brands, ranks
 
@@ -688,8 +688,61 @@ Gotchas:
   and the message says "This credential exceeded N requests/minute", pause a
   full minute before the next call; otherwise wait the `retry_after_ms`. Do not
   resend a refused call unchanged.
-- **Read-only here.** Listing writes stay in the MixShift platform; this surface
-  reads listing state only.
+- **To change listing content, see "Listing edits" below.** The two
+  operations above only read.
+
+### Listing edits - change a listing's content (guarded write)
+
+Listing content can be changed through MixShift with
+`listings.patch_listings_item`. It always runs as a PREVIEW first. Show the
+person the before/after diff and any Amazon validation issues, and COMMIT only
+after they approve that diff. Never commit on your own.
+
+1. Read the current listing:
+   `mixshift amazon call listings.get_listings_item --path sku=<SKU> --query includedData=attributes,issues`.
+2. Write a change set file: `{ "items": [ { "sku", "productType", "patches": [ { "op", "path", "value" } ] } ] }`.
+   1 to 10 items, at most 20 patches per item, nothing else at the top level
+   (the CLI refuses one outside that before sending). `productType` comes from
+   the listing you read. A patch looks like
+   `{ "op": "replace", "path": "/attributes/generic_keyword", "value": [ { "value": "a b c" } ] }`.
+3. Preview (the default, nothing is sent to Amazon):
+   `mixshift amazon call listings.patch_listings_item --path sku=<SKU> --change-set-file <file>`.
+   The preview returns a change set id and hash, the diff, and any Amazon
+   validation issues. Show all three to the person.
+4. After they approve, commit that exact preview:
+   `mixshift amazon call listings.patch_listings_item --path sku=<SKU> --commit --change-set-id <id> --approved-change-set-hash <hash>`,
+   with the id and hash from the preview. A commit sends the previewed change
+   set by id and hash, not the change set again. Then read the listing back
+   (step 1) to confirm. Changing the change set means previewing again.
+
+Which fields can be written. They come in groups, and the list grows:
+
+- **Copy:** title, bullets, description, backend keywords, Item Highlight.
+- **Images.**
+- **Product data and facts:** ingredients, item form, and label facts such as
+  item weight, number of items, unit count, item package quantity, size, diet
+  tags, and nutrition.
+
+**Before you tell a person a field cannot be changed, read the notes for the
+current writable list**: `mixshift amazon operations --json` (find the
+`listings.patch_listings_item` entry and read its `notes`; `--family` narrows the list).
+Do not rely on this list or on memory. A field the notes do not list is refused
+as `patch_not_allowed`.
+
+Rules that keep a write correct:
+
+- **Multi-valued and object attributes are replaced whole** (bullets, diet
+  tags, nutrition, ingredients). Read the current value with
+  `listings.get_listings_item` (`includedData=attributes`), change it, and send
+  the COMPLETE attribute. Never send a partial nutrition object or one new
+  bullet alone: whatever you leave out is removed.
+- **Label facts must match the physical package** (ingredients, diet tags,
+  nutrition, counts, weight). You cannot check a package, so the person
+  approving the diff confirms each one against the label. Say so when you ask
+  for approval, and never guess a value.
+- **Stays in Seller Central:** variation family and parent-child
+  relationships, a listing's condition, price and other offer data, and records
+  other sellers contributed. Tell the person this instead of trying it.
 
 ### Product Type Definitions (2020-09-01) - what Amazon requires to list a product
 
@@ -769,13 +822,22 @@ Gotchas:
   revenue lost to out-of-stocks, and more), or a forecast.
 - `replenishment.list_offers` - per-offer Subscribe & Save detail (eligibility,
   discount funding, subscription count, inventory).
+- `replenishment.list_offer_metrics` - per-product Subscribe & Save metrics for
+  a whole catalog in one paged call, instead of one call per ASIN.
+
+Amazon removed the old Subscribe & Save reports (`GET_FBA_SNS_FORECAST_DATA`
+and `GET_FBA_SNS_PERFORMANCE_DATA`) on 2025-12-11. Use these Replenishment
+operations instead; never request those report types.
 
 Gotchas:
 
-- **Both are POST searches with a JSON body (`--body-file`), camelCase, and
+- **All are POST searches with a JSON body (`--body-file`), camelCase, and
   `marketplaceId` goes IN THE BODY**, not the query; nothing is filled in for
   you. Use the `marketplaceId` from the merchant row in `amazon merchants`.
-  Neither changes anything.
+  None changes anything.
+- `get_selling_partner_metrics` serves the trailing two years of history, and
+  `DAY` granularity is capped at 31 days per call (use `WEEK` or `MONTH`, or
+  split the range).
 - `get_selling_partner_metrics` body:
   `{ timeInterval: { startDate, endDate }, timePeriodType: "PERFORMANCE" | "FORECAST", programTypes: ["SUBSCRIBE_AND_SAVE"], marketplaceId, aggregationFrequency }`.
   **`aggregationFrequency` (`DAY, WEEK, MONTH, QUARTER, YEAR`) is required for
@@ -793,6 +855,16 @@ Gotchas:
 - `list_offers` body: `{ pagination: { limit, offset }, filters: { marketplaceId, programTypes: ["SUBSCRIBE_AND_SAVE"], asins?, skus?, eligibilities? }, sort? }`.
   `limit` and `offset` are both required. **Paging is offset-based** (raise
   `offset` by `limit`), not a token.
+- `list_offer_metrics` body: `{ pagination: { limit, offset }, timeInterval: { startDate, endDate }, timePeriodType: "PERFORMANCE" | "FORECAST", marketplaceId, programTypes: ["SUBSCRIBE_AND_SAVE"], aggregationFrequency?, metrics?, filters?, sort? }`.
+  Up to 500 offers per page (`limit`), `offset` up to 9,000, offset-based paging
+  as above. `PERFORMANCE` is history; `FORECAST` is for seller accounts and
+  gives units and revenue at 30, 60 and 90 days. The time window is one unit of
+  the aggregation frequency (one day, week, month and so on), not a range to
+  sum. Each filter (`asins`, `skus`, `brands`) takes up to 20 values. Read the
+  operation's `notes` in `amazon operations --json` for the exact body. This
+  operation is available once MixShift's service has the matching release; if
+  the CLI reports it unknown (`invalid_request`), say it is not live yet and
+  use `list_offers` for per-offer detail.
 - `SUBSCRIBE_AND_SAVE` is the only program type today.
 
 ### Customer Feedback (2024-06-01) - what reviewers praise and complain about
