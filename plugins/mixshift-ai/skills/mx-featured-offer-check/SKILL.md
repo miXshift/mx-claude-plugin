@@ -10,7 +10,7 @@ description: >
   runs a guided demo on your own account (demo featured offer check). Uses
   the MixShift plugin sign-in; no brand setup. Beta.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   author: "MixShift"
 trigger_phrases:
   - featured offer check
@@ -65,7 +65,7 @@ Route elsewhere: a single Buy Box read at one zip, keyword rank, offers or a sel
 mixshift amazon merchants --json
 ```
 
-Pick the seller row (`merchantType` Seller) and keep its `legacySellerId`. If several, ask which by name. Then the ASINs: the user's list, or the account's active ASINs from the warehouse (SKUs with sales in the last 30 days, the same list the pricing surfaces key on):
+Pick the seller row (`merchantType` Seller) and keep its `legacySellerId`. If several, ask which by name. Then the ASINs: the user's list, or the account's active ASINs from the warehouse (ASINs with sales or traffic in the last 30 days; from 2026-01-01 the SKU table also has traffic-only rows, so this list can be longer than the sales-only list and may run past the 100-ASIN cap, in which case ask which to check):
 
 ```bash
 mixshift data query --sql "SELECT DISTINCT ChildAsin AS asin FROM business_reports_dpst_sku WHERE SellerID = <legacySellerId> AND DateTime >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) AND ChildAsin IS NOT NULL ORDER BY asin" --out asins.csv --json

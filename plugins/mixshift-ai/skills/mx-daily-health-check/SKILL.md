@@ -7,7 +7,7 @@ description: >
   types, objectives, and item groups. Uses percentile-based confidence intervals
   to detect spend and ACOS anomalies requiring management attention.
 metadata:
-  version: "0.3.0"
+  version: "0.3.1"
   author: "MixShift"
   ported-from: "upstream/daily-advertising-performance-health-check"
 ---
@@ -514,10 +514,10 @@ Same structure. An `(unclassified)` row follows the same rule as in the Objectiv
 **Price Test Sub-Section:**
 - Use same-day-count prior period comparison (e.g., 9 test days vs 9 prior days)
 - Source: business_reports_dpst_sku (total ordered product sales, not ad sales alone)
-- Segment by tested vs untested sub-line using ASIN-level ASP as classifier
+- Segment by tested vs untested sub-line using ASIN-level ASP as classifier. From 2026-01-01 LIB-PT-01 can return ASINs with 0 units in both windows (traffic-only rows): drop them before the ASP classification
 - Present as compact table: sub-line rows, Total row, Sales/Units/Change columns
 - Narrative: (1) overall line revenue direction, (2) unit velocity on tested sub-line, (3) mix shift between tested/untested, (4) hedge on interpretation if < 14 days
-- Do NOT use sessions or CVR — ASIN-level sessions are only reported on conversion days, creating survivorship bias
+- Do NOT use sessions or CVR here. ASIN-level sessions before 2026-01-01 exist only on days a SKU sold (survivorship bias), and from 2026-01-01 the traffic-only rows for the newest day or two have not landed yet, so a price-test window that touches either is not like for like
 
 #### Areas to Monitor
 3–4 bullets, one sentence each. Recap of callouts made above; no new analysis. This is a decision queue, not an analysis section. Format: name the thing, state the watch condition or action.
@@ -589,7 +589,7 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick DHC
 // /tmp/dhc-sidecar-input.json
 {
   "skill": "mx-daily-health-check",
-  "skill_version": "0.3.0",
+  "skill_version": "0.3.1",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",   // T-1 (yesterday)
@@ -687,7 +687,7 @@ If you cannot point to specific query data supporting a causal claim, describe t
 - **T-7 active days correction required for lag accounts** — do not divide T-7 by 7
 - **Pacing always projects from last available data date**, not run date
 - **Price test analysis uses total sales** (organic + ad), not ad sales alone
-- **No ASIN-level sessions or CVR** — these are not valid due to survivorship bias
+- **No ASIN-level sessions or CVR**: before 2026-01-01 they cover selling days only (survivorship bias), and the newest day or two lack their traffic-only rows
 - **Structural events checked before final verdict** — account context can downgrade severity
 
 All SQL queries are pre-fetched before skill execution. Do not read the references/ folder during skill execution.
