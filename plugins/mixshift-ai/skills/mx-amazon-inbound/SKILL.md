@@ -14,7 +14,7 @@ description: >
   create an inbound shipment, send inventory to FBA, confirm placement,
   cancel an inbound plan, reuse box contents.
 metadata:
-  version: "0.1.3"
+  version: "0.1.4"
   author: "MixShift"
 trigger_phrases:
   - create an inbound shipment
@@ -655,7 +655,7 @@ the same preview and confirm rule.
 | `preview_already_used` | The outcome is UNKNOWN: an earlier commit probably took the preview. Resend with the ORIGINAL idempotency key or read the plan; never say the fee was not committed. |
 | `idempotency_key_conflict` | That key was used for a different request. Make a new key for the new request. |
 | `throttled` | Wait `retry_after_ms`, run it again. |
-| `host_unreachable`, `upstream_unavailable`, `unknown` on a commit (or `request_outcome: unknown`) | The outcome may be unknown. Do NOT start a new request: resend the identical commit with the same key, or read the plan. |
+| `host_unreachable`, `upstream_unavailable`, `unknown` on a commit (or `request_outcome: unknown`) | The outcome may be unknown. Do NOT start a new request: resend the identical commit with the same key, or read the plan. If the output has `unrecognized_kind`, it is the service's own answer: relay `message` and follow `retryable` (`false`: nothing was sent, do not resend; `true`: wait about a minute and read the plan first). Never resend a commit whose kind is unknown. |
 | `not_authenticated`, `session_expired` | Sign in again (`mx-auth-login`); for a service credential, redo the setup. |
 | `merchant_not_found` | Re-run `amazon merchants` and pass `--legacy-seller-id`. |
 

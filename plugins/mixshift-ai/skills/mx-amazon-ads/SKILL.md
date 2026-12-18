@@ -10,13 +10,13 @@ description: >
   account exports; advanced v3 reporting; asset lookups by name; SD
   creatives and moderation) and for audited changes to it (pause and enable,
   budget edits, campaign, keyword, target, negative and SD creative
-  creation, negative deletes, across Sponsored Products, Brands, and
-  Display). Writes preview by default and never reach Amazon without the
+  creation, negative deletes, across Sponsored Products with Review Requests,
+  Brands, Display and Full-Funnel). Writes preview by default and never reach Amazon without the
   user confirming the exact change set. Read-first; write only on request.
-  Routes through the same Bearer token as the warehouse. Does not require
+  Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.2.11"
+  version: "0.2.12"
   author: "MixShift"
 trigger_phrases:
   - live campaign state
@@ -932,11 +932,71 @@ operations. The v3 SP writes above do not build one.
   `sp.query_review_request_ad_groups`, `sp.query_review_request_targets`,
   `sp.query_review_request_ads`, and the matching `sp.update_review_request_*`
   operations.
+- **Addressing, preview and results:** see "Unified Campaign Management calls"
+  below; the same rules apply to Full-Funnel.
 
 Read each operation's notes in `mixshift ads operations` for the exact body.
 These operations are new and not yet proven on a live account, so treat the
 first apply like SB and SD below: dry-run, commit one ad, read its result, then
 send the rest of the batch.
+
+### Full-Funnel campaigns
+
+A Full-Funnel campaign uses the Amazon ad product that combines several ad types
+in one campaign, on the same unified `/adsApi/v1` endpoints as Review Requests.
+It has its own twelve operations, and the v3 SP writes above do not build one.
+Every item carries `adProduct` `FULL_FUNNEL`.
+
+- **Build in this order:** `ff.create_campaigns` (create it paused, and keep it
+  paused until the user has reviewed it), then `ff.create_ad_groups` with the
+  new `campaignId`, then `ff.create_targets` and `ff.create_ads` with the new
+  `adGroupId`.
+- **Operations:** `ff.create_*`, `ff.update_*` and `ff.query_*` for
+  `campaigns`, `ad_groups`, `targets` and `ads`. Each entity type has its
+  own operation, and one call carries up to 200 items; the new ids come back in
+  `success[].campaign.campaignId` and the matching fields.
+- **Fields are not settled.** Amazon publishes no Full-Funnel guide in its
+  spec, so which fields a campaign, ad group, target or ad needs beyond the
+  spec's required ones (`adProduct`, `name`, `state` and the like) is unproven.
+  Where they are unsettled, read an existing Full-Funnel campaign with
+  `ff.query_campaigns` (and its ad groups, targets and ads with the other
+  `ff.query_*` operations) and copy the fields Amazon stores.
+- **Amazon sets the bids** inside a Full-Funnel campaign, so it takes no keyword
+  or target bid schedule.
+- **Read back and edit** with the `ff.query_*` operations and the matching
+  `ff.update_*` operations. Full-Funnel campaigns also appear in the unified
+  report as `FULL_FUNNEL`.
+- **Addressing, preview and results:** see "Unified Campaign Management calls"
+  below.
+
+These operations are new and the shapes follow the Amazon spec, not yet proven
+live through this catalog. Create one small set, read it back with the matching
+`ff.query_*` operation, and only then build in bulk. Read each operation's notes
+in `mixshift ads operations` for the exact body.
+
+#### Unified Campaign Management calls
+
+These rules apply to every `sp.*_review_request_*` and `ff.*` operation.
+
+- **Addressing:** profile-scoped like the `sp.*` v3 operations. Pick the
+  advertiser as usual (`--profile-id`, or `--seller-id` with the pinned
+  profile). For an account Amazon addresses by its global advertiser account
+  id, add `--path advertiserAccountId=<id>` (find it with
+  `accounts.query_advertiser_accounts`); it is optional.
+- **Preview first:** run the call with NO `--commit` to get the preview (the
+  dry run). Show the user the change set, and only after they approve it in a
+  later turn, re-run the SAME command with `--commit`, as for every other Ads
+  write. A call is capped at 200 items.
+- **A 207 is a completed call:** read the response lists. `success` items were
+  created; `partialSuccess` items were created with errors on some fields, so
+  fix them with an update and never send them again; `error` items were not
+  applied and carry `errors[]` with `code`, `message` and `fieldLocation`. Report
+  every `index`, and treat an index in none of the lists as unknown.
+- **Never resend a create.** After a 5xx, a lost response or any unknown
+  outcome, read back with the matching `query` operation first; a retry that
+  skips the read creates duplicates.
+- **Page reads:** a `query` returns a `nextToken` while more rows remain. Page
+  until it is absent before you report a count.
 
 ### Sponsored Brands and Sponsored Display writes (extra caution)
 
@@ -1141,7 +1201,7 @@ never retry it in a loop:
 | `insufficient_scope` | 11 | The credential cannot write (writes need `ads:write`). Hand the user the change list; an admin must issue a write-capable credential. Do NOT retry. |
 | `upstream_unavailable` | 1 | Amazon's side failed (a server error). Reads were already retried by the service; retry a read later. A committed write was NOT retried and may have applied: re-list before resending. A report create carries `request_outcome` (see above). |
 | `host_unreachable` | 1 | The service is unreachable or did not answer in time. If `request_outcome` is `unknown`, see above; otherwise check the network and retry. |
-| `unknown` | 1 | An unexpected failure on MixShift's side. If `request_outcome` is `unknown`, see above. Otherwise relay the message and retry at most once; if it fails again, stop and suggest `mixshift feedback` with the operation and the time. Never loop on it. |
+| `unknown` | 1 | An unexpected failure on MixShift's side. If `request_outcome` is `unknown`, see above. Otherwise relay the message and retry at most once; if it fails again, stop and suggest `mixshift feedback` with the operation and the time. Never loop on it. If the output has `unrecognized_kind`, follow it and `retryable` instead of the retry above: relay `message`; with `retryable: false` do not retry (nothing was sent); with `retryable: true` wait about a minute and repeat a read once. Never resend a write whose kind is unknown. |
 
 Notes:
 

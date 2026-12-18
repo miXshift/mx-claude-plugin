@@ -11,7 +11,7 @@ description: >
   only that the user has signed in (`mixshift auth login`) and optionally
   knows a SellerID or brand slug.
 metadata:
-  version: "0.1.7"
+  version: "0.1.8"
   author: "MixShift"
 trigger_phrases:
   - explore my data
@@ -507,7 +507,7 @@ These supersede other instructions:
 - **Always pass `--seller-id` to `data sample` / `data export` for time-series tables** (campaignmetric, keywordmetric, keywordtargetingmetric, targetexpressionsmetric, productadmetric, asinmetric, business_reports_dpst_date, business_reports_dpst_sku, vendor_sales_manufacturing_asin, vendor_sales_sourcing_asin, mws_orders_metric, mws_inventory_history, mws_inventory_health, etc.). Without it the harness rejects the request because the table is huge. `data query` has no `--seller-id` flag: scope it with `WHERE SellerID = <N>` in the SQL.
 - **Don't dump 100-column tables inline.** Always offer a CSV export or column selection.
 - **Don't fake data.** If a query fails, surface the failure. Don't generate plausible-looking rows.
-- **Don't assume timezone.** All dates in CSVs are UTC `YYYY-MM-DD`. Warehouse date columns are interpreted in MySQL's session timezone.
+- **Don't assume a time zone.** Dates are UTC `YYYY-MM-DD` unless the table says otherwise. In `spapi_settlement`, `Posted-date` is the UTC day, while `Posted-date-time` and the settlement dates follow the agency time zone, as `mixshift data describe` shows for that table. Warehouse date columns are interpreted in MySQL's session time zone.
 
 ## Telemetry (required)
 

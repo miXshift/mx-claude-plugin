@@ -3,6 +3,185 @@
 All notable changes to the `mixshift-ai` plugin are recorded here. This log
 starts at 0.5.39; earlier versions predate the changelog.
 
+## 0.8.26
+
+### Added
+
+- **Per-ASIN traffic is now complete back to January 1, 2026.** The SKU-level
+  Sales and Traffic report from Amazon lists an ASIN only on days it had an order,
+  so days with sessions but no orders were missing from per-ASIN traffic in
+  MixShift data, while account totals always had them. Since December 9 the daily
+  pull adds those days from the child-ASIN report as rows with a blank SKU and
+  zero units, about two days after each day, and as of December 18 the one-time fill back to January 1, 2026 has
+  landed for every account but two, which finish over the weekend. Where days were
+  added, past per-ASIN sessions and page views rose, and rates built on them, such
+  as unit session percentage and conversion, went down, because those days carry
+  traffic but no orders. Rows for a real SKU and account totals did not change.
+  Claude now reads per-ASIN conversion over every day with traffic from January 1,
+  2026, and still takes account sessions and conversion from the account totals.
+
+- **Sessions can now add one fact to a brand's context without rewriting it.** When a
+  session learns something about a brand (a new competitor, a resolved question, a
+  launch date), it can propose just that change. You see a short preview of exactly
+  what would change, and nothing is saved until you approve it. Everything outside the
+  change, including your comments and layout, stays as it was. Approved changes are
+  shared with your team and noted on the brand's timeline with where they came from.
+
+- **New: turn meeting notes into follow-ups and brand context (Meeting Intake).** Point
+  it at your recorded meetings (Fireflies to start) and it proposes clear follow-ups,
+  dated check-backs, open questions and brand facts, each linked to the moment in the
+  meeting. You approve, edit or reject them in one pass. Approved follow-ups go to your
+  task tool (it helps you connect one) or to the brand's timeline, and approved facts go
+  into brand context. It never creates a task on its own, and it gets better at telling
+  a real task from a passing remark as you correct it.
+
+- **You can now look back at earlier versions of a brand's shared context.**
+  `mixshift context revisions --brand <slug>` lists each saved version of a
+  brand's context.yaml (or another doc with `--doc`), newest first, with who
+  saved it, when, and through which app. `mixshift context pull --brand <slug>
+  --rev <n>` shows one earlier version, or saves it to a file with `--out`, and
+  `mixshift context diff --brand <slug> --rev <n>` shows what changed since then.
+  None of them changes your team's shared copy. To put an earlier version back,
+  save it over your local copy and publish it with `mixshift context push`: it
+  becomes the newest version, and the earlier versions are all kept.
+
+- **A retired client no longer has to keep live targets.** `accounts[].status`
+  in a brand's context.yaml now accepts `retired`. When every account of a
+  brand is retired, `mixshift brand validate` and every skill accept the brand
+  with its ACoS target and TACoS goal removed, as they already did for revenue
+  targets. `mixshift brand retire` now says the targets stay as written and how
+  to clear them. Minimum version: teammates who open a brand marked retired
+  need this release or later. An older plugin reports that brand's context as
+  invalid on a pull and keeps its local copy unchanged.
+
+- **Your agent now knows which listing fields MixShift can edit, and how.** Titles, bullets, descriptions, backend keywords, the Item Highlight, images, and product facts such as ingredients, diet tags, nutrition, item weight, counts and size can be changed through a preview you approve. The agent shows you the before and after and any validation issues from Amazon, and commits only after you say yes. Lists such as bullets and nutrition are always replaced in full, never half-sent, and you confirm label facts against the package. Variations, condition, price and offer data stay in Seller Central.
+
+- **Subscribe & Save metrics for a whole catalog, not one call per product.** With the old Subscribe & Save reports removed by Amazon, the agent now pages per-product performance and, for seller accounts, forecast (units and revenue at 30, 60 and 90 days) across a whole catalog, and knows that account-level history reaches back two years and daily detail is limited to 31 days per request.
+
+- **Claude can run the AMC app's tested reports and quote the app's own numbers.**
+  Ask a question an AMC app report answers (new-to-brand customers, cost per new
+  customer, audience overlap) and Claude runs that report for your advertiser with
+  the same query, definitions and country as the app, then answers from the app's
+  tiles and tables with a link to the run. The run shows in the app's Reports list
+  as "Run from Claude" with your name, so your team can open, share or re-run it.
+  A run is started once: if its answer is lost on the way back, Claude asks you to
+  check the Reports list instead of starting a second one. When no report fits,
+  Claude writes its own AMC query and says so. New commands: `mixshift amc reports`,
+  `mixshift amc report run`, `mixshift amc report get` and `mixshift amc report csv`.
+  When a report says what its rows leave out (spend and impressions no row
+  holds), Claude passes that note on with the totals.
+
+- **New: a shared dashboard of every brand you manage (Portfolio Dashboard, beta).**
+  Set it up once and your team gets one page, shared through Claude with your
+  organization, that shows what needs attention across all your brands and accounts:
+  data that stopped, sales or ad spend outside the normal range, ACoS or TACoS over
+  target, best sellers out of stock or low on cover, Buy Box share, slow movers,
+  suppressed listings and account health, with each brand's recent team activity.
+  Vendor Central accounts show ad figures only for now. The person who sets it up
+  schedules the daily refresh, which runs on their computer while the Claude app is
+  open. Account managers can filter to their own brands, every alert comes with a
+  prompt to dig in with Claude, and you change any brand's alert rules by asking. It
+  only reads your Amazon accounts and never changes them. When a best seller runs out
+  of stock or gets suppressed, it notes that on the brand's timeline, with the dates,
+  so later reports can explain the dip.
+
+- **Plan a month of DSP that measures what it adds.** Say "plan DSP" and the new
+  DSP plan skill walks the work with Amazon Marketing Cloud: it checks you have
+  the AMC datasets it needs (and where to subscribe if not), reads what your DSP
+  account already runs, checks where past DSP actually served, sets the bar from
+  your own margins, profiles your customer pools and the traits that set buyers
+  apart, and writes a plan page that leads with the bottom line. It builds the
+  AMC audiences behind each line, plus one holdout that shows what DSP added,
+  and creates them only after you confirm the preview. Longer optional steps
+  say how long they take before they run.
+
+- **Claude can now build Review Requests and Full-Funnel campaigns (beta).** The
+  Amazon Ads skill gives the order (campaign, ad groups, targets, ads), previews
+  every change before it is made, and reads back what Amazon created before any
+  retry. Review Requests ads go through `sp.create_review_request_ads`, never
+  `sp.create_product_ads`, which fails on every item in a Review Requests ad group;
+  each ASIN is one `ads[]` item, and many may share one ad group. Review Requests is
+  a US beta at Amazon: the advertiser account has to be enabled for it, and a
+  product with 1,000 or more ratings is not eligible. Full-Funnel campaigns use the
+  `ff.*` operations. Neither has been built through MixShift on a live account yet,
+  and the request shapes follow the Amazon specification, so the skill has you
+  create one small set (including one parent and one child ASIN for Review
+  Requests) and read it back before a larger build.
+
+### Changed
+
+- **Shelf tracking sets can now read up to 7 results pages a day, up from 5.**
+  `mixshift shelf tracking create --pages` takes 1 to 7, so daily rank
+  tracking reaches further down the search results. Each extra page adds up
+  to one call a day per keyword, zip and view against the monthly shelf
+  allowance. On-demand `shelf search` stays at 5 pages.
+
+- **A sub-brand's TACOS uses that brand's own sales.** When a brand is one
+  label inside a shared Seller Central account, the daily health check, the
+  monthly report, the Report Max brief and the portfolio scan now divide that
+  brand's ad spend by that brand's sales, read SKU by SKU from the Business
+  Reports by SKU data and each SKU's brand label. They used to divide by the
+  whole account's sales. Each figure says it is SKU-level, shows how much of
+  the account's sales carry no brand label, and is marked ACCOUNT-WIDE, with
+  the reason, when a brand-level figure cannot be built (for example on a
+  Vendor Central account or when the brand has no ads label).
+
+- **Settlement dates now say which time zone they are in.** In settlement data, `Posted-date` is the UTC calendar date Amazon gives a posting, while `Posted-date-time` and the settlement start, end and deposit dates are the date in your agency's own time zone, and none of them carries a time of day. The settlement table's description now says this, so a total by day names the calendar it is cut on, and Claude points to the Finances API from Amazon when the time of a posting matters.
+
+- **Who you are comes only from your own sign-in, never from a typed address.**
+  `mixshift auth login`, `auth device-init` and `auth device-poll` ignore
+  `--person-label` and say so in one line: a typed work email is no longer sent to
+  the sign-in page and is never saved or reported as you. Sign in as yourself with
+  your Google or Microsoft work account. Help text, the sign-in steps and the docs
+  no longer point at a shared team login. When you send feedback, Claude now checks
+  that you are signed in first and offers to sign you in, so MixShift can see who
+  sent it and reply; you can still send it without signing in.
+
+### Fixed
+
+- **The Brand Context page shows the monthly budget from your brand context.**
+  Set a brand's monthly ad budget as `goals.monthly_budget` in its brand
+  context, next to its monthly sales target, and the page shows that value. The
+  page used to show an old account budget that no longer updated, or nothing.
+  When the brand context has no budget, the page now says "not set yet" instead
+  of showing the old value.
+
+- **The featured offer check no longer blames delivery when you were not slower.**
+  It used to report every loss to a seller who was not cheaper as "lost on
+  delivery promise", even when you promised faster delivery. It now compares
+  your delivery promise and the winner's at the same zip, using the earlier of
+  the fastest and free-delivery dates for each, so a seller who shows only a
+  free-delivery date is counted too. A loss that neither price nor delivery
+  explains is reported as "lost, not explained by price or delivery", with
+  both sellers' days and the zip.
+
+- **A sign-in your organization refuses now says why.** When an organization
+  requires everyone to sign in as themselves, a sign-in started with a shared
+  team login now stops with a message saying so, and Claude helps you sign in
+  with your own Google or Microsoft work account, instead of reporting that the
+  code expired. If MixShift briefly cannot check your organization, the sign-in
+  says nothing was signed in and to try again in a minute.
+
+- **Report Max quotes Seller Central stock.** The brief now reads sellable units,
+  inbound units and weeks of cover for Seller Central accounts from the figures it
+  already pulls, one count per FBA pool, instead of a separate stock query.
+
+- **Long ids in a request body are no longer rounded.** An 18-digit campaign, ad
+  group, keyword or target id written as a plain number in `--body` or
+  `--body-file` (on `ads call`, `amazon call` and `walmart ads call`) used to be
+  rounded before it was sent, so Amazon or Walmart could answer "not found" or
+  silently match nothing. Such ids are now sent with every digit exact. Ids
+  written in quotes were never affected.
+
+- **Ads changes show on the brand timeline again after a sub-brand
+  promote.** Once a sub-brand was promoted out of a brand, both brands listed
+  the same seller account, so an Ads change committed from the CLI for that
+  account was left off the timeline. It now goes to one brand by the same rule
+  the server uses: the brand that reads the whole account, or, when every
+  brand on the account reads only its own label, the brand that was set up
+  first (the one the others were promoted out of). Two brands that both read
+  the whole account still get nothing, as before.
+
 ## 0.8.25
 
 ### Changed

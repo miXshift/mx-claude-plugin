@@ -43,7 +43,7 @@ that is Amazon's attribution as such.
 
 ## Phrases that keep it honest
 
-- "Attributed sales per $1" for Amazon's credit; "extra sales per $1" only for
+- "Attributed sales per $1" for the credit Amazon attributes; "extra sales per $1" only for
   what a holdout measured.
 - "Unproven for [country] shoppers, not disproven" when a tactic served abroad.
 - Never "targeted [location]" unless the account shows the target existed.

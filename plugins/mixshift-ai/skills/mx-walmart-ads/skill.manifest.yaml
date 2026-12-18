@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-walmart-ads
 display_name: Walmart Connect (live account state + previewed changes)
-version: "0.1.3"
+version: "0.1.4"
 description: >
   Read and manage Walmart Connect campaigns (Sponsored Search, plus Display
   advertising where the account has it) for the Walmart advertisers connected

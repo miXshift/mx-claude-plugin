@@ -74,7 +74,7 @@ This page explains exactly what we collect, what we don't, and how to opt out.
 ## What we do NOT collect
 
 - **The contents of your query results.** We log that a query ran and how many rows it returned; we never store the row data itself. (MixShift already has database-level access to the warehouse, so results are not a new privacy boundary, and we do not collect them.)
-- **Your MixShift password.** It is entered on the sign-in page in your browser, never seen by the plugin or by Claude.
+- **Your sign-in password.** You sign in with your Google or Microsoft work account on the sign-in page in your browser; the password is never seen by the plugin or by Claude.
 - **Your auth tokens or client secrets.** The tokens at `~/.mixshift/auth/credentials` stay on your machine and are sent only as Bearer credentials to the MixShift auth service. When you are signed in, telemetry events go to that same service with your sign-in token, which MixShift will use to confirm the events came from you; the token is never stored with the events. A secret passed on the command line (a setup code, a client secret) is redacted before any event is stored (see below).
 - **Your chat content with Claude.** We do not have access to the conversational stream between you and Claude. Only the skill trigger phrases (manifest matches) are visible to us.
 - **Brand-context contents as telemetry.** Telemetry events do not include the contents of `context.yaml`, `narrative.md`, or corpora. Brand-context sharing is a separate, user-controlled product feature described below.

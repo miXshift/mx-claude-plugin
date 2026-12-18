@@ -1,6 +1,6 @@
 ---
 name: mx-max-report
-version: 2.6.6
+version: 2.6.7
 description: >
   The max tier of MixShift reporting: prepares a client-ready performance brief and a
   private internal companion for any account, on any cadence (monthly, bi-weekly, QBR).
@@ -465,10 +465,9 @@ serve a figure for ONE account, the envelope wins for that account.
 `mixshift report battery` runs the standard battery for the whole brand and writes one JSON
 with every figure the envelope does not serve, already delta'd, per account and rolled up:
 resolved windows, dark ad days, the settled-window efficiency check, daily series and exit
-rate, segment splits, ASIN movers with the reconciliation result, out-of-stock days, and
+rate, segment splits, ASIN movers with the reconciliation result, out-of-stock days, the inventory snapshot, and
 (Seller Central) Buy Box by ASIN, page-view weighted, month and last 7 days, or (Vendor
-Central) procurable out-of-stock days, availability interruptions and the inventory
-snapshot. It exists because each of these queries has a trap in it, and re-deriving them by
+Central) procurable out-of-stock days and availability interruptions. It exists because each of these queries has a trap in it, and re-deriving them by
 hand each period is how a wrong number reaches a client. The battery executes inside the
 MixShift service as the named query `MPRX-FIGURES-BRAND-01`: the service reads each
 account's channel from its seller row and runs the Seller Central battery
@@ -601,7 +600,7 @@ threshold; `availability_interruptions` counts ASIN-days that were out of stock 
 sellable-unit floor was on hand (40 by default), a listing or procurability problem rather than a stockout, and
 usually the item the vendor manager acts on; `inventory` is the sellable and unsellable
 snapshot on the last loaded day plus net received units over the window. Ad figures come
-from `campaignmetric` on every channel, never from a monthly rollup table. Full-Funnel and Review Requests campaigns are being loaded into `campaign` and `campaignmetric` one seller account at a time (`CampaignType` `fullFunnel` and `reviewRequests`), at campaign level only: daily campaign metrics, with no ad group, keyword, target or search-term rows. Their history goes back to when these ad types first became available for the account (backfilled once; an account added after that backfill may start later), so earlier months have no rows for these types: say a month has no rows for them, not that their spend was zero, and do not guess why. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, these campaign types have no rows before that day: say so, and say when a change between periods may partly come from them having rows in one period and not the other. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total get their spend from Amazon's unified reporting (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
+from `campaignmetric` on every channel, never from a monthly rollup table. Full-Funnel and Review Requests campaigns load into `campaign` and `campaignmetric` for most agency accounts, refreshed daily, but not yet for every account (`CampaignType` `fullFunnel` and `reviewRequests`), at campaign level only: daily campaign metrics, with no ad group, keyword, target or search-term rows. Their history goes back to when these ad types first became available for the account (backfilled once; an account added after that backfill may start later), so earlier months have no rows for these types: say a month has no rows for them, not that their spend was zero, and do not guess why. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, these campaign types have no rows before that day: say so, and say when a change between periods may partly come from them having rows in one period and not the other. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total get their spend from the unified reporting from Amazon (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
 
 **Dark days are an exception check, not a section of the brief.** The battery serves the
 zero-spend days and the normalization factor per window so you can normalize WHEN a window
@@ -675,12 +674,15 @@ encodes on both channels, so you can spot them anywhere else:
    still open, recovered, or no traffic (no traffic is usually stock or suppression, not
    recovery).
 
-**Inventory (Seller Central): one more trap, outside the battery.** The battery serves stock on
-Vendor Central only (the `inventory` block); Seller Central stock is not in the battery yet, so a
-Seller Central stock or month-end sellable figure is a query you write. Never sum
-`mws_inventory_history` rows: SKUs that share one FNSKU pool (commingled or stickerless, e.g. an
-FBA SKU and a merchant-fulfilled SKU on the same ASIN) each carry the pool's full quantities, so a
-row sum counts the same units two or three times. Run `shared/sql-library/LIB-INVENTORY-01.sql`
+**Inventory (Seller Central): quote the battery's `inventory` block.** The battery serves
+Seller Central FBA stock as well as Vendor Central stock: per ASIN, `sellable_units` and
+`inbound_units` for the current window (account totals for the prior month), one count per FBA pool,
+and `weeks_of_cover` (sellable units over the average weekly units ordered in the 30 days up to
+that day; empty when nothing sold). The block's note states the rule. Never sum
+`mws_inventory_history` rows yourself: SKUs that share one FNSKU pool (commingled or stickerless,
+e.g. an FBA SKU and a merchant-fulfilled SKU on the same ASIN) each carry the pool's full
+quantities, so a row sum counts the same units two or three times. For a stock figure the
+battery does not serve (another day, one SKU), run `shared/sql-library/LIB-INVENTORY-01.sql`
 (one value per pool per day, merchant-fulfilled rows left out; its header shows the one-day
 account total) and record it in the run record like any other query beyond the battery.
 

@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-dsp-plan
 display_name: DSP Plan with AMC (stages, personas, holdout)
-version: "0.1.0"
+version: "0.1.1"
 description: >
   Plan a month or quarter of Amazon DSP aimed at defined customer stages and
   personas, with one holdout that shows what DSP added. Checks the AMC datasets

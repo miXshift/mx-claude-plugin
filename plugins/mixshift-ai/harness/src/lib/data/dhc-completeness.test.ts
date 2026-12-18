@@ -202,7 +202,7 @@ describe('DHC-13 is in the prefetch plan', () => {
     expect(all.filter((id) => id === 'DHC-13')).toHaveLength(1);
     const round1 = plan.find((r) => r.round === 1)!.parallel;
     expect(round1).toEqual(expect.arrayContaining(['DHC-01', 'DHC-06', 'DHC-10', 'DHC-13']));
-    expect(m.version).toBe('0.3.1');
+    expect(m.version).toBe('0.3.2');
   });
 
   it('has a catalog entry consumed by the skill, run from the shipped .sql', async () => {
@@ -381,7 +381,7 @@ describe('regression: the reported day yields no anomaly and an explicit incompl
     const parsed = sidecarSchema.safeParse({
       schema_version: 1,
       skill: DHC,
-      skill_version: '0.3.1',
+      skill_version: '0.3.2',
       brand_slug: 'summit',
       run_kind: 'per_account',
       run_at_utc: '2026-11-21T12:00:00Z',
@@ -445,7 +445,7 @@ describe('SKILL.md carries the gate to every output', () => {
     const s14 = section(md, '### Step 14');
     expect(s14).toContain('{"id": "DHC-13", "params": {"seller_id": 0, "yesterday": "YYYY-MM-DD"}}');
     expect(s14).toContain('"incomplete_campaign_types_t1": 0');
-    expect(s14).toContain('"skill_version": "0.3.1"');
+    expect(s14).toContain('"skill_version": "0.3.2"');
     expect(flat(s14)).toContain('leave out `spend_t1`, `adsales_t1` and `acos_t1` when Step 3b made them unavailable (never write `0` for them)');
     expect(s14).toMatch(/`OBSERVATIONAL` = history tier <14 days, or T-1 data incomplete \(Step 3b\)/);
   });

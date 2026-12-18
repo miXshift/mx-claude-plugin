@@ -147,6 +147,36 @@ for (const f of dirEntries) {
   for (const m of raw.matchAll(/\bid:\s*'([a-z0-9_]+)\.[a-z0-9_]+'/g)) namespaces.add(m[1]);
   const src = stripComments(raw);
   for (const m of src.matchAll(/\bid:\s*'([a-z0-9_]+\.[a-z0-9_]+)'/g)) catalogIds.add(m[1]);
+  for (const id of unifiedCmIds(src)) {
+    catalogIds.add(id);
+    namespaces.add(id.split('.')[0]);
+  }
+}
+
+// Review Requests (sp.*_review_request_*) and Full-Funnel (ff.*) ids are not
+// written as `id: '...'` literals: the gateway builds them at load time as
+// `${prefix}.${verb}_${infix}${suffix}` from UNIFIED_CM_PRODUCTS (prefix,
+// infix) and UNIFIED_CM_ENTITIES (suffix), for the verbs create, update and
+// query (gateway v0.3.20, mx-gateway#716). Without this the literal scan never
+// saw them, so 0.8.26 reported 8 Review Requests claims missing while
+// production served all 12, and every ff.* claim was skipped because the ff
+// namespace never appeared. Parsed from the (comment-stripped) source, so if
+// the gateway drops the family or reshapes these tables, nothing is added and
+// the claims fail as missing.
+function unifiedCmIds(src) {
+  const block = (name) => {
+    const m = src.match(new RegExp(`\\b${name}\\b[^=]*=\\s*[{[]([\\s\\S]*?)\\n[}\\]]`));
+    return m ? m[1] : '';
+  };
+  const suffixes = [...block('UNIFIED_CM_ENTITIES').matchAll(/\bsuffix:\s*'([a-z0-9_]+)'/g)].map((m) => m[1]);
+  const products = [
+    ...block('UNIFIED_CM_PRODUCTS').matchAll(/\bprefix:\s*'([a-z0-9_]+)',\s*infix:\s*'([a-z0-9_]*)'/g),
+  ].map((m) => ({ prefix: m[1], infix: m[2] }));
+  const ids = [];
+  for (const { prefix, infix } of products)
+    for (const verb of ['create', 'update', 'query'])
+      for (const suffix of suffixes) ids.push(`${prefix}.${verb}_${infix}${suffix}`);
+  return ids;
 }
 if (catalogIds.size === 0) {
   fail(`found no operation ids in ${catalogDir} — wrong directory, or the catalog shape changed.`);

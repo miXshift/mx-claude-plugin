@@ -189,7 +189,7 @@ The new sign-in overwrites the `datahub` block in `~/.mixshift/auth/credentials`
 - **No raw MySQL credentials.** You don't fetch a host, username, port, or password from anywhere. The auth service holds the database connection server-side.
 - **No master password.** That was a guard for the legacy credential-retrieval page; the token flow doesn't use it.
 - **No IP whitelist.** The auth service runs from a single static egress IP that's pre-whitelisted on the warehouse. Your IP is irrelevant.
-- **No password in chat.** Your MixShift password is entered on the browser sign-in page; it never goes through chat or any plugin command.
+- **No password in chat.** You sign in with your Google or Microsoft work account on the browser sign-in page; it never goes through chat or any plugin command.
 - **No file path juggling.** No `--password-file`, no temp YAML, no command-line credentials.
 - **No Amazon secrets.** The Amazon SP-API and Ads API credentials are held by MixShift's service server-side. The plugin calls Amazon through the service and never sees an Amazon token or secret.
 
@@ -226,7 +226,7 @@ PKCE binds an ephemeral port on `127.0.0.1` and waits 10 minutes for the callbac
 **I'm in chat (Cowork / Claude Code) and the sign-in URL never appeared.**
 The chat-driven flow runs `mixshift auth device-init` via Bash to get the URL. If that command failed, you'll see an error in chat. Most common cause: the harness CLI isn't on PATH inside that chat host. Try `mixshift welcome` first to confirm the CLI is reachable.
 
-**Connection works in the terminal but Claude says "no datahub credentials" in chat.**
+**Connection works in the terminal but Claude says "No credentials found" in chat.**
 The `~/.mixshift/auth/credentials` file is per-OS-user. Cowork's chat backend may run as a different OS user than your terminal. Run `mixshift auth login` from inside the chat host (via Bash tool) so the credentials land in the right `~/.mixshift/`.
 
 ---

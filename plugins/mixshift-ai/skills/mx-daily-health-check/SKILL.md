@@ -7,7 +7,7 @@ description: >
   types, objectives, and item groups. Uses percentile-based confidence intervals
   to detect spend and ACOS anomalies requiring management attention.
 metadata:
-  version: "0.3.1"
+  version: "0.3.2"
   author: "MixShift"
   ported-from: "upstream/daily-advertising-performance-health-check"
 ---
@@ -164,7 +164,7 @@ Determine the account type from brand context:
 
 Do not mix sources or discover the path mid-run. If account type is missing, stop and update brand context first.
 
-Full-Funnel and Review Requests campaigns are being loaded into `campaign` and `campaignmetric` one seller account at a time (`CampaignType` `fullFunnel` and `reviewRequests`), at campaign level only: daily campaign metrics, with no ad group, keyword, target or search-term rows. Their history goes back to when these ad types first became available for the account (backfilled once; an account added after that backfill may start later), so earlier months have no rows for these types: say a month has no rows for them, not that their spend was zero, and do not guess why. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, these campaign types have no rows before that day: say so, and say when a change between periods may partly come from them having rows in one period and not the other. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total, not on routine runs, get their spend from Amazon's unified reporting (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
+Full-Funnel and Review Requests campaigns load into `campaign` and `campaignmetric` for most agency accounts, refreshed daily, but not yet for every account (`CampaignType` `fullFunnel` and `reviewRequests`), at campaign level only: daily campaign metrics, with no ad group, keyword, target or search-term rows. Their history goes back to when these ad types first became available for the account (backfilled once; an account added after that backfill may start later), so earlier months have no rows for these types: say a month has no rows for them, not that their spend was zero, and do not guess why. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, these campaign types have no rows before that day: say so, and say when a change between periods may partly come from them having rows in one period and not the other. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total, not on routine runs, get their spend from the unified reporting from Amazon (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
 
 ### Step 3: Load Pre-Fetched Data
 
@@ -191,7 +191,7 @@ This file contains pre-executed results for all queries, keyed by query ID:
 - `DHC-13` — Completeness gate, one row per CampaignType: `max_date` (latest loaded day), `campaigns_t1`, `campaigns_t2`, `campaigns_t3` (distinct campaigns reported on T-1, T-2 and T-3), `baseline_days`, `baseline_avg`, `baseline_min` (distinct campaigns per day over T-17 to T-4), and `short_t1`, `short_t2`, `short_t3` (1 = that day is short). Read in Step 3b before anything else.
 - `DHC-12` — Inventory snapshot (latest per ASIN, FBA-only): ASINs at risk by SellableQuantity / DaysOfSupply / Alert. Note: as of 2026-05-21, the SQL was patched to filter to the latest snapshot per ASIN — earlier behavior returned all historical OOS rows mixed with current state, producing false stockout alarms. If this query still surfaces every active SKU as zero-quantity, log a data-quality flag (do not draw inventory conclusions).
 - `LIB-PT-01` — Price test query (conditional — present only when `structural_events` includes an active price_test): one row per ASIN, `Title, ChildAsin, sales_prior, sales_test, units_prior, units_test` (plus `sessions_prior, sessions_test`, not used here) for tested vs. untested sub-lines
-- `LIB-BRAND-SALES-01` — Sub-brand sales at SKU grain (conditional — runs only on a label-scoped sub-brand whose `binding.retail_label.source` is `mws_items.Brand`; on any other brand it is listed as deferred, which is expected): one row per day, `brand_sales, brand_units, unmapped_sales, other_label_sales, sku_table_sales, account_sales_dpst_date, brand_ad_spend, brand_ad_sales`. Read it in Step 5, "Sub-brand TACOS".
+- `LIB-BRAND-SALES-01`: sub-brand sales at SKU grain (conditional: runs only on a label-scoped sub-brand whose `binding.retail_label.source` is `mws_items.Brand`; on any other brand it is listed as deferred, which is expected): one row per day, `brand_sales, brand_units, unmapped_sales, other_label_sales, sku_table_sales, account_sales_dpst_date, brand_ad_spend, brand_ad_sales`. Read it in Step 5, "Sub-brand TACOS".
 
 All queries share the join key: `(SellerID, date)` at account level; dimensional queries use `(SellerID, CampaignName/Objective/ItemGroup, date)` as appropriate.
 
@@ -589,7 +589,7 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick DHC
 // /tmp/dhc-sidecar-input.json
 {
   "skill": "mx-daily-health-check",
-  "skill_version": "0.3.1",
+  "skill_version": "0.3.2",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",   // T-1 (yesterday)

@@ -14,7 +14,7 @@ description: >
   raw-MySQL path; the CLI `mixshift auth setup` command exists only
   for backward compatibility and should not be recommended.
 metadata:
-  version: "0.2.7"
+  version: "0.2.8"
   author: "MixShift"
 trigger_phrases:
   - sign in to mixshift
@@ -143,7 +143,7 @@ Use this path only on a surface with no Bash tool at all. **Cowork with a Bash t
 
 There is no shell and no local disk, so the plugin cannot store tokens for the user. The user mints tokens themselves and pastes the access token into the connector configuration:
 
-> *"Open https://mcp.mixshift.io/login?mode=direct&client_id=mx-claude-browser in a browser tab, sign in with your MixShift login plus your work email (or with Google or Microsoft if your organization uses member sign-in), and the page will show you an access token. Paste that into the connector's Authorization header configuration (Bearer token). Tokens last 24h; revisit the page to mint a fresh one."*
+> *"Open https://mcp.mixshift.io/login?mode=direct&client_id=mx-claude-browser in a browser tab, sign in as yourself with Sign in with Google or Sign in with Microsoft (whichever your organization uses), and the page will show you an access token. Paste that into the connector's Authorization header configuration (Bearer token). Tokens last 24h; revisit the page to mint a fresh one."*
 
 Do NOT attempt to call auth bootstrap MCP tools — they no longer exist on the service (auth moved to the HTTP transport layer). If a tool named `mixshift_auth_start` or `mixshift_auth_complete` appears in older instructions, those instructions are stale.
 

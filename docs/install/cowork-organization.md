@@ -17,7 +17,7 @@ This path has two distinct steps that happen at different times:
 
 Part 1 is org-wide. Part 2 is per-user. Both are required.
 
-A note on data access: today, MixShift's legacy system uses **a single MySQL backing login per customer organization** — no row-level permissions, no per-user data scoping. That means every user at your MixShift org sees the same merchants once they sign in. Per-user roles + scoped data access are coming in MixShift 2.0. The per-user sign-in step (Part 2) is just because Cowork doesn't share filesystem state across users, AND because each person signs in with their own MixShift account for attribution purposes (the auth service maps their `person_label` to your tenant's data access).
+A note on data access: today, MixShift's legacy system uses **a single MySQL backing login per customer organization**: no row-level permissions, no per-user data scoping. That means every user at your MixShift org sees the same merchants once they sign in. Each person signs in as themselves (Part 2), because Cowork doesn't share filesystem state across users and because MixShift records each session and change under the person who made it; your organization's roles decide who can make changes.
 
 ---
 
@@ -98,7 +98,7 @@ If the symptom is specifically "This plugin doesn't have any skills or agents" i
 The PKCE flow tries to open the user's default browser via the OS-native handler. If that fails (rare — headless WSL, container, etc.), the harness auto-falls-back to a device-code flow and prints a URL. Claude surfaces it in chat — the user can open it on any device with a browser.
 
 **My team is asking whether they all see the same data.**
-Yes. MixShift's legacy backing model is a single MySQL login per customer org, so once authenticated every team member sees the full merchant set. Per-user roles + scoped data access are coming in MixShift 2.0. Each person's session is still recorded as that person (their Google or Microsoft account, or the work email they type on the sign-in page when your organization still uses the team login), so MixShift admin tooling can see WHO ran what session; that's attribution, not authorization.
+Yes. Everyone in your organization reads the same accounts once signed in. Each person signs in as themselves with their own Google or Microsoft work account, so MixShift records who ran each session and made each change, and your organization's roles decide who can make changes.
 
 **Sign-in or any command fails with "fetch failed", and your org enforces network restrictions.**
 This is the single most common org-rollout blocker. Symptoms: the welcome / sign-in step returns a bare `fetch failed`, or a command errors with something like `403 from proxy after CONNECT`, or `mixshift doctor` reports the service is "NOT reachable" with an egress-proxy note.

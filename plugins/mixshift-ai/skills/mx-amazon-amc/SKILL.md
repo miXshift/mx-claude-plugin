@@ -17,7 +17,7 @@ description: >
   and `--commit` only after the user confirms. No brand setup needed, only
   sign-in (`mixshift auth login`).
 metadata:
-  version: "0.7.0"
+  version: "0.7.1"
   author: "MixShift"
 trigger_phrases:
   - run an amc query
@@ -146,8 +146,10 @@ same definitions on every run, schedulable, and usable by a team with no SQL.
 This skill is also for the questions those reports don't answer, and for joining
 AMC with other data. Both run on the same AMC instance, so when the SQL logic
 matches, the numbers match; differences come from definitions, the date window
-and its time zone, the country filter, or rows AMC drops under the aggregation
-threshold.
+and its time zone, the country filter, rows AMC drops under the aggregation
+threshold, and on Overlap, ad traffic AMC could not tie to a shopper, which the app leaves
+out of the exposure groups, so Overlap spend can sit slightly below Campaign Performance
+spend.
 
 - When the user asks for a number an app report already gives (new-to-brand
   customers, cost per new customer, overlap groups), name that report and use
@@ -223,8 +225,10 @@ mixshift amc report csv <runId>
   dollars, and `null` is n/a, never zero. The output also has a "Notes:" block
   (the run's `notices`): it says what the report's rows leave out, such as spend
   and impressions no row holds. Pass it on whenever you quote the totals.
-- `report csv` saves the raw AMC result (the app's Export AMC result) when the user
-  wants the file. The app's computed columns (CAC, rates) are not in it.
+- `report csv` saves the raw AMC result (the app's **Export AMC result**) when the user
+  wants the file. The app's computed columns (CAC, rates) are not in it; for a file of the
+  page as shown, with those columns, the filters and the notes, point the user to
+  **Export what you see** on the run in the app.
 
 | `failure_kind` | Exit | What to do |
 |---|---|---|

@@ -132,7 +132,7 @@ Key brands live in `~/.mixshift/profile.yaml::brands.key` as a local cache. As o
 
 ### Do my teammates and I sign in with the same account?
 
-Each person signs in with their **own** MixShift account (their own login, or their own Google or Microsoft sign-in if your organization uses member sign-in). The auth service maps each user to your tenant's shared data view, but with their own session and their own `person_label` for attribution. So admin tooling can see WHO at your org ran what.
+Each person signs in as themselves with their own Google or Microsoft work account. The auth service maps each person to your organization's shared data view with their own session, so MixShift can see who at your org ran what.
 
 Each teammate runs sign-in once on their own machine; tokens land at their own `~/.mixshift/auth/credentials`. Cowork doesn't share local filesystem state across users.
 
@@ -282,7 +282,7 @@ Yes. The plugin state lives at `~/.mixshift/` which is per-OS-user. If two users
 
 ### What if I work for an agency with multiple MixShift customers?
 
-The MixShift account-tenant binding is per-customer-org, so each customer has its own tenant. Today, you'd swap sessions when switching customers — sign in with the other tenant's MixShift account (re-run `mixshift auth login` and sign in with the account that belongs to that customer's tenant). Not ideal — we're tracking this as a feature request for a future release.
+The MixShift account-tenant binding is per-customer-org, so each customer has its own tenant. To switch customers, say "sign in to MixShift" again (or re-run `mixshift auth login`), sign in as yourself, and choose that customer's organization on the sign-in page.
 
 Workaround: use `--data-dir` to maintain separate workspaces:
 
@@ -321,9 +321,9 @@ What to do: say **"sign in to MixShift"** in the same conversation. Claude finds
 
 ### Browser didn't open during sign-in
 
-PKCE tries to open your default browser via the OS-native handler. If that fails (rare — headless environment, container, SSH session), the harness auto-falls-back to a device-code flow and prints a URL Claude surfaces in chat or that you see in the terminal. Open that URL on any device with a browser. To force device-code up front: `mixshift auth login --mode device`.
+PKCE tries to open your default browser via the OS-native handler. If that fails (rare: headless environment, container, SSH session), the harness auto-falls-back to a device-code flow and prints a URL Claude surfaces in chat or that you see in the terminal. Open that URL on any device with a browser. To force device-code up front: `mixshift auth login --mode device`.
 
-### "Your session expired" or "no datahub credentials"
+### "Your session expired" or "No credentials found"
 
 Your refresh token expired (>30d since last sign-in) or was revoked. Just re-run sign-in: say "sign in to mixshift" in chat, or `mixshift auth login` in a terminal. Same flow, ~30 seconds.
 

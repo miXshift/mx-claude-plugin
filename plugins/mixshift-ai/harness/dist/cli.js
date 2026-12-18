@@ -834,8 +834,8 @@ var require_util = __commonJS({
     }
     function nop() {
     }
-    function isStream(obj2) {
-      return obj2 && typeof obj2 === "object" && typeof obj2.pipe === "function" && typeof obj2.on === "function";
+    function isStream(obj3) {
+      return obj3 && typeof obj3 === "object" && typeof obj3.pipe === "function" && typeof obj3.on === "function";
     }
     function isBlobLike(object2) {
       if (object2 === null) {
@@ -940,14 +940,14 @@ var require_util = __commonJS({
       }
       return servername;
     }
-    function deepClone(obj2) {
-      return JSON.parse(JSON.stringify(obj2));
+    function deepClone(obj3) {
+      return JSON.parse(JSON.stringify(obj3));
     }
-    function isAsyncIterable(obj2) {
-      return !!(obj2 != null && typeof obj2[Symbol.asyncIterator] === "function");
+    function isAsyncIterable(obj3) {
+      return !!(obj3 != null && typeof obj3[Symbol.asyncIterator] === "function");
     }
-    function isIterable(obj2) {
-      return !!(obj2 != null && (typeof obj2[Symbol.iterator] === "function" || typeof obj2[Symbol.asyncIterator] === "function"));
+    function isIterable(obj3) {
+      return !!(obj3 != null && (typeof obj3[Symbol.iterator] === "function" || typeof obj3[Symbol.asyncIterator] === "function"));
     }
     function bodyLength(body) {
       if (body == null) {
@@ -994,30 +994,30 @@ var require_util = __commonJS({
     function bufferToLowerCasedHeaderName(value) {
       return tree.lookup(value) ?? value.toString("latin1").toLowerCase();
     }
-    function parseHeaders(headers, obj2) {
-      if (obj2 === void 0) obj2 = {};
+    function parseHeaders(headers, obj3) {
+      if (obj3 === void 0) obj3 = {};
       for (let i = 0; i < headers.length; i += 2) {
         const key = headerNameToString(headers[i]);
-        let val = obj2[key];
+        let val = obj3[key];
         if (val) {
           if (typeof val === "string") {
             val = [val];
-            obj2[key] = val;
+            obj3[key] = val;
           }
           val.push(headers[i + 1].toString("utf8"));
         } else {
           const headersValue = headers[i + 1];
           if (typeof headersValue === "string") {
-            obj2[key] = headersValue;
+            obj3[key] = headersValue;
           } else {
-            obj2[key] = Array.isArray(headersValue) ? headersValue.map((x) => x.toString("utf8")) : headersValue.toString("utf8");
+            obj3[key] = Array.isArray(headersValue) ? headersValue.map((x) => x.toString("utf8")) : headersValue.toString("utf8");
           }
         }
       }
-      if ("content-length" in obj2 && "content-disposition" in obj2) {
-        obj2["content-disposition"] = Buffer.from(obj2["content-disposition"]).toString("latin1");
+      if ("content-length" in obj3 && "content-disposition" in obj3) {
+        obj3["content-disposition"] = Buffer.from(obj3["content-disposition"]).toString("latin1");
       }
-      return obj2;
+      return obj3;
     }
     function parseRawHeaders(headers) {
       const len = headers.length;
@@ -1195,17 +1195,17 @@ var require_util = __commonJS({
         size: m[3] ? parseInt(m[3]) : null
       } : null;
     }
-    function addListener(obj2, name, listener) {
-      const listeners = obj2[kListeners] ??= [];
+    function addListener(obj3, name, listener) {
+      const listeners = obj3[kListeners] ??= [];
       listeners.push([name, listener]);
-      obj2.on(name, listener);
-      return obj2;
+      obj3.on(name, listener);
+      return obj3;
     }
-    function removeAllListeners(obj2) {
-      for (const [name, listener] of obj2[kListeners] ?? []) {
-        obj2.removeListener(name, listener);
+    function removeAllListeners(obj3) {
+      for (const [name, listener] of obj3[kListeners] ?? []) {
+        obj3.removeListener(name, listener);
       }
-      obj2[kListeners] = null;
+      obj3[kListeners] = null;
     }
     function errorRequest(client, request3, err) {
       try {
@@ -1742,22 +1742,22 @@ var require_request = __commonJS({
         }
       }
       if (Array.isArray(val)) {
-        const arr = [];
+        const arr2 = [];
         for (let i = 0; i < val.length; i++) {
           if (typeof val[i] === "string") {
             if (!isValidHeaderValue(val[i])) {
               throw new InvalidArgumentError2(`invalid ${key} header`);
             }
-            arr.push(val[i]);
+            arr2.push(val[i]);
           } else if (val[i] === null) {
-            arr.push("");
+            arr2.push("");
           } else if (typeof val[i] === "object") {
             throw new InvalidArgumentError2(`invalid ${key} header`);
           } else {
-            arr.push(`${val[i]}`);
+            arr2.push(`${val[i]}`);
           }
         }
-        val = arr;
+        val = arr2;
       } else if (typeof val === "string") {
         if (!isValidHeaderValue(val)) {
           throw new InvalidArgumentError2(`invalid ${key} header`);
@@ -2330,14 +2330,14 @@ var require_connect = __commonJS({
       const sessionCache = new SessionCache(maxCachedSessions == null ? 100 : maxCachedSessions);
       timeout = timeout == null ? 1e4 : timeout;
       allowH2 = allowH2 != null ? allowH2 : false;
-      return function connect({ hostname: hostname4, host, protocol, port, servername, localAddress, httpSocket }, callback) {
+      return function connect({ hostname: hostname5, host, protocol, port, servername, localAddress, httpSocket }, callback) {
         let socket;
         if (protocol === "https:") {
           if (!tls) {
             tls = __require("node:tls");
           }
           servername = servername || options.servername || util.getServerName(host) || null;
-          const sessionKey = servername || hostname4;
+          const sessionKey = servername || hostname5;
           assert2(sessionKey);
           const session = customSession || sessionCache.get(sessionKey) || null;
           port = port || 443;
@@ -2353,7 +2353,7 @@ var require_connect = __commonJS({
             socket: httpSocket,
             // upgrade socket connection
             port,
-            host: hostname4
+            host: hostname5
           });
           socket.on("session", function(session2) {
             sessionCache.set(sessionKey, session2);
@@ -2367,14 +2367,14 @@ var require_connect = __commonJS({
             ...options,
             localAddress,
             port,
-            host: hostname4
+            host: hostname5
           });
         }
         if (options.keepAlive == null || options.keepAlive) {
           const keepAliveInitialDelay = options.keepAliveInitialDelay === void 0 ? 6e4 : options.keepAliveInitialDelay;
           socket.setKeepAlive(true, keepAliveInitialDelay);
         }
-        const clearConnectTimeout = setupConnectTimeout(new WeakRef(socket), { timeout, hostname: hostname4, port });
+        const clearConnectTimeout = setupConnectTimeout(new WeakRef(socket), { timeout, hostname: hostname5, port });
         socket.setNoDelay(true).once(protocol === "https:" ? "secureConnect" : "connect", function() {
           queueMicrotask(clearConnectTimeout);
           if (callback) {
@@ -2447,10 +2447,10 @@ var require_utils = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.enumToMap = void 0;
-    function enumToMap(obj2) {
+    function enumToMap(obj3) {
       const res = {};
-      Object.keys(obj2).forEach((key) => {
-        const value = obj2[key];
+      Object.keys(obj3).forEach((key) => {
+        const value = obj3[key];
         if (typeof value === "number") {
           res[key] = value;
         }
@@ -3421,8 +3421,8 @@ var require_webidl = __commonJS({
       return new TypeError(`${message.header}: ${message.message}`);
     };
     webidl.errors.conversionFailed = function(context2) {
-      const plural2 = context2.types.length === 1 ? "" : " one of";
-      const message = `${context2.argument} could not be converted to${plural2}: ${context2.types.join(", ")}.`;
+      const plural3 = context2.types.length === 1 ? "" : " one of";
+      const message = `${context2.argument} could not be converted to${plural3}: ${context2.types.join(", ")}.`;
       return webidl.errors.exception({
         header: context2.prefix,
         message
@@ -6825,8 +6825,8 @@ var require_client_h2 = __commonJS({
         }
       }
       let stream;
-      const { hostname: hostname4, port } = client[kUrl];
-      headers[HTTP2_HEADER_AUTHORITY] = host || `${hostname4}${port ? `:${port}` : ""}`;
+      const { hostname: hostname5, port } = client[kUrl];
+      headers[HTTP2_HEADER_AUTHORITY] = host || `${hostname5}${port ? `:${port}` : ""}`;
       headers[HTTP2_HEADER_METHOD] = method;
       const abort = (err) => {
         if (request3.aborted || request3.completed) {
@@ -7635,20 +7635,20 @@ var require_client = __commonJS({
     async function connect(client) {
       assert2(!client[kConnecting]);
       assert2(!client[kHTTPContext]);
-      let { host, hostname: hostname4, protocol, port } = client[kUrl];
-      if (hostname4[0] === "[") {
-        const idx = hostname4.indexOf("]");
+      let { host, hostname: hostname5, protocol, port } = client[kUrl];
+      if (hostname5[0] === "[") {
+        const idx = hostname5.indexOf("]");
         assert2(idx !== -1);
-        const ip = hostname4.substring(1, idx);
+        const ip = hostname5.substring(1, idx);
         assert2(net.isIP(ip));
-        hostname4 = ip;
+        hostname5 = ip;
       }
       client[kConnecting] = true;
       if (channels.beforeConnect.hasSubscribers) {
         channels.beforeConnect.publish({
           connectParams: {
             host,
-            hostname: hostname4,
+            hostname: hostname5,
             protocol,
             port,
             version: client[kHTTPContext]?.version,
@@ -7662,7 +7662,7 @@ var require_client = __commonJS({
         const socket = await new Promise((resolve8, reject) => {
           client[kConnector]({
             host,
-            hostname: hostname4,
+            hostname: hostname5,
             protocol,
             port,
             servername: client[kServerName],
@@ -7695,7 +7695,7 @@ var require_client = __commonJS({
           channels.connected.publish({
             connectParams: {
               host,
-              hostname: hostname4,
+              hostname: hostname5,
               protocol,
               port,
               version: client[kHTTPContext]?.version,
@@ -7716,7 +7716,7 @@ var require_client = __commonJS({
           channels.connectError.publish({
             connectParams: {
               host,
-              hostname: hostname4,
+              hostname: hostname5,
               protocol,
               port,
               version: client[kHTTPContext]?.version,
@@ -8688,10 +8688,10 @@ var require_env_http_proxy_agent = __commonJS({
         }
       }
       #getProxyAgentForUrl(url2) {
-        let { protocol, host: hostname4, port } = url2;
-        hostname4 = hostname4.replace(/:\d*$/, "").toLowerCase();
+        let { protocol, host: hostname5, port } = url2;
+        hostname5 = hostname5.replace(/:\d*$/, "").toLowerCase();
         port = Number.parseInt(port, 10) || DEFAULT_PORTS[protocol] || 0;
-        if (!this.#shouldProxy(hostname4, port)) {
+        if (!this.#shouldProxy(hostname5, port)) {
           return this[kNoProxyAgent];
         }
         if (protocol === "https:") {
@@ -8699,7 +8699,7 @@ var require_env_http_proxy_agent = __commonJS({
         }
         return this[kHttpProxyAgent];
       }
-      #shouldProxy(hostname4, port) {
+      #shouldProxy(hostname5, port) {
         if (this.#noProxyChanged) {
           this.#parseNoProxy();
         }
@@ -8715,11 +8715,11 @@ var require_env_http_proxy_agent = __commonJS({
             continue;
           }
           if (!/^[.*]/.test(entry.hostname)) {
-            if (hostname4 === entry.hostname) {
+            if (hostname5 === entry.hostname) {
               return false;
             }
           } else {
-            if (hostname4.endsWith(entry.hostname.replace(/^\*/, ""))) {
+            if (hostname5.endsWith(entry.hostname.replace(/^\*/, ""))) {
               return false;
             }
           }
@@ -10883,9 +10883,9 @@ var require_pluralizer = __commonJS({
       this: "these"
     };
     module.exports = class Pluralizer {
-      constructor(singular, plural2) {
+      constructor(singular, plural3) {
         this.singular = singular;
-        this.plural = plural2;
+        this.plural = plural3;
       }
       pluralize(count) {
         const one = count === 1;
@@ -14021,7 +14021,7 @@ var require_fetch = __commonJS({
       fetchParams.controller.resume = async () => {
         while (true) {
           let bytes2;
-          let isFailure;
+          let isFailure2;
           try {
             const { done, value } = await fetchParams.controller.next();
             if (isAborted(fetchParams)) {
@@ -14033,7 +14033,7 @@ var require_fetch = __commonJS({
               bytes2 = void 0;
             } else {
               bytes2 = err;
-              isFailure = true;
+              isFailure2 = true;
             }
           }
           if (bytes2 === void 0) {
@@ -14042,7 +14042,7 @@ var require_fetch = __commonJS({
             return;
           }
           timingInfo.decodedBodySize += bytes2?.byteLength ?? 0;
-          if (isFailure) {
+          if (isFailure2) {
             fetchParams.controller.terminate(bytes2);
             return;
           }
@@ -16660,8 +16660,8 @@ var require_util7 = __commonJS({
           return false;
         }
       }
-      const num4 = Number.parseInt(value, 10);
-      return num4 >= 8 && num4 <= 15;
+      const num6 = Number.parseInt(value, 10);
+      return num6 >= 8 && num6 <= 15;
     }
     var hasIntl = typeof process.versions.icu === "string";
     var fatalDecoder = hasIntl ? new TextDecoder("utf-8", { fatal: true }) : void 0;
@@ -20330,18 +20330,18 @@ Expecting one of '${allowedValues.join("', '")}'`);
        *
        * @private
        */
-      _prepareUserArgs(argv, parseOptions) {
+      _prepareUserArgs(argv, parseOptions2) {
         if (argv !== void 0 && !Array.isArray(argv)) {
           throw new Error("first parameter to parse must be array or undefined");
         }
-        parseOptions = parseOptions || {};
-        if (argv === void 0 && parseOptions.from === void 0) {
+        parseOptions2 = parseOptions2 || {};
+        if (argv === void 0 && parseOptions2.from === void 0) {
           if (process5.versions?.electron) {
-            parseOptions.from = "electron";
+            parseOptions2.from = "electron";
           }
           const execArgv = process5.execArgv ?? [];
           if (execArgv.includes("-e") || execArgv.includes("--eval") || execArgv.includes("-p") || execArgv.includes("--print")) {
-            parseOptions.from = "eval";
+            parseOptions2.from = "eval";
           }
         }
         if (argv === void 0) {
@@ -20349,7 +20349,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
         }
         this.rawArgs = argv.slice();
         let userArgs;
-        switch (parseOptions.from) {
+        switch (parseOptions2.from) {
           case void 0:
           case "node":
             this._scriptPath = argv[1];
@@ -20371,7 +20371,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
             break;
           default:
             throw new Error(
-              `unexpected parse option { from: '${parseOptions.from}' }`
+              `unexpected parse option { from: '${parseOptions2.from}' }`
             );
         }
         if (!this._name && this._scriptPath)
@@ -20401,8 +20401,8 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} [parseOptions.from] - where the args are from: 'node', 'user', 'electron'
        * @return {Command} `this` command for chaining
        */
-      parse(argv, parseOptions) {
-        const userArgs = this._prepareUserArgs(argv, parseOptions);
+      parse(argv, parseOptions2) {
+        const userArgs = this._prepareUserArgs(argv, parseOptions2);
         this._parseCommand([], userArgs);
         return this;
       }
@@ -20426,8 +20426,8 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} parseOptions.from - where the args are from: 'node', 'user', 'electron'
        * @return {Promise}
        */
-      async parseAsync(argv, parseOptions) {
-        const userArgs = this._prepareUserArgs(argv, parseOptions);
+      async parseAsync(argv, parseOptions2) {
+        const userArgs = this._prepareUserArgs(argv, parseOptions2);
         await this._parseCommand([], userArgs);
         return this;
       }
@@ -21607,10 +21607,10 @@ var require_identity = __commonJS({
     var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
     var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
-    var isMap3 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isMap4 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
-    var isScalar3 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
-    var isSeq3 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
+    var isScalar4 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+    var isSeq4 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
     function isCollection(node) {
       if (node && typeof node === "object")
         switch (node[NODE_TYPE]) {
@@ -21631,7 +21631,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    var hasAnchor = (node) => (isScalar3(node) || isCollection(node)) && !!node.anchor;
+    var hasAnchor = (node) => (isScalar4(node) || isCollection(node)) && !!node.anchor;
     exports.ALIAS = ALIAS;
     exports.DOC = DOC;
     exports.MAP = MAP;
@@ -21643,11 +21643,11 @@ var require_identity = __commonJS({
     exports.isAlias = isAlias;
     exports.isCollection = isCollection;
     exports.isDocument = isDocument;
-    exports.isMap = isMap3;
+    exports.isMap = isMap4;
     exports.isNode = isNode;
     exports.isPair = isPair;
-    exports.isScalar = isScalar3;
-    exports.isSeq = isSeq3;
+    exports.isScalar = isScalar4;
+    exports.isSeq = isSeq4;
   }
 });
 
@@ -21659,7 +21659,7 @@ var require_visit = __commonJS({
     var BREAK = /* @__PURE__ */ Symbol("break visit");
     var SKIP = /* @__PURE__ */ Symbol("skip children");
     var REMOVE = /* @__PURE__ */ Symbol("remove node");
-    function visit(node, visitor) {
+    function visit2(node, visitor) {
       const visitor_ = initVisitor(visitor);
       if (identity.isDocument(node)) {
         const cd = visit_(null, node.contents, visitor_, Object.freeze([node]));
@@ -21668,9 +21668,9 @@ var require_visit = __commonJS({
       } else
         visit_(null, node, visitor_, Object.freeze([]));
     }
-    visit.BREAK = BREAK;
-    visit.SKIP = SKIP;
-    visit.REMOVE = REMOVE;
+    visit2.BREAK = BREAK;
+    visit2.SKIP = SKIP;
+    visit2.REMOVE = REMOVE;
     function visit_(key, node, visitor, path2) {
       const ctrl = callVisitor(key, node, visitor, path2);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
@@ -21804,7 +21804,7 @@ var require_visit = __commonJS({
         throw new Error(`Cannot replace node with ${pt} parent`);
       }
     }
-    exports.visit = visit;
+    exports.visit = visit2;
     exports.visitAsync = visitAsync;
   }
 });
@@ -21814,7 +21814,7 @@ var require_directives = __commonJS({
   "node_modules/yaml/dist/doc/directives.js"(exports) {
     "use strict";
     var identity = require_identity();
-    var visit = require_visit();
+    var visit2 = require_visit();
     var escapeChars = {
       "!": "%21",
       ",": "%2C",
@@ -21958,7 +21958,7 @@ var require_directives = __commonJS({
         let tagNames;
         if (doc && tagEntries.length > 0 && identity.isNode(doc.contents)) {
           const tags = {};
-          visit.visit(doc.contents, (_key, node) => {
+          visit2.visit(doc.contents, (_key, node) => {
             if (identity.isNode(node) && node.tag)
               tags[node.tag] = true;
           });
@@ -21985,7 +21985,7 @@ var require_anchors = __commonJS({
   "node_modules/yaml/dist/doc/anchors.js"(exports) {
     "use strict";
     var identity = require_identity();
-    var visit = require_visit();
+    var visit2 = require_visit();
     function anchorIsValid(anchor) {
       if (/[\x00-\x19\s,[\]{}]/.test(anchor)) {
         const sa = JSON.stringify(anchor);
@@ -21996,7 +21996,7 @@ var require_anchors = __commonJS({
     }
     function anchorNames(root) {
       const anchors = /* @__PURE__ */ new Set();
-      visit.visit(root, {
+      visit2.visit(root, {
         Value(_key, node) {
           if (node.anchor)
             anchors.add(node.anchor);
@@ -22054,7 +22054,7 @@ var require_anchors = __commonJS({
 var require_applyReviver = __commonJS({
   "node_modules/yaml/dist/doc/applyReviver.js"(exports) {
     "use strict";
-    function applyReviver(reviver, obj2, key, val) {
+    function applyReviver(reviver, obj3, key, val) {
       if (val && typeof val === "object") {
         if (Array.isArray(val)) {
           for (let i = 0, len = val.length; i < len; ++i) {
@@ -22094,7 +22094,7 @@ var require_applyReviver = __commonJS({
           }
         }
       }
-      return reviver.call(obj2, key, val);
+      return reviver.call(obj3, key, val);
     }
     exports.applyReviver = applyReviver;
   }
@@ -22176,7 +22176,7 @@ var require_Alias = __commonJS({
   "node_modules/yaml/dist/nodes/Alias.js"(exports) {
     "use strict";
     var anchors = require_anchors();
-    var visit = require_visit();
+    var visit2 = require_visit();
     var identity = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
@@ -22202,7 +22202,7 @@ var require_Alias = __commonJS({
           nodes = ctx.aliasResolveCache;
         } else {
           nodes = [];
-          visit.visit(doc, {
+          visit2.visit(doc, {
             Node: (_key, node) => {
               if (identity.isAlias(node) || identity.hasAnchor(node))
                 nodes.push(node);
@@ -22719,27 +22719,27 @@ var require_stringifyString = __commonJS({
       return true;
     }
     function doubleQuotedString(value, ctx) {
-      const json3 = JSON.stringify(value);
+      const json4 = JSON.stringify(value);
       if (ctx.options.doubleQuotedAsJSON)
-        return json3;
+        return json4;
       const { implicitKey } = ctx;
       const minMultiLineLength = ctx.options.doubleQuotedMinMultiLineLength;
       const indent = ctx.indent || (containsDocumentMarker(value) ? "  " : "");
       let str7 = "";
       let start2 = 0;
-      for (let i = 0, ch = json3[i]; ch; ch = json3[++i]) {
-        if (ch === " " && json3[i + 1] === "\\" && json3[i + 2] === "n") {
-          str7 += json3.slice(start2, i) + "\\ ";
+      for (let i = 0, ch = json4[i]; ch; ch = json4[++i]) {
+        if (ch === " " && json4[i + 1] === "\\" && json4[i + 2] === "n") {
+          str7 += json4.slice(start2, i) + "\\ ";
           i += 1;
           start2 = i;
           ch = "\\";
         }
         if (ch === "\\")
-          switch (json3[i + 1]) {
+          switch (json4[i + 1]) {
             case "u":
               {
-                str7 += json3.slice(start2, i);
-                const code = json3.substr(i + 2, 4);
+                str7 += json4.slice(start2, i);
+                const code = json4.substr(i + 2, 4);
                 switch (code) {
                   case "0000":
                     str7 += "\\0";
@@ -22769,23 +22769,23 @@ var require_stringifyString = __commonJS({
                     if (code.substr(0, 2) === "00")
                       str7 += "\\x" + code.substr(2);
                     else
-                      str7 += json3.substr(i, 6);
+                      str7 += json4.substr(i, 6);
                 }
                 i += 5;
                 start2 = i + 1;
               }
               break;
             case "n":
-              if (implicitKey || json3[i + 2] === '"' || json3.length < minMultiLineLength) {
+              if (implicitKey || json4[i + 2] === '"' || json4.length < minMultiLineLength) {
                 i += 1;
               } else {
-                str7 += json3.slice(start2, i) + "\n\n";
-                while (json3[i + 2] === "\\" && json3[i + 3] === "n" && json3[i + 4] !== '"') {
+                str7 += json4.slice(start2, i) + "\n\n";
+                while (json4[i + 2] === "\\" && json4[i + 3] === "n" && json4[i + 4] !== '"') {
                   str7 += "\n";
                   i += 2;
                 }
                 str7 += indent;
-                if (json3[i + 2] === " ")
+                if (json4[i + 2] === " ")
                   str7 += "\\";
                 i += 1;
                 start2 = i + 1;
@@ -22795,7 +22795,7 @@ var require_stringifyString = __commonJS({
               i += 1;
           }
       }
-      str7 = start2 ? str7 + json3.slice(start2) : json3;
+      str7 = start2 ? str7 + json4.slice(start2) : json4;
       return implicitKey ? str7 : foldFlowLines.foldFlowLines(str7, indent, foldFlowLines.FOLD_QUOTED, getFoldOptions(ctx, false));
     }
     function singleQuotedString(value, ctx) {
@@ -23028,10 +23028,10 @@ var require_stringify = __commonJS({
           return match.find((t) => t.format === item.format) ?? match[0];
       }
       let tagObj = void 0;
-      let obj2;
+      let obj3;
       if (identity.isScalar(item)) {
-        obj2 = item.value;
-        let match = tags.filter((t) => t.identify?.(obj2));
+        obj3 = item.value;
+        let match = tags.filter((t) => t.identify?.(obj3));
         if (match.length > 1) {
           const testMatch = match.filter((t) => t.test);
           if (testMatch.length > 0)
@@ -23039,11 +23039,11 @@ var require_stringify = __commonJS({
         }
         tagObj = match.find((t) => t.format === item.format) ?? match.find((t) => !t.format);
       } else {
-        obj2 = item;
-        tagObj = tags.find((t) => t.nodeClass && obj2 instanceof t.nodeClass);
+        obj3 = item;
+        tagObj = tags.find((t) => t.nodeClass && obj3 instanceof t.nodeClass);
       }
       if (!tagObj) {
-        const name = obj2?.constructor?.name ?? (obj2 === null ? "null" : typeof obj2);
+        const name = obj3?.constructor?.name ?? (obj3 === null ? "null" : typeof obj3);
         throw new Error(`Tag not resolved for ${name} value`);
       }
       return tagObj;
@@ -23599,23 +23599,23 @@ var require_YAMLMap = __commonJS({
        * A generic collection parsing method that can be extended
        * to other node classes that inherit from YAMLMap
        */
-      static from(schema, obj2, ctx) {
+      static from(schema, obj3, ctx) {
         const { keepUndefined, replacer } = ctx;
         const map2 = new this(schema);
         const add = (key, value) => {
           if (typeof replacer === "function")
-            value = replacer.call(obj2, key, value);
+            value = replacer.call(obj3, key, value);
           else if (Array.isArray(replacer) && !replacer.includes(key))
             return;
           if (value !== void 0 || keepUndefined)
             map2.items.push(Pair.createPair(key, value, ctx));
         };
-        if (obj2 instanceof Map) {
-          for (const [key, value] of obj2)
+        if (obj3 instanceof Map) {
+          for (const [key, value] of obj3)
             add(key, value);
-        } else if (obj2 && typeof obj2 === "object") {
-          for (const key of Object.keys(obj2))
-            add(key, obj2[key]);
+        } else if (obj3 && typeof obj3 === "object") {
+          for (const key of Object.keys(obj3))
+            add(key, obj3[key]);
         }
         if (typeof schema.sortMapEntries === "function") {
           map2.items.sort(schema.sortMapEntries);
@@ -23725,7 +23725,7 @@ var require_map = __commonJS({
           onError("Expected a mapping for this tag");
         return map3;
       },
-      createNode: (schema, obj2, ctx) => YAMLMap.YAMLMap.from(schema, obj2, ctx)
+      createNode: (schema, obj3, ctx) => YAMLMap.YAMLMap.from(schema, obj3, ctx)
     };
     exports.map = map2;
   }
@@ -23821,15 +23821,15 @@ var require_YAMLSeq = __commonJS({
           onComment
         });
       }
-      static from(schema, obj2, ctx) {
+      static from(schema, obj3, ctx) {
         const { replacer } = ctx;
         const seq = new this(schema);
-        if (obj2 && Symbol.iterator in Object(obj2)) {
+        if (obj3 && Symbol.iterator in Object(obj3)) {
           let i = 0;
-          for (let it of obj2) {
+          for (let it of obj3) {
             if (typeof replacer === "function") {
-              const key = obj2 instanceof Set ? it : String(i++);
-              it = replacer.call(obj2, key, it);
+              const key = obj3 instanceof Set ? it : String(i++);
+              it = replacer.call(obj3, key, it);
             }
             seq.items.push(createNode.createNode(it, void 0, ctx));
           }
@@ -23863,7 +23863,7 @@ var require_seq = __commonJS({
           onError("Expected a sequence for this tag");
         return seq2;
       },
-      createNode: (schema, obj2, ctx) => YAMLSeq.YAMLSeq.from(schema, obj2, ctx)
+      createNode: (schema, obj3, ctx) => YAMLSeq.YAMLSeq.from(schema, obj3, ctx)
     };
     exports.seq = seq;
   }
@@ -23937,9 +23937,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num4 = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num4))
-        return isNaN(num4) ? ".nan" : num4 < 0 ? "-.inf" : ".inf";
+      const num6 = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num6))
+        return isNaN(num6) ? ".nan" : num6 < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i = n.indexOf(".");
@@ -23979,8 +23979,8 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str7) => parseFloat(str7),
       stringify(node) {
-        const num4 = Number(node.value);
-        return isFinite(num4) ? num4.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num6 = Number(node.value);
+        return isFinite(num6) ? num6.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -24419,8 +24419,8 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str7) => parseFloat(str7.replace(/_/g, "")),
       stringify(node) {
-        const num4 = Number(node.value);
-        return isFinite(num4) ? num4.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num6 = Number(node.value);
+        return isFinite(num6) ? num6.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -24622,23 +24622,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str7, asBigInt) {
       const sign = str7[0];
       const parts = sign === "-" || sign === "+" ? str7.substring(1) : str7;
-      const num4 = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num4(60) + num4(p), num4(0));
-      return sign === "-" ? num4(-1) * res : res;
+      const num6 = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num6(60) + num6(p), num6(0));
+      return sign === "-" ? num6(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num4 = (n) => n;
+      let num6 = (n) => n;
       if (typeof value === "bigint")
-        num4 = (n) => BigInt(n);
+        num6 = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num4(-1);
+        value *= num6(-1);
       }
-      const _60 = num4(60);
+      const _60 = num6(60);
       const parts = [value % _60];
       if (value < 60) {
         parts.unshift(0);
@@ -24682,9 +24682,9 @@ var require_timestamp = __commonJS({
         const match = str7.match(timestamp.test);
         if (!match)
           throw new Error("!!timestamp expects a date, starting with yyyy-mm-dd");
-        const [, year, month, day3, hour, minute, second] = match.map(Number);
+        const [, year, month, day4, hour, minute, second] = match.map(Number);
         const millisec = match[7] ? Number((match[7] + "00").substr(1, 3)) : 0;
-        let date5 = Date.UTC(year, month - 1, day3, hour || 0, minute || 0, second || 0, millisec);
+        let date5 = Date.UTC(year, month - 1, day4, hour || 0, minute || 0, second || 0, millisec);
         const tz = match[8];
         if (tz && tz !== "Z") {
           let d = parseSexagesimal(tz, false);
@@ -25217,11 +25217,11 @@ var require_Document = __commonJS({
           throw new Error(`With a null YAML version, the { schema: Schema } option is required`);
       }
       // json & jsonArg are only used from toJSON()
-      toJS({ json: json3, jsonArg, mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
+      toJS({ json: json4, jsonArg, mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
         const ctx = {
           anchors: /* @__PURE__ */ new Map(),
           doc: this,
-          keep: !json3,
+          keep: !json4,
           mapAsMap: mapAsMap === true,
           mapKeyWarned: false,
           maxAliasCount: typeof maxAliasCount === "number" ? maxAliasCount : 100
@@ -25753,9 +25753,9 @@ var require_resolve_flow_collection = __commonJS({
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
     function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
-      const isMap3 = fc.start.source === "{";
-      const fcName = isMap3 ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap3 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const isMap4 = fc.start.source === "{";
+      const fcName = isMap4 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap4 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -25791,7 +25791,7 @@ var require_resolve_flow_collection = __commonJS({
             offset = props.end;
             continue;
           }
-          if (!isMap3 && ctx.options.strict && utilContainsNewline.containsNewline(key))
+          if (!isMap4 && ctx.options.strict && utilContainsNewline.containsNewline(key))
             onError(
               key,
               // checked by containsNewline()
@@ -25831,7 +25831,7 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap3 && !sep2 && !props.found) {
+        if (!isMap4 && !sep2 && !props.found) {
           const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep2, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
@@ -25854,7 +25854,7 @@ var require_resolve_flow_collection = __commonJS({
             startOnNewline: false
           });
           if (valueProps.found) {
-            if (!isMap3 && !props.found && ctx.options.strict) {
+            if (!isMap4 && !props.found && ctx.options.strict) {
               if (sep2)
                 for (const st of sep2) {
                   if (st === valueProps.found)
@@ -25886,7 +25886,7 @@ var require_resolve_flow_collection = __commonJS({
           const pair = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
             pair.srcToken = collItem;
-          if (isMap3) {
+          if (isMap4) {
             const map2 = coll;
             if (utilMapIncludes.mapIncludes(ctx, map2.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
@@ -25902,7 +25902,7 @@ var require_resolve_flow_collection = __commonJS({
           offset = valueNode ? valueNode.range[2] : valueProps.end;
         }
       }
-      const expectedEnd = isMap3 ? "}" : "]";
+      const expectedEnd = isMap4 ? "}" : "]";
       const [ce, ...ee] = fc.end;
       let cePos = offset;
       if (ce?.source === expectedEnd)
@@ -27121,15 +27121,15 @@ var require_cst_visit = __commonJS({
     var BREAK = /* @__PURE__ */ Symbol("break visit");
     var SKIP = /* @__PURE__ */ Symbol("skip children");
     var REMOVE = /* @__PURE__ */ Symbol("remove item");
-    function visit(cst, visitor) {
+    function visit2(cst, visitor) {
       if ("type" in cst && cst.type === "document")
         cst = { start: cst.start, value: cst.value };
       _visit(Object.freeze([]), cst, visitor);
     }
-    visit.BREAK = BREAK;
-    visit.SKIP = SKIP;
-    visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path2) => {
+    visit2.BREAK = BREAK;
+    visit2.SKIP = SKIP;
+    visit2.REMOVE = REMOVE;
+    visit2.itemAtPath = (cst, path2) => {
       let item = cst;
       for (const [field, index] of path2) {
         const tok = item?.[field];
@@ -27140,8 +27140,8 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path2) => {
-      const parent = visit.itemAtPath(cst, path2.slice(0, -1));
+    visit2.parentCollection = (cst, path2) => {
+      const parent = visit2.itemAtPath(cst, path2.slice(0, -1));
       const field = path2[path2.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
@@ -27172,7 +27172,7 @@ var require_cst_visit = __commonJS({
       }
       return typeof ctrl === "function" ? ctrl(item, path2) : ctrl;
     }
-    exports.visit = visit;
+    exports.visit = visit2;
   }
 });
 
@@ -27188,7 +27188,7 @@ var require_cst = __commonJS({
     var FLOW_END = "";
     var SCALAR = "";
     var isCollection = (token) => !!token && "items" in token;
-    var isScalar3 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+    var isScalar4 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
     function prettyToken(token) {
       switch (token) {
         case BOM:
@@ -27272,7 +27272,7 @@ var require_cst = __commonJS({
     exports.FLOW_END = FLOW_END;
     exports.SCALAR = SCALAR;
     exports.isCollection = isCollection;
-    exports.isScalar = isScalar3;
+    exports.isScalar = isScalar4;
     exports.prettyToken = prettyToken;
     exports.tokenType = tokenType;
   }
@@ -28783,13 +28783,13 @@ var require_public_api = __commonJS({
     var identity = require_identity();
     var lineCounter = require_line_counter();
     var parser = require_parser();
-    function parseOptions(options) {
+    function parseOptions2(options) {
       const prettyErrors = options.prettyErrors !== false;
       const lineCounter$1 = options.lineCounter || prettyErrors && new lineCounter.LineCounter() || null;
       return { lineCounter: lineCounter$1, prettyErrors };
     }
     function parseAllDocuments(source, options = {}) {
-      const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
+      const { lineCounter: lineCounter2, prettyErrors } = parseOptions2(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
       const docs = Array.from(composer$1.compose(parser$1.parse(source)));
@@ -28802,8 +28802,8 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument4(source, options = {}) {
-      const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
+    function parseDocument5(source, options = {}) {
+      const { lineCounter: lineCounter2, prettyErrors } = parseOptions2(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
       let doc = null;
@@ -28828,7 +28828,7 @@ var require_public_api = __commonJS({
       } else if (options === void 0 && reviver && typeof reviver === "object") {
         options = reviver;
       }
-      const doc = parseDocument4(src, options);
+      const doc = parseDocument5(src, options);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -28864,7 +28864,7 @@ var require_public_api = __commonJS({
     }
     exports.parse = parse4;
     exports.parseAllDocuments = parseAllDocuments;
-    exports.parseDocument = parseDocument4;
+    exports.parseDocument = parseDocument5;
     exports.stringify = stringify;
   }
 });
@@ -28888,7 +28888,7 @@ var require_dist = __commonJS({
     var lineCounter = require_line_counter();
     var parser = require_parser();
     var publicApi = require_public_api();
-    var visit = require_visit();
+    var visit2 = require_visit();
     exports.Composer = composer.Composer;
     exports.Document = Document2.Document;
     exports.Schema = Schema.Schema;
@@ -28916,8 +28916,8 @@ var require_dist = __commonJS({
     exports.parseAllDocuments = publicApi.parseAllDocuments;
     exports.parseDocument = publicApi.parseDocument;
     exports.stringify = publicApi.stringify;
-    exports.visit = visit.visit;
-    exports.visitAsync = visit.visitAsync;
+    exports.visit = visit2.visit;
+    exports.visitAsync = visit2.visitAsync;
   }
 });
 
@@ -29260,8 +29260,8 @@ function defineLazy(object2, key, getter) {
     configurable: true
   });
 }
-function objectClone(obj2) {
-  return Object.create(Object.getPrototypeOf(obj2), Object.getOwnPropertyDescriptors(obj2));
+function objectClone(obj3) {
+  return Object.create(Object.getPrototypeOf(obj3), Object.getOwnPropertyDescriptors(obj3));
 }
 function assignProp(target, prop, value) {
   Object.defineProperty(target, prop, {
@@ -29282,10 +29282,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj2, path2) {
+function getElementAtPath(obj3, path2) {
   if (!path2)
-    return obj2;
-  return path2.reduce((acc, key) => acc?.[key], obj2);
+    return obj3;
+  return path2.reduce((acc, key) => acc?.[key], obj3);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -29663,9 +29663,9 @@ function parsedType(data) {
       if (Array.isArray(data)) {
         return "array";
       }
-      const obj2 = data;
-      if (obj2 && Object.getPrototypeOf(obj2) !== Object.prototype && "constructor" in obj2 && obj2.constructor) {
-        return obj2.constructor.name;
+      const obj3 = data;
+      if (obj3 && Object.getPrototypeOf(obj3) !== Object.prototype && "constructor" in obj3 && obj3.constructor) {
+        return obj3.constructor.name;
       }
     }
   }
@@ -29683,8 +29683,8 @@ function issue(...args) {
   }
   return { ...iss };
 }
-function cleanEnum(obj2) {
-  return Object.entries(obj2).filter(([k, _]) => {
+function cleanEnum(obj3) {
+  return Object.entries(obj3).filter(([k, _]) => {
     return Number.isNaN(Number.parseInt(k, 10));
   }).map((el) => el[1]);
 }
@@ -31934,14 +31934,14 @@ var init_schemas = __esm({
           return `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
         };
         doc.write(`const input = payload.value;`);
-        const ids = /* @__PURE__ */ Object.create(null);
+        const ids2 = /* @__PURE__ */ Object.create(null);
         let counter = 0;
         for (const key of normalized.keys) {
-          ids[key] = `key_${counter++}`;
+          ids2[key] = `key_${counter++}`;
         }
         doc.write(`const newResult = {};`);
         for (const key of normalized.keys) {
-          const id = ids[key];
+          const id = ids2[key];
           const k = esc(key);
           const schema = shape[key];
           const isOptionalIn = schema?._zod?.optin === "optional";
@@ -40202,13 +40202,13 @@ function _promise(Class2, innerType) {
 }
 // @__NO_SIDE_EFFECTS__
 function _custom(Class2, fn, _params) {
-  const norm2 = normalizeParams(_params);
-  norm2.abort ?? (norm2.abort = true);
+  const norm3 = normalizeParams(_params);
+  norm3.abort ?? (norm3.abort = true);
   const schema = new Class2({
     type: "custom",
     check: "custom",
     fn,
-    ...norm2
+    ...norm3
   });
   return schema;
 }
@@ -40777,29 +40777,29 @@ var init_json_schema_processors = __esm({
       // do not set
     };
     stringProcessor = (schema, ctx, _json, _params) => {
-      const json3 = _json;
-      json3.type = "string";
+      const json4 = _json;
+      json4.type = "string";
       const { minimum, maximum, format, patterns, contentEncoding } = schema._zod.bag;
       if (typeof minimum === "number")
-        json3.minLength = minimum;
+        json4.minLength = minimum;
       if (typeof maximum === "number")
-        json3.maxLength = maximum;
+        json4.maxLength = maximum;
       if (format) {
-        json3.format = formatMap[format] ?? format;
-        if (json3.format === "")
-          delete json3.format;
+        json4.format = formatMap[format] ?? format;
+        if (json4.format === "")
+          delete json4.format;
         if (format === "time") {
-          delete json3.format;
+          delete json4.format;
         }
       }
       if (contentEncoding)
-        json3.contentEncoding = contentEncoding;
+        json4.contentEncoding = contentEncoding;
       if (patterns && patterns.size > 0) {
         const regexes = [...patterns];
         if (regexes.length === 1)
-          json3.pattern = regexes[0].source;
+          json4.pattern = regexes[0].source;
         else if (regexes.length > 1) {
-          json3.allOf = [
+          json4.allOf = [
             ...regexes.map((regex) => ({
               ...ctx.target === "draft-07" || ctx.target === "draft-04" || ctx.target === "openapi-3.0" ? { type: "string" } : {},
               pattern: regex.source
@@ -40809,40 +40809,40 @@ var init_json_schema_processors = __esm({
       }
     };
     numberProcessor = (schema, ctx, _json, _params) => {
-      const json3 = _json;
+      const json4 = _json;
       const { minimum, maximum, format, multipleOf, exclusiveMaximum, exclusiveMinimum } = schema._zod.bag;
       if (typeof format === "string" && format.includes("int"))
-        json3.type = "integer";
+        json4.type = "integer";
       else
-        json3.type = "number";
+        json4.type = "number";
       const exMin = typeof exclusiveMinimum === "number" && exclusiveMinimum >= (minimum ?? Number.NEGATIVE_INFINITY);
       const exMax = typeof exclusiveMaximum === "number" && exclusiveMaximum <= (maximum ?? Number.POSITIVE_INFINITY);
       const legacy = ctx.target === "draft-04" || ctx.target === "openapi-3.0";
       if (exMin) {
         if (legacy) {
-          json3.minimum = exclusiveMinimum;
-          json3.exclusiveMinimum = true;
+          json4.minimum = exclusiveMinimum;
+          json4.exclusiveMinimum = true;
         } else {
-          json3.exclusiveMinimum = exclusiveMinimum;
+          json4.exclusiveMinimum = exclusiveMinimum;
         }
       } else if (typeof minimum === "number") {
-        json3.minimum = minimum;
+        json4.minimum = minimum;
       }
       if (exMax) {
         if (legacy) {
-          json3.maximum = exclusiveMaximum;
-          json3.exclusiveMaximum = true;
+          json4.maximum = exclusiveMaximum;
+          json4.exclusiveMaximum = true;
         } else {
-          json3.exclusiveMaximum = exclusiveMaximum;
+          json4.exclusiveMaximum = exclusiveMaximum;
         }
       } else if (typeof maximum === "number") {
-        json3.maximum = maximum;
+        json4.maximum = maximum;
       }
       if (typeof multipleOf === "number")
-        json3.multipleOf = multipleOf;
+        json4.multipleOf = multipleOf;
     };
-    booleanProcessor = (_schema, _ctx, json3, _params) => {
-      json3.type = "boolean";
+    booleanProcessor = (_schema, _ctx, json4, _params) => {
+      json4.type = "boolean";
     };
     bigintProcessor = (_schema, ctx, _json, _params) => {
       if (ctx.unrepresentable === "throw") {
@@ -40854,13 +40854,13 @@ var init_json_schema_processors = __esm({
         throw new Error("Symbols cannot be represented in JSON Schema");
       }
     };
-    nullProcessor = (_schema, ctx, json3, _params) => {
+    nullProcessor = (_schema, ctx, json4, _params) => {
       if (ctx.target === "openapi-3.0") {
-        json3.type = "string";
-        json3.nullable = true;
-        json3.enum = [null];
+        json4.type = "string";
+        json4.nullable = true;
+        json4.enum = [null];
       } else {
-        json3.type = "null";
+        json4.type = "null";
       }
     };
     undefinedProcessor = (_schema, ctx, _json, _params) => {
@@ -40873,8 +40873,8 @@ var init_json_schema_processors = __esm({
         throw new Error("Void cannot be represented in JSON Schema");
       }
     };
-    neverProcessor = (_schema, _ctx, json3, _params) => {
-      json3.not = {};
+    neverProcessor = (_schema, _ctx, json4, _params) => {
+      json4.not = {};
     };
     anyProcessor = (_schema, _ctx, _json, _params) => {
     };
@@ -40885,16 +40885,16 @@ var init_json_schema_processors = __esm({
         throw new Error("Date cannot be represented in JSON Schema");
       }
     };
-    enumProcessor = (schema, _ctx, json3, _params) => {
+    enumProcessor = (schema, _ctx, json4, _params) => {
       const def = schema._zod.def;
       const values = getEnumValues(def.entries);
       if (values.every((v) => typeof v === "number"))
-        json3.type = "number";
+        json4.type = "number";
       if (values.every((v) => typeof v === "string"))
-        json3.type = "string";
-      json3.enum = values;
+        json4.type = "string";
+      json4.enum = values;
     };
-    literalProcessor = (schema, ctx, json3, _params) => {
+    literalProcessor = (schema, ctx, json4, _params) => {
       const def = schema._zod.def;
       const vals = [];
       for (const val of def.values) {
@@ -40916,22 +40916,22 @@ var init_json_schema_processors = __esm({
       if (vals.length === 0) {
       } else if (vals.length === 1) {
         const val = vals[0];
-        json3.type = val === null ? "null" : typeof val;
+        json4.type = val === null ? "null" : typeof val;
         if (ctx.target === "draft-04" || ctx.target === "openapi-3.0") {
-          json3.enum = [val];
+          json4.enum = [val];
         } else {
-          json3.const = val;
+          json4.const = val;
         }
       } else {
         if (vals.every((v) => typeof v === "number"))
-          json3.type = "number";
+          json4.type = "number";
         if (vals.every((v) => typeof v === "string"))
-          json3.type = "string";
+          json4.type = "string";
         if (vals.every((v) => typeof v === "boolean"))
-          json3.type = "boolean";
+          json4.type = "boolean";
         if (vals.every((v) => v === null))
-          json3.type = "null";
-        json3.enum = vals;
+          json4.type = "null";
+        json4.enum = vals;
       }
     };
     nanProcessor = (_schema, ctx, _json, _params) => {
@@ -40939,16 +40939,16 @@ var init_json_schema_processors = __esm({
         throw new Error("NaN cannot be represented in JSON Schema");
       }
     };
-    templateLiteralProcessor = (schema, _ctx, json3, _params) => {
-      const _json = json3;
+    templateLiteralProcessor = (schema, _ctx, json4, _params) => {
+      const _json = json4;
       const pattern = schema._zod.pattern;
       if (!pattern)
         throw new Error("Pattern not found in template literal");
       _json.type = "string";
       _json.pattern = pattern.source;
     };
-    fileProcessor = (schema, _ctx, json3, _params) => {
-      const _json = json3;
+    fileProcessor = (schema, _ctx, json4, _params) => {
+      const _json = json4;
       const file2 = {
         type: "string",
         format: "binary",
@@ -40971,8 +40971,8 @@ var init_json_schema_processors = __esm({
         Object.assign(_json, file2);
       }
     };
-    successProcessor = (_schema, _ctx, json3, _params) => {
-      json3.type = "boolean";
+    successProcessor = (_schema, _ctx, json4, _params) => {
+      json4.type = "boolean";
     };
     customProcessor = (_schema, ctx, _json, _params) => {
       if (ctx.unrepresentable === "throw") {
@@ -41000,27 +41000,27 @@ var init_json_schema_processors = __esm({
       }
     };
     arrayProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json4 = _json;
       const def = schema._zod.def;
       const { minimum, maximum } = schema._zod.bag;
       if (typeof minimum === "number")
-        json3.minItems = minimum;
+        json4.minItems = minimum;
       if (typeof maximum === "number")
-        json3.maxItems = maximum;
-      json3.type = "array";
-      json3.items = process2(def.element, ctx, {
+        json4.maxItems = maximum;
+      json4.type = "array";
+      json4.items = process2(def.element, ctx, {
         ...params,
         path: [...params.path, "items"]
       });
     };
     objectProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json4 = _json;
       const def = schema._zod.def;
-      json3.type = "object";
-      json3.properties = {};
+      json4.type = "object";
+      json4.properties = {};
       const shape = def.shape;
       for (const key in shape) {
-        json3.properties[key] = process2(shape[key], ctx, {
+        json4.properties[key] = process2(shape[key], ctx, {
           ...params,
           path: [...params.path, "properties", key]
         });
@@ -41035,21 +41035,21 @@ var init_json_schema_processors = __esm({
         }
       }));
       if (requiredKeys.size > 0) {
-        json3.required = Array.from(requiredKeys);
+        json4.required = Array.from(requiredKeys);
       }
       if (def.catchall?._zod.def.type === "never") {
-        json3.additionalProperties = false;
+        json4.additionalProperties = false;
       } else if (!def.catchall) {
         if (ctx.io === "output")
-          json3.additionalProperties = false;
+          json4.additionalProperties = false;
       } else if (def.catchall) {
-        json3.additionalProperties = process2(def.catchall, ctx, {
+        json4.additionalProperties = process2(def.catchall, ctx, {
           ...params,
           path: [...params.path, "additionalProperties"]
         });
       }
     };
-    unionProcessor = (schema, ctx, json3, params) => {
+    unionProcessor = (schema, ctx, json4, params) => {
       const def = schema._zod.def;
       const isExclusive = def.inclusive === false;
       const options = def.options.map((x, i) => process2(x, ctx, {
@@ -41057,12 +41057,12 @@ var init_json_schema_processors = __esm({
         path: [...params.path, isExclusive ? "oneOf" : "anyOf", i]
       }));
       if (isExclusive) {
-        json3.oneOf = options;
+        json4.oneOf = options;
       } else {
-        json3.anyOf = options;
+        json4.anyOf = options;
       }
     };
-    intersectionProcessor = (schema, ctx, json3, params) => {
+    intersectionProcessor = (schema, ctx, json4, params) => {
       const def = schema._zod.def;
       const a = process2(def.left, ctx, {
         ...params,
@@ -41077,12 +41077,12 @@ var init_json_schema_processors = __esm({
         ...isSimpleIntersection(a) ? a.allOf : [a],
         ...isSimpleIntersection(b) ? b.allOf : [b]
       ];
-      json3.allOf = allOf;
+      json4.allOf = allOf;
     };
     tupleProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json4 = _json;
       const def = schema._zod.def;
-      json3.type = "array";
+      json4.type = "array";
       const prefixPath = ctx.target === "draft-2020-12" ? "prefixItems" : "items";
       const restPath = ctx.target === "draft-2020-12" ? "items" : ctx.target === "openapi-3.0" ? "items" : "additionalItems";
       const prefixItems = def.items.map((x, i) => process2(x, ctx, {
@@ -41094,37 +41094,37 @@ var init_json_schema_processors = __esm({
         path: [...params.path, restPath, ...ctx.target === "openapi-3.0" ? [def.items.length] : []]
       }) : null;
       if (ctx.target === "draft-2020-12") {
-        json3.prefixItems = prefixItems;
+        json4.prefixItems = prefixItems;
         if (rest) {
-          json3.items = rest;
+          json4.items = rest;
         }
       } else if (ctx.target === "openapi-3.0") {
-        json3.items = {
+        json4.items = {
           anyOf: prefixItems
         };
         if (rest) {
-          json3.items.anyOf.push(rest);
+          json4.items.anyOf.push(rest);
         }
-        json3.minItems = prefixItems.length;
+        json4.minItems = prefixItems.length;
         if (!rest) {
-          json3.maxItems = prefixItems.length;
+          json4.maxItems = prefixItems.length;
         }
       } else {
-        json3.items = prefixItems;
+        json4.items = prefixItems;
         if (rest) {
-          json3.additionalItems = rest;
+          json4.additionalItems = rest;
         }
       }
       const { minimum, maximum } = schema._zod.bag;
       if (typeof minimum === "number")
-        json3.minItems = minimum;
+        json4.minItems = minimum;
       if (typeof maximum === "number")
-        json3.maxItems = maximum;
+        json4.maxItems = maximum;
     };
     recordProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json4 = _json;
       const def = schema._zod.def;
-      json3.type = "object";
+      json4.type = "object";
       const keyType = def.keyType;
       const keyBag = keyType._zod.bag;
       const patterns = keyBag?.patterns;
@@ -41133,18 +41133,18 @@ var init_json_schema_processors = __esm({
           ...params,
           path: [...params.path, "patternProperties", "*"]
         });
-        json3.patternProperties = {};
+        json4.patternProperties = {};
         for (const pattern of patterns) {
-          json3.patternProperties[pattern.source] = valueSchema;
+          json4.patternProperties[pattern.source] = valueSchema;
         }
       } else {
         if (ctx.target === "draft-07" || ctx.target === "draft-2020-12") {
-          json3.propertyNames = process2(def.keyType, ctx, {
+          json4.propertyNames = process2(def.keyType, ctx, {
             ...params,
             path: [...params.path, "propertyNames"]
           });
         }
-        json3.additionalProperties = process2(def.valueType, ctx, {
+        json4.additionalProperties = process2(def.valueType, ctx, {
           ...params,
           path: [...params.path, "additionalProperties"]
         });
@@ -41153,19 +41153,19 @@ var init_json_schema_processors = __esm({
       if (keyValues) {
         const validKeyValues = [...keyValues].filter((v) => typeof v === "string" || typeof v === "number");
         if (validKeyValues.length > 0) {
-          json3.required = validKeyValues;
+          json4.required = validKeyValues;
         }
       }
     };
-    nullableProcessor = (schema, ctx, json3, params) => {
+    nullableProcessor = (schema, ctx, json4, params) => {
       const def = schema._zod.def;
       const inner = process2(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
       if (ctx.target === "openapi-3.0") {
         seen.ref = def.innerType;
-        json3.nullable = true;
+        json4.nullable = true;
       } else {
-        json3.anyOf = [inner, { type: "null" }];
+        json4.anyOf = [inner, { type: "null" }];
       }
     };
     nonoptionalProcessor = (schema, ctx, _json, params) => {
@@ -41174,22 +41174,22 @@ var init_json_schema_processors = __esm({
       const seen = ctx.seen.get(schema);
       seen.ref = def.innerType;
     };
-    defaultProcessor = (schema, ctx, json3, params) => {
+    defaultProcessor = (schema, ctx, json4, params) => {
       const def = schema._zod.def;
       process2(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
       seen.ref = def.innerType;
-      json3.default = JSON.parse(JSON.stringify(def.defaultValue));
+      json4.default = JSON.parse(JSON.stringify(def.defaultValue));
     };
-    prefaultProcessor = (schema, ctx, json3, params) => {
+    prefaultProcessor = (schema, ctx, json4, params) => {
       const def = schema._zod.def;
       process2(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
       seen.ref = def.innerType;
       if (ctx.io === "input")
-        json3._prefault = JSON.parse(JSON.stringify(def.defaultValue));
+        json4._prefault = JSON.parse(JSON.stringify(def.defaultValue));
     };
-    catchProcessor = (schema, ctx, json3, params) => {
+    catchProcessor = (schema, ctx, json4, params) => {
       const def = schema._zod.def;
       process2(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
@@ -41200,7 +41200,7 @@ var init_json_schema_processors = __esm({
       } catch {
         throw new Error("Dynamic catch values are not supported in JSON Schema");
       }
-      json3.default = catchValue;
+      json4.default = catchValue;
     };
     pipeProcessor = (schema, ctx, _json, params) => {
       const def = schema._zod.def;
@@ -41210,12 +41210,12 @@ var init_json_schema_processors = __esm({
       const seen = ctx.seen.get(schema);
       seen.ref = innerType;
     };
-    readonlyProcessor = (schema, ctx, json3, params) => {
+    readonlyProcessor = (schema, ctx, json4, params) => {
       const def = schema._zod.def;
       process2(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
       seen.ref = def.innerType;
-      json3.readOnly = true;
+      json4.readOnly = true;
     };
     promiseProcessor = (schema, ctx, _json, params) => {
       const def = schema._zod.def;
@@ -42648,7 +42648,7 @@ var init_schemas2 = __esm({
     _ZodString = /* @__PURE__ */ $constructor("_ZodString", (inst, def) => {
       $ZodString.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => stringProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => stringProcessor(inst, ctx, json4, params);
       const bag = inst._zod.bag;
       inst.format = bag.format ?? null;
       inst.minLength = bag.minimum ?? null;
@@ -42823,7 +42823,7 @@ var init_schemas2 = __esm({
     ZodNumber = /* @__PURE__ */ $constructor("ZodNumber", (inst, def) => {
       $ZodNumber.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => numberProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => numberProcessor(inst, ctx, json4, params);
       _installLazyMethods(inst, "ZodNumber", {
         gt(value, params) {
           return this.check(_gt(value, params));
@@ -42885,12 +42885,12 @@ var init_schemas2 = __esm({
     ZodBoolean = /* @__PURE__ */ $constructor("ZodBoolean", (inst, def) => {
       $ZodBoolean.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => booleanProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => booleanProcessor(inst, ctx, json4, params);
     });
     ZodBigInt = /* @__PURE__ */ $constructor("ZodBigInt", (inst, def) => {
       $ZodBigInt.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => bigintProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => bigintProcessor(inst, ctx, json4, params);
       inst.gte = (value, params) => inst.check(_gte(value, params));
       inst.min = (value, params) => inst.check(_gte(value, params));
       inst.gt = (value, params) => inst.check(_gt(value, params));
@@ -42916,42 +42916,42 @@ var init_schemas2 = __esm({
     ZodSymbol = /* @__PURE__ */ $constructor("ZodSymbol", (inst, def) => {
       $ZodSymbol.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => symbolProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => symbolProcessor(inst, ctx, json4, params);
     });
     ZodUndefined = /* @__PURE__ */ $constructor("ZodUndefined", (inst, def) => {
       $ZodUndefined.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => undefinedProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => undefinedProcessor(inst, ctx, json4, params);
     });
     ZodNull = /* @__PURE__ */ $constructor("ZodNull", (inst, def) => {
       $ZodNull.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => nullProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => nullProcessor(inst, ctx, json4, params);
     });
     ZodAny = /* @__PURE__ */ $constructor("ZodAny", (inst, def) => {
       $ZodAny.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => anyProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => anyProcessor(inst, ctx, json4, params);
     });
     ZodUnknown = /* @__PURE__ */ $constructor("ZodUnknown", (inst, def) => {
       $ZodUnknown.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => unknownProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => unknownProcessor(inst, ctx, json4, params);
     });
     ZodNever = /* @__PURE__ */ $constructor("ZodNever", (inst, def) => {
       $ZodNever.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => neverProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => neverProcessor(inst, ctx, json4, params);
     });
     ZodVoid = /* @__PURE__ */ $constructor("ZodVoid", (inst, def) => {
       $ZodVoid.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => voidProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => voidProcessor(inst, ctx, json4, params);
     });
     ZodDate = /* @__PURE__ */ $constructor("ZodDate", (inst, def) => {
       $ZodDate.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => dateProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => dateProcessor(inst, ctx, json4, params);
       inst.min = (value, params) => inst.check(_gte(value, params));
       inst.max = (value, params) => inst.check(_lte(value, params));
       const c = inst._zod.bag;
@@ -42961,7 +42961,7 @@ var init_schemas2 = __esm({
     ZodArray = /* @__PURE__ */ $constructor("ZodArray", (inst, def) => {
       $ZodArray.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => arrayProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => arrayProcessor(inst, ctx, json4, params);
       inst.element = def.element;
       _installLazyMethods(inst, "ZodArray", {
         min(n, params) {
@@ -42984,7 +42984,7 @@ var init_schemas2 = __esm({
     ZodObject = /* @__PURE__ */ $constructor("ZodObject", (inst, def) => {
       $ZodObjectJIT.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => objectProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => objectProcessor(inst, ctx, json4, params);
       util_exports.defineLazy(inst, "shape", () => {
         return def.shape;
       });
@@ -43033,13 +43033,13 @@ var init_schemas2 = __esm({
     ZodUnion = /* @__PURE__ */ $constructor("ZodUnion", (inst, def) => {
       $ZodUnion.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => unionProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => unionProcessor(inst, ctx, json4, params);
       inst.options = def.options;
     });
     ZodXor = /* @__PURE__ */ $constructor("ZodXor", (inst, def) => {
       ZodUnion.init(inst, def);
       $ZodXor.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => unionProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => unionProcessor(inst, ctx, json4, params);
       inst.options = def.options;
     });
     ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("ZodDiscriminatedUnion", (inst, def) => {
@@ -43049,12 +43049,12 @@ var init_schemas2 = __esm({
     ZodIntersection = /* @__PURE__ */ $constructor("ZodIntersection", (inst, def) => {
       $ZodIntersection.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => intersectionProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => intersectionProcessor(inst, ctx, json4, params);
     });
     ZodTuple = /* @__PURE__ */ $constructor("ZodTuple", (inst, def) => {
       $ZodTuple.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => tupleProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => tupleProcessor(inst, ctx, json4, params);
       inst.rest = (rest) => inst.clone({
         ...inst._zod.def,
         rest
@@ -43063,14 +43063,14 @@ var init_schemas2 = __esm({
     ZodRecord = /* @__PURE__ */ $constructor("ZodRecord", (inst, def) => {
       $ZodRecord.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => recordProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => recordProcessor(inst, ctx, json4, params);
       inst.keyType = def.keyType;
       inst.valueType = def.valueType;
     });
     ZodMap = /* @__PURE__ */ $constructor("ZodMap", (inst, def) => {
       $ZodMap.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => mapProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => mapProcessor(inst, ctx, json4, params);
       inst.keyType = def.keyType;
       inst.valueType = def.valueType;
       inst.min = (...args) => inst.check(_minSize(...args));
@@ -43081,7 +43081,7 @@ var init_schemas2 = __esm({
     ZodSet = /* @__PURE__ */ $constructor("ZodSet", (inst, def) => {
       $ZodSet.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => setProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => setProcessor(inst, ctx, json4, params);
       inst.min = (...args) => inst.check(_minSize(...args));
       inst.nonempty = (params) => inst.check(_minSize(1, params));
       inst.max = (...args) => inst.check(_maxSize(...args));
@@ -43090,7 +43090,7 @@ var init_schemas2 = __esm({
     ZodEnum = /* @__PURE__ */ $constructor("ZodEnum", (inst, def) => {
       $ZodEnum.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => enumProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => enumProcessor(inst, ctx, json4, params);
       inst.enum = def.entries;
       inst.options = Object.values(def.entries);
       const keys = new Set(Object.keys(def.entries));
@@ -43128,7 +43128,7 @@ var init_schemas2 = __esm({
     ZodLiteral = /* @__PURE__ */ $constructor("ZodLiteral", (inst, def) => {
       $ZodLiteral.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => literalProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => literalProcessor(inst, ctx, json4, params);
       inst.values = new Set(def.values);
       Object.defineProperty(inst, "value", {
         get() {
@@ -43142,7 +43142,7 @@ var init_schemas2 = __esm({
     ZodFile = /* @__PURE__ */ $constructor("ZodFile", (inst, def) => {
       $ZodFile.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => fileProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => fileProcessor(inst, ctx, json4, params);
       inst.min = (size, params) => inst.check(_minSize(size, params));
       inst.max = (size, params) => inst.check(_maxSize(size, params));
       inst.mime = (types, params) => inst.check(_mime(Array.isArray(types) ? types : [types], params));
@@ -43150,7 +43150,7 @@ var init_schemas2 = __esm({
     ZodTransform = /* @__PURE__ */ $constructor("ZodTransform", (inst, def) => {
       $ZodTransform.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => transformProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => transformProcessor(inst, ctx, json4, params);
       inst._zod.parse = (payload, _ctx) => {
         if (_ctx.direction === "backward") {
           throw new $ZodEncodeError(inst.constructor.name);
@@ -43184,62 +43184,62 @@ var init_schemas2 = __esm({
     ZodOptional = /* @__PURE__ */ $constructor("ZodOptional", (inst, def) => {
       $ZodOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => optionalProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => optionalProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodExactOptional = /* @__PURE__ */ $constructor("ZodExactOptional", (inst, def) => {
       $ZodExactOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => optionalProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => optionalProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodNullable = /* @__PURE__ */ $constructor("ZodNullable", (inst, def) => {
       $ZodNullable.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => nullableProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => nullableProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodDefault = /* @__PURE__ */ $constructor("ZodDefault", (inst, def) => {
       $ZodDefault.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => defaultProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => defaultProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
       inst.removeDefault = inst.unwrap;
     });
     ZodPrefault = /* @__PURE__ */ $constructor("ZodPrefault", (inst, def) => {
       $ZodPrefault.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => prefaultProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => prefaultProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodNonOptional = /* @__PURE__ */ $constructor("ZodNonOptional", (inst, def) => {
       $ZodNonOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => nonoptionalProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => nonoptionalProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodSuccess = /* @__PURE__ */ $constructor("ZodSuccess", (inst, def) => {
       $ZodSuccess.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => successProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => successProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodCatch = /* @__PURE__ */ $constructor("ZodCatch", (inst, def) => {
       $ZodCatch.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => catchProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => catchProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
       inst.removeCatch = inst.unwrap;
     });
     ZodNaN = /* @__PURE__ */ $constructor("ZodNaN", (inst, def) => {
       $ZodNaN.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => nanProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => nanProcessor(inst, ctx, json4, params);
     });
     ZodPipe = /* @__PURE__ */ $constructor("ZodPipe", (inst, def) => {
       $ZodPipe.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => pipeProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => pipeProcessor(inst, ctx, json4, params);
       inst.in = def.in;
       inst.out = def.out;
     });
@@ -43254,35 +43254,35 @@ var init_schemas2 = __esm({
     ZodReadonly = /* @__PURE__ */ $constructor("ZodReadonly", (inst, def) => {
       $ZodReadonly.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => readonlyProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => readonlyProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodTemplateLiteral = /* @__PURE__ */ $constructor("ZodTemplateLiteral", (inst, def) => {
       $ZodTemplateLiteral.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => templateLiteralProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => templateLiteralProcessor(inst, ctx, json4, params);
     });
     ZodLazy = /* @__PURE__ */ $constructor("ZodLazy", (inst, def) => {
       $ZodLazy.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => lazyProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => lazyProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.getter();
     });
     ZodPromise = /* @__PURE__ */ $constructor("ZodPromise", (inst, def) => {
       $ZodPromise.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => promiseProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => promiseProcessor(inst, ctx, json4, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodFunction = /* @__PURE__ */ $constructor("ZodFunction", (inst, def) => {
       $ZodFunction.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => functionProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => functionProcessor(inst, ctx, json4, params);
     });
     ZodCustom = /* @__PURE__ */ $constructor("ZodCustom", (inst, def) => {
       $ZodCustom.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => customProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json4, params) => customProcessor(inst, ctx, json4, params);
     });
     describe2 = describe;
     meta2 = meta;
@@ -44325,12 +44325,15 @@ function warnAmcShapeOnce(key) {
 `
   );
 }
+function isRetiredBrand(ctx) {
+  return ctx.accounts.length > 0 && ctx.accounts.every((a) => a.status === "retired");
+}
 function normalizeLegacyTacosFields(raw) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     return raw;
   }
-  const obj2 = raw;
-  const management = obj2.management;
+  const obj3 = raw;
+  const management = obj3.management;
   if (management === null || typeof management !== "object" || Array.isArray(management)) {
     return raw;
   }
@@ -44341,9 +44344,9 @@ function normalizeLegacyTacosFields(raw) {
     normalizedMgmt.tacos_goal_pct = normalizedMgmt.tacos_target_pct;
   }
   delete normalizedMgmt.tacos_target_pct;
-  return { ...obj2, management: normalizedMgmt };
+  return { ...obj3, management: normalizedMgmt };
 }
-var DSP_ID_FORM, warnedDspShapes, isDspId, AMC_ID_FORM, warnedAmcShapes, isAmcId, amcInstanceIdSchema, amcInstanceIdsSchema, dspAdvertiserIdSchema, dspAdvertiserIdsSchema, accountSchema, sourcesSchema, managementSchema, postureSchema, bidHealthSchema, goalsSchema, RESERVED_EVENT_KINDS, structuralEventTypeSchema, eventDateSchema, structuralEventSchema, derivedLabelMapSchema, SAFE_BUCKET_LABEL, derivedLabelsForSellerSchema, campaignStructureSchema, negationSchema, subBrandSchema, bindingLabelSourceSchema, bindingLabelSchema, bindingKindSchema, bindingSchema, captureRateCalibrationSchema, skillConfigSchema, contextSchema;
+var DSP_ID_FORM, warnedDspShapes, isDspId, AMC_ID_FORM, warnedAmcShapes, isAmcId, amcInstanceIdSchema, amcInstanceIdsSchema, dspAdvertiserIdSchema, dspAdvertiserIdsSchema, ACCOUNT_STATUSES, accountSchema, sourcesSchema, managementSchema, postureSchema, bidHealthSchema, goalsSchema, RESERVED_EVENT_KINDS, structuralEventTypeSchema, eventDateSchema, structuralEventSchema, derivedLabelMapSchema, SAFE_BUCKET_LABEL, derivedLabelsForSellerSchema, campaignStructureSchema, negationSchema, subBrandSchema, bindingLabelSourceSchema, bindingLabelSchema, bindingKindSchema, bindingSchema, captureRateCalibrationSchema, skillConfigSchema, contextSchema;
 var init_schema2 = __esm({
   "src/lib/context/schema.ts"() {
     "use strict";
@@ -44386,11 +44389,12 @@ var init_schema2 = __esm({
       if (kept.length !== v.length) warnDspShapeOnce("dsp_advertiser_ids");
       return kept;
     });
+    ACCOUNT_STATUSES = ["active", "wind_down", "inactive", "retired"];
     accountSchema = external_exports.object({
       seller_id: external_exports.number().int().positive(),
       seller_name: external_exports.string().min(1),
       account_type: external_exports.enum(["SC", "VC"]),
-      status: external_exports.enum(["active", "wind_down", "inactive"]),
+      status: external_exports.enum(ACCOUNT_STATUSES),
       role: external_exports.enum(["primary", "legacy", "secondary"]),
       amazon_seller_id: external_exports.string().optional(),
       marketplace: external_exports.string().optional(),
@@ -44419,7 +44423,10 @@ var init_schema2 = __esm({
     });
     managementSchema = external_exports.object({
       primary_metric: external_exports.enum(["ACOS", "TACOS"]),
-      acos_target_pct: external_exports.number().positive(),
+      // Required for every brand EXCEPT a retired one (every account has status
+      // `retired`, mx-ops#652). Enforced by contextSchema's refinement, because
+      // the rule depends on `accounts`. Present, it must still be positive.
+      acos_target_pct: external_exports.number().positive().optional(),
       // Provenance of acos_target_pct: 'warehouse' = derived from the account's
       // own data at bootstrap; 'default' = the bootstrap fallback nobody has
       // confirmed; 'user' = explicitly set by the user (the context editor stamps
@@ -44453,6 +44460,11 @@ var init_schema2 = __esm({
     goalsSchema = external_exports.object({
       monthly_total_sales_target: external_exports.number().nonnegative().optional(),
       quarterly_total_sales_target: external_exports.number().nonnegative().optional(),
+      // The brand's monthly ad budget, USD. Same shape as
+      // monthly_total_sales_target. The Brand Context registry reads it from here
+      // only (mx-ops#656, #449 slice S1): the legacy seller.MonthlyBudget value in
+      // the brand brain is frozen and never pre-fills it.
+      monthly_budget: external_exports.number().nonnegative().optional(),
       tacos_goal_pct: external_exports.number().positive().optional()
     });
     RESERVED_EVENT_KINDS = ["content_change", "ads_change", "corroboration"];
@@ -44515,7 +44527,7 @@ var init_schema2 = __esm({
       for (const [dimension, map2] of Object.entries(val)) {
         if (!map2) continue;
         const seen = /* @__PURE__ */ new Map();
-        for (const [label2, ids] of Object.entries(map2.buckets ?? {})) {
+        for (const [label2, ids2] of Object.entries(map2.buckets ?? {})) {
           if (!SAFE_BUCKET_LABEL.test(label2)) {
             ctx.addIssue({
               code: "custom",
@@ -44523,7 +44535,7 @@ var init_schema2 = __esm({
               message: `Bucket name ${JSON.stringify(label2)} cannot be used: names may contain only letters, digits, spaces and . _ / & + - (max 64 characters), because they are used to build the report query. Rename the bucket.`
             });
           }
-          for (const id of ids ?? []) {
+          for (const id of ids2 ?? []) {
             const prior = seen.get(id);
             if (prior && prior !== label2) {
               ctx.addIssue({
@@ -44663,16 +44675,23 @@ var init_schema2 = __esm({
       // existed. See the binding schema block above for the forward-tolerance
       // rationale on kind and the label sources.
       binding: bindingSchema.optional()
-    }).refine(
-      (ctx) => {
-        if (ctx.management.primary_metric !== "TACOS") return true;
-        return ctx.management.tacos_goal_pct !== void 0 || ctx.management.tacos_target_pct !== void 0;
-      },
-      {
-        message: "TACOS-primary accounts must define management.tacos_goal_pct (or the deprecated alias management.tacos_target_pct)",
-        path: ["management"]
+    }).superRefine((ctx, issues) => {
+      if (isRetiredBrand(ctx)) return;
+      if (ctx.management.acos_target_pct === void 0) {
+        issues.addIssue({
+          code: "custom",
+          message: "management.acos_target_pct is required (a positive number). Only a retired brand, where every account has status: retired, may leave it out.",
+          path: ["management", "acos_target_pct"]
+        });
       }
-    );
+      if (ctx.management.primary_metric === "TACOS" && ctx.management.tacos_goal_pct === void 0 && ctx.management.tacos_target_pct === void 0) {
+        issues.addIssue({
+          code: "custom",
+          message: "TACOS-primary accounts must define management.tacos_goal_pct (or the deprecated alias management.tacos_target_pct). Only a retired brand, where every account has status: retired, may leave it out.",
+          path: ["management"]
+        });
+      }
+    });
   }
 });
 
@@ -44913,7 +44932,7 @@ var require_lib = __commonJS({
         return "NULL";
       let year;
       let month;
-      let day3;
+      let day4;
       let hour;
       let minute;
       let second;
@@ -44921,7 +44940,7 @@ var require_lib = __commonJS({
       if (timezone === "local") {
         year = date5.getFullYear();
         month = date5.getMonth() + 1;
-        day3 = date5.getDate();
+        day4 = date5.getDate();
         hour = date5.getHours();
         minute = date5.getMinutes();
         second = date5.getSeconds();
@@ -44934,13 +44953,13 @@ var require_lib = __commonJS({
         const adjustedDate = new Date(time3);
         year = adjustedDate.getUTCFullYear();
         month = adjustedDate.getUTCMonth() + 1;
-        day3 = adjustedDate.getUTCDate();
+        day4 = adjustedDate.getUTCDate();
         hour = adjustedDate.getUTCHours();
         minute = adjustedDate.getUTCMinutes();
         second = adjustedDate.getUTCSeconds();
         millisecond = adjustedDate.getUTCMilliseconds();
       }
-      return escapeString(pad4(year) + "-" + pad2(month) + "-" + pad2(day3) + " " + pad2(hour) + ":" + pad2(minute) + ":" + pad2(second) + "." + pad3(millisecond));
+      return escapeString(pad4(year) + "-" + pad2(month) + "-" + pad2(day4) + " " + pad2(hour) + ":" + pad2(minute) + ":" + pad2(second) + "." + pad3(millisecond));
     };
     exports.dateToString = dateToString;
     var escapeId = (value, forbidQualified) => {
@@ -45708,8 +45727,8 @@ var require_denque = __commonJS({
       this._list.length >>>= 1;
       this._capacityMask >>>= 1;
     };
-    Denque.prototype._nextPowerOf2 = function _nextPowerOf2(num4) {
-      var log2 = Math.log(num4) / Math.log(2);
+    Denque.prototype._nextPowerOf2 = function _nextPowerOf2(num6) {
+      var log2 = Math.log(num6) / Math.log(2);
       var nextPow2 = 1 << log2 + 1;
       return Math.max(nextPow2, 4);
     };
@@ -50031,8 +50050,8 @@ var require_umd = __commonJS({
         Object.defineProperty(Long.prototype, "__isLong__", {
           value: true
         });
-        function isLong(obj2) {
-          return (obj2 && obj2["__isLong__"]) === true;
+        function isLong(obj3) {
+          return (obj3 && obj3["__isLong__"]) === true;
         }
         function ctz32(value) {
           var c = Math.clz32(value & -value);
@@ -50042,25 +50061,25 @@ var require_umd = __commonJS({
         var INT_CACHE = {};
         var UINT_CACHE = {};
         function fromInt(value, unsigned) {
-          var obj2, cachedObj, cache;
+          var obj3, cachedObj, cache;
           if (unsigned) {
             value >>>= 0;
             if (cache = 0 <= value && value < 256) {
               cachedObj = UINT_CACHE[value];
               if (cachedObj) return cachedObj;
             }
-            obj2 = fromBits(value, 0, true);
-            if (cache) UINT_CACHE[value] = obj2;
-            return obj2;
+            obj3 = fromBits(value, 0, true);
+            if (cache) UINT_CACHE[value] = obj3;
+            return obj3;
           } else {
             value |= 0;
             if (cache = -128 <= value && value < 128) {
               cachedObj = INT_CACHE[value];
               if (cachedObj) return cachedObj;
             }
-            obj2 = fromBits(value, value < 0 ? -1 : 0, false);
-            if (cache) INT_CACHE[value] = obj2;
-            return obj2;
+            obj3 = fromBits(value, value < 0 ? -1 : 0, false);
+            if (cache) INT_CACHE[value] = obj3;
+            return obj3;
           }
         }
         Long.fromInt = fromInt;
@@ -54574,13 +54593,13 @@ var require_packet = __commonJS({
     var StringParser = require_string2();
     var Types = require_types();
     var INVALID_DATE = /* @__PURE__ */ new Date(NaN);
-    var pad = "000000000000";
-    function leftPad(num4, value) {
+    var pad2 = "000000000000";
+    function leftPad(num6, value) {
       const s = value.toString();
-      if (s.length >= num4) {
+      if (s.length >= num6) {
         return s;
       }
-      return (pad + s).slice(-num4);
+      return (pad2 + s).slice(-num6);
     }
     var minus = "-".charCodeAt(0);
     var plus = "+".charCodeAt(0);
@@ -54619,8 +54638,8 @@ var require_packet = __commonJS({
       haveMoreData() {
         return this.end > this.offset;
       }
-      skip(num4) {
-        this.offset += num4;
+      skip(num6) {
+        this.offset += num6;
       }
       readInt8() {
         return this.buffer[this.offset++];
@@ -54962,12 +54981,12 @@ var require_packet = __commonJS({
           result += this.buffer[this.offset] - 48;
           this.offset++;
         }
-        const num4 = result * sign;
+        const num6 = result * sign;
         if (!supportBigNumbers) {
-          return num4;
+          return num6;
         }
-        if (Number.isSafeInteger(num4)) {
-          return num4;
+        if (Number.isSafeInteger(num6)) {
+          return num6;
         }
         return this.buffer.toString("ascii", start2, end);
       }
@@ -55008,7 +55027,7 @@ var require_packet = __commonJS({
         }
         const bufferLength = buffer.length;
         function parseGeometry() {
-          let x, y, i, j, numPoints, numRings, num4, line;
+          let x, y, i, j, numPoints, numRings, num6, line;
           let result = null;
           if (offset + 5 > bufferLength) {
             return null;
@@ -55089,13 +55108,13 @@ var require_packet = __commonJS({
               if (offset + 4 > bufferLength) {
                 return null;
               }
-              num4 = byteOrder ? buffer.readUInt32LE(offset) : buffer.readUInt32BE(offset);
+              num6 = byteOrder ? buffer.readUInt32LE(offset) : buffer.readUInt32BE(offset);
               offset += 4;
-              if (num4 > (bufferLength - offset) / 9) {
+              if (num6 > (bufferLength - offset) / 9) {
                 return null;
               }
               result = [];
-              for (i = num4; i > 0; i--) {
+              for (i = num6; i > 0; i--) {
                 result.push(parseGeometry());
               }
               break;
@@ -59150,14 +59169,14 @@ var require_generate_function = __commonJS({
         if (!vars[name]) vars[name] = 0;
         return name + (vars[name]++ || "");
       };
-      line.property = function(obj2, name) {
+      line.property = function(obj3, name) {
         if (arguments.length === 1) {
-          name = obj2;
-          obj2 = "";
+          name = obj3;
+          obj3 = "";
         }
         name = name + "";
-        if (isProperty(name)) return obj2 ? obj2 + "." + name : name;
-        return obj2 ? obj2 + "[" + JSON.stringify(name) + "]" : JSON.stringify(name);
+        if (isProperty(name)) return obj3 ? obj3 + "." + name : name;
+        return obj3 ? obj3 + "[" + JSON.stringify(name) + "]" : JSON.stringify(name);
       };
       line.toString = function() {
         return lines.join("\n");
@@ -61342,11 +61361,11 @@ var require_connection_config = __commonJS({
         return defaultFlags;
       }
       static getCharsetNumber(charset) {
-        const num4 = Charsets[charset.toUpperCase()];
-        if (num4 === void 0) {
+        const num6 = Charsets[charset.toUpperCase()];
+        if (num6 === void 0) {
           throw new TypeError(`Unknown charset '${charset}'`);
         }
-        return num4;
+        return num6;
       }
       static getSSLProfile(name) {
         if (!SSLProfiles) {
@@ -61520,7 +61539,7 @@ var require_named_placeholders = __commonJS({
         cache = require_lib2().createLRU({ max: ncache });
       }
       function toArrayParams(tree, params) {
-        const arr = [];
+        const arr2 = [];
         if (tree.length === 1) {
           return [tree[0], []];
         }
@@ -61530,9 +61549,9 @@ var require_named_placeholders = __commonJS({
           );
         const tokens = tree[1];
         for (let i = 0; i < tokens.length; ++i) {
-          arr.push(params[tokens[i]]);
+          arr2.push(params[tokens[i]]);
         }
-        return [tree[0], arr];
+        return [tree[0], arr2];
       }
       function noTailingSemicolon(s) {
         if (s.slice(-1) === ":") {
@@ -61540,7 +61559,7 @@ var require_named_placeholders = __commonJS({
         }
         return s;
       }
-      function join42(tree) {
+      function join44(tree) {
         if (tree.length === 1) {
           return tree;
         }
@@ -61566,7 +61585,7 @@ var require_named_placeholders = __commonJS({
         if (cache && (tree = cache.get(query2))) {
           return toArrayParams(tree, paramsObj);
         }
-        tree = join42(parse4(query2));
+        tree = join44(parse4(query2));
         if (cache) {
           cache.set(query2, tree);
         }
@@ -64177,8 +64196,8 @@ async function getValidAccessToken(dataDirOverride, forceRefresh = false) {
   }
   if (!forceRefresh) {
     const expiresAtMs = Date.parse(credentials.datahub.expires_at);
-    const fresh = expiresAtMs - Date.now() > REFRESH_SAFETY_MARGIN_MS;
-    if (fresh) {
+    const fresh2 = expiresAtMs - Date.now() > REFRESH_SAFETY_MARGIN_MS;
+    if (fresh2) {
       return credentials.datahub.access_token;
     }
   }
@@ -64254,8 +64273,8 @@ async function refreshWithCrossProcessLock(current, dataDirOverride) {
     const onDiskDatahub = onDisk?.datahub;
     if (onDiskDatahub && onDiskDatahub.refresh_token !== current.refresh_token) {
       const expiresAtMs = Date.parse(onDiskDatahub.expires_at);
-      const fresh = expiresAtMs - Date.now() > REFRESH_SAFETY_MARGIN_MS;
-      if (fresh) {
+      const fresh2 = expiresAtMs - Date.now() > REFRESH_SAFETY_MARGIN_MS;
+      if (fresh2) {
         return onDiskDatahub;
       }
       return await doRefresh(onDiskDatahub, dataDirOverride);
@@ -64299,14 +64318,14 @@ async function doRefresh(current, dataDirOverride, isRetry = false) {
       `/auth/refresh returned HTTP ${res.status}: ${body.slice(0, 500)}`
     );
   }
-  const json3 = await res.json();
+  const json4 = await res.json();
   const updated = {
     ...current,
-    access_token: json3.access_token,
-    refresh_token: json3.refresh_token,
-    expires_at: json3.expires_at,
-    refresh_expires_at: json3.refresh_expires_at,
-    user_id: json3.user_id
+    access_token: json4.access_token,
+    refresh_token: json4.refresh_token,
+    expires_at: json4.expires_at,
+    refresh_expires_at: json4.refresh_expires_at,
+    user_id: json4.user_id
   };
   await saveDatahub(updated, dataDirOverride);
   return updated;
@@ -64350,8 +64369,8 @@ async function getServiceAccessToken(service, dataDirOverride, forceRefresh) {
   if (!forceRefresh) {
     const cached5 = await readServiceTokenCache(dataDirOverride);
     if (cached5 && cached5.client_id === service.client_id) {
-      const fresh = Date.parse(cached5.expires_at) - Date.now() > SERVICE_TOKEN_SAFETY_MARGIN_MS;
-      if (fresh) return cached5.access_token;
+      const fresh2 = Date.parse(cached5.expires_at) - Date.now() > SERVICE_TOKEN_SAFETY_MARGIN_MS;
+      if (fresh2) return cached5.access_token;
     }
   }
   if (_serviceMintState.inFlight) {
@@ -64398,23 +64417,23 @@ async function doMintServiceToken(service, dataDirOverride) {
     );
   }
   const rawJson = await res.json();
-  const json3 = rawJson && typeof rawJson === "object" ? rawJson : {};
-  if (!json3.access_token) {
+  const json4 = rawJson && typeof rawJson === "object" ? rawJson : {};
+  if (!json4.access_token) {
     throw new Error("/oauth/token returned no access_token.");
   }
-  const expiresInSec = typeof json3.expires_in === "number" ? json3.expires_in : 3600;
+  const expiresInSec = typeof json4.expires_in === "number" ? json4.expires_in : 3600;
   await writeServiceTokenCache(
     {
-      access_token: json3.access_token,
+      access_token: json4.access_token,
       expires_at: new Date(Date.now() + expiresInSec * 1e3).toISOString(),
       client_id: service.client_id,
       // Persist the attribution echo (feedback #10) when present so telemetry
       // can self-attribute this automation without a network call.
-      ...json3.attribution ? { attribution: json3.attribution } : {}
+      ...json4.attribution ? { attribution: json4.attribution } : {}
     },
     dataDirOverride
   );
-  return json3.access_token;
+  return json4.access_token;
 }
 async function readServiceTokenCache(dataDirOverride) {
   try {
@@ -65178,7 +65197,7 @@ async function flushQueue(dataDirOverride, timeoutMs = DEFAULT_TIMEOUT_MS) {
     ...setAside.length ? { dead_lettered: setAside.length, set_aside: setAside } : {},
     ...requeue.length ? { requeued: requeue.length } : {}
   });
-  const fail9 = async (unsent, err) => {
+  const fail10 = async (unsent, err) => {
     await claim.release([...unsent, ...requeue]);
     return { status: "failed", events_sent: sentCount, ...summary(), error: errText(err) };
   };
@@ -65206,7 +65225,7 @@ async function flushQueue(dataDirOverride, timeoutMs = DEFAULT_TIMEOUT_MS) {
       };
     }
     if (allRefusedStreak >= 2) {
-      return fail9(recs(i), new Error("the server refused every event in two batches in a row; treating it as systemic and keeping the rest queued"));
+      return fail10(recs(i), new Error("the server refused every event in two batches in a row; treating it as systemic and keeping the rest queued"));
     }
     const refusedBefore = setAside.length + requeue.length;
     const batch = events.slice(i, i + batch_size);
@@ -65215,7 +65234,7 @@ async function flushQueue(dataDirOverride, timeoutMs = DEFAULT_TIMEOUT_MS) {
       sentCount += batch.length;
       allRefusedStreak = 0;
     } catch (err) {
-      if (!isPermanentRejection(err)) return fail9(recs(i), err);
+      if (!isPermanentRejection(err)) return fail10(recs(i), err);
       for (let j = 0; j < batch.length; j++) {
         const one = batch[j];
         if (j > 0 && Date.now() - startedAt > FLUSH_BUDGET_MS) {
@@ -65233,7 +65252,7 @@ async function flushQueue(dataDirOverride, timeoutMs = DEFAULT_TIMEOUT_MS) {
           sentCount++;
         } catch (rowErr) {
           if (!isPermanentRejection(rowErr)) {
-            return fail9([...batch.slice(j).map((e) => e.rec), ...recs(i + batch_size)], rowErr);
+            return fail10([...batch.slice(j).map((e) => e.rec), ...recs(i + batch_size)], rowErr);
           }
           await putAside(one.rec, rowErr.status, rowErr.message);
         }
@@ -65647,6 +65666,17 @@ var init_events = __esm({
       IntelligenceRunPolled: "intelligence.run_polled",
       IntelligenceRunRetrieved: "intelligence.run_retrieved",
       IntelligenceRunFailed: "intelligence.run_failed",
+      // AMC app reports (`mixshift amc ...`, lib/amc-reports/client.ts; mx-ops#618 P3):
+      // the AMC app's tested report templates run through the gateway. Payload:
+      // report_id (a template code such as R8), run_id, status, window type, counts
+      // (reports, advertisers, kpis, sections, rows, bytes), failure_kind, code,
+      // http_status, request_outcome. Never an advertiser id or name, a KPI value,
+      // a table row or the CSV (the brand's figures, not telemetry).
+      AmcReportsListed: "amc_reports.catalog_listed",
+      AmcReportRunStarted: "amc_reports.run_started",
+      AmcReportRunRead: "amc_reports.run_read",
+      AmcReportCsvSaved: "amc_reports.csv_saved",
+      AmcReportFailed: "amc_reports.failed",
       // Forecast budgets (`mixshift forecast budget`, lib/forecast/budget.ts): a
       // person's own monthly sponsored-ads budget written to the gateway's forecast
       // state. Payload: scope_id, op, months / written / unchanged / not_set COUNTS,
@@ -65705,6 +65735,19 @@ var init_events = __esm({
       // or result, and counts only. Never the instance id or a brand slug.
       ContextAmcInstanceShown: "context_sync.amc_instance_shown",
       ContextAmcInstanceAssigned: "context_sync.amc_instance_assigned",
+      // `mixshift context propose` (mx-ops#18). Payload: result or refusal reason,
+      // op counts by kind, the source kind (session | meeting | user), whether a
+      // skill proposed it, and a decline reason code. Never the brand, a path, a
+      // value or any text.
+      ContextProposalPreviewed: "context_sync.proposal_previewed",
+      ContextProposalCommitted: "context_sync.proposal_committed",
+      ContextProposalDeclined: "context_sync.proposal_declined",
+      // `mixshift context revisions`, `context pull --rev`, `context diff` (mx-ops#651;
+      // read-only revision history). Payload: doc type, counts, whether the output
+      // went to a file, and a failure kind. Never the brand, a path, an actor or content.
+      ContextRevisionsListed: "context_sync.revisions_listed",
+      ContextRevisionPulled: "context_sync.revision_pulled",
+      ContextRevisionDiffed: "context_sync.revision_diffed",
       // One row per autosync invocation, tagged payload.trigger: the implicit
       // resolveBrandFields preflight emits for attempts that clear the guards
       // ('preflight'; throttled/early-skip stays silent so the per-skill-step
@@ -65715,6 +65758,9 @@ var init_events = __esm({
       // carry filters, counts, kinds + duration/outcome — never event contents
       // (timeline events are the customer's business record, not telemetry).
       TimelineListed: "timeline.listed",
+      // portfolio snapshot: counts, phase and duration only; never account names,
+      // numbers or report contents (the customer's business data).
+      PortfolioSnapshot: "portfolio.snapshot",
       TimelineEventAdded: "timeline.event_added",
       TimelineEventCorroborated: "timeline.event_corroborated",
       TimelineStakesSynced: "timeline.stakes_synced",
@@ -65903,16 +65949,17 @@ function decodeAccessTokenClaims(token) {
     const parts = token.split(".");
     if (parts.length < 2 || !parts[1]) return {};
     const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const json3 = Buffer.from(b64, "base64").toString("utf8");
-    if (!json3) return {};
-    const obj2 = JSON.parse(json3);
-    if (obj2 === null || typeof obj2 !== "object") return {};
+    const json4 = Buffer.from(b64, "base64").toString("utf8");
+    if (!json4) return {};
+    const obj3 = JSON.parse(json4);
+    if (obj3 === null || typeof obj3 !== "object") return {};
     return {
-      user_id: nonEmptyString(obj2.sub) ?? nonEmptyString(obj2.user_id),
-      email: nonEmptyString(obj2.email),
-      actor: nonEmptyString(obj2.actor),
-      ...obj2.idv === "member" ? { idv: "member" } : {},
-      ...obj2.idv === "member" && nonEmptyString(obj2.org) ? { org: obj2.org } : {}
+      user_id: nonEmptyString(obj3.sub) ?? nonEmptyString(obj3.user_id),
+      email: nonEmptyString(obj3.email),
+      actor: nonEmptyString(obj3.actor),
+      ...obj3.idv === "member" ? { idv: "member" } : {},
+      ...obj3.idv === "member" && nonEmptyString(obj3.org) ? { org: obj3.org } : {},
+      ...nonEmptyString(obj3.org) ? { org_claim: obj3.org } : {}
     };
   } catch {
     return {};
@@ -66019,7 +66066,7 @@ async function track(input, dataDirOverride) {
     if (!enabled) return;
     const { installId, wasJustCreated } = await getOrCreateInstallId(dataDirOverride);
     const { profile } = await loadProfile(dataDirOverride);
-    const pluginVersion = getPluginVersion();
+    const pluginVersion2 = getPluginVersion();
     const installPath = detectInstallPath();
     const surface = detectSurface(readSurfaceFlag());
     const os = detectOs();
@@ -66036,14 +66083,14 @@ async function track(input, dataDirOverride) {
       overridden,
       ...overridden.includes("person_label") && attribution.actor.kind === "human" ? { verified: false } : {}
     } : attribution.actor;
-    const userAgent = buildUserAgent(pluginVersion, surface, os);
+    const userAgent = buildUserAgent(pluginVersion2, surface, os);
     if (wasJustCreated && input.event_name !== EventName.PluginInstalled) {
       const synthetic = {
         event_name: EventName.PluginInstalled,
         install_id: installId,
         email: tenantEmail,
         person_label: datahubPersonLabel,
-        plugin_version: pluginVersion,
+        plugin_version: pluginVersion2,
         install_path: installPath,
         surface,
         os,
@@ -66062,7 +66109,7 @@ async function track(input, dataDirOverride) {
       // An empty string is "not supplied", like undefined, never a stored ''.
       email: input.email || tenantEmail,
       person_label: input.person_label ?? datahubPersonLabel,
-      plugin_version: pluginVersion,
+      plugin_version: pluginVersion2,
       install_path: installPath,
       surface,
       os,
@@ -66136,8 +66183,8 @@ function readSurfaceFlag() {
   if (eq) return eq.slice("--surface=".length);
   return void 0;
 }
-function buildUserAgent(pluginVersion, surface, os) {
-  return `mixshift-cli/${pluginVersion} (node ${process.version}; ${os}; surface=${surface})`;
+function buildUserAgent(pluginVersion2, surface, os) {
+  return `mixshift-cli/${pluginVersion2} (node ${process.version}; ${os}; surface=${surface})`;
 }
 var init_telemetry = __esm({
   "src/lib/telemetry/index.ts"() {
@@ -66408,11 +66455,11 @@ function suggestColumns(unknown2, table) {
       break;
     }
   }
-  const norm2 = (s) => s.toLowerCase().replace(/[_\s]/g, "");
-  const nu = norm2(unknown2);
+  const norm3 = (s) => s.toLowerCase().replace(/[_\s]/g, "");
+  const nu = norm3(unknown2);
   for (const col of table.columns) {
     const c = col.toLowerCase();
-    if (norm2(col) === nu) {
+    if (norm3(col) === nu) {
       bump(col, 9);
       continue;
     }
@@ -66915,7 +66962,7 @@ async function precheckColumns(sql, options) {
     return null;
   }
   const ms = Date.now() - t0;
-  const failure3 = {
+  const failure4 = {
     ok: false,
     kind: "unknown_column",
     table_name: verdict.table,
@@ -66931,22 +66978,22 @@ async function precheckColumns(sql, options) {
       duration_ms: ms,
       query_id: options.query_id,
       query_table: options.query_table ?? verdict.table,
-      error_class: failure3.kind,
+      error_class: failure4.kind,
       payload: {
         stage: "client_precheck",
-        raw_code: failure3.raw_code,
+        raw_code: failure4.raw_code,
         table: verdict.table,
         column: verdict.column.slice(0, 128),
         suggestion: verdict.suggestions[0] ?? null,
         ...querySqlTelemetry(sql, options.query_id),
-        table_name: failure3.table_name,
+        table_name: failure4.table_name,
         query_shape: options.query_shape,
         precheck_ms: ms
       }
     },
     options.dataDirOverride
   );
-  return failure3;
+  return failure4;
 }
 function blankLiterals(sql) {
   let out2 = "";
@@ -66997,10 +67044,10 @@ function unknownColumnTable(text, sql, shapeTable) {
   if (tables.length > 1) return { candidates: tables };
   return { table: shapeTable ?? tables[0] ?? void 0, candidates: [] };
 }
-function syntaxErrorGuidance(friendly, failure3, sql, table) {
-  if (failure3.kind !== "syntax_error") return friendly;
-  const text = `${failure3.message ?? ""} ${friendly}`;
-  if (failure3.raw_code === "ER_BAD_FIELD_ERROR" || /unknown column/i.test(text)) {
+function syntaxErrorGuidance(friendly, failure4, sql, table) {
+  if (failure4.kind !== "syntax_error") return friendly;
+  const text = `${failure4.message ?? ""} ${friendly}`;
+  if (failure4.raw_code === "ER_BAD_FIELD_ERROR" || /unknown column/i.test(text)) {
     const target = unknownColumnTable(text, sql, table);
     const offline = target.table ? loadedSchemaCatalog()?.get(target.table) : void 0;
     const named = /unknown column '([^']+)'/i.exec(text)?.[1]?.split(".").pop();
@@ -67017,7 +67064,7 @@ Tell the user which column you use in place of \`${named}\`.`;
     return `${friendly}
 Check the column name against the table. Run ${describe3} for the real column names and gotchas (\`mixshift data list-tables\` shows the tables it covers).`;
   }
-  if (failure3.raw_code === "ER_PARSE_ERROR") {
+  if (failure4.raw_code === "ER_PARSE_ERROR") {
     const word = RESERVED_ALIAS_RE.exec(blankLiterals(stripSqlComments(sql)))?.[1];
     if (word) {
       return `${friendly}
@@ -67032,10 +67079,10 @@ function queryInvalidKind(kind, rawCode) {
   }
   return kind;
 }
-function queryInvalidGuidance(friendly, failure3) {
-  if (failure3.kind !== "query_invalid") return friendly;
-  if (failure3.raw_code !== "ER_WRONG_VALUE" && failure3.raw_code !== "ER_TRUNCATED_WRONG_VALUE") return friendly;
-  const m = WRONG_TEMPORAL_VALUE_RE.exec(`${failure3.message ?? ""} ${friendly}`);
+function queryInvalidGuidance(friendly, failure4) {
+  if (failure4.kind !== "query_invalid") return friendly;
+  if (failure4.raw_code !== "ER_WRONG_VALUE" && failure4.raw_code !== "ER_TRUNCATED_WRONG_VALUE") return friendly;
+  const m = WRONG_TEMPORAL_VALUE_RE.exec(`${failure4.message ?? ""} ${friendly}`);
   if (!m) return friendly;
   const type = m[1].toUpperCase();
   const literal2 = m[2];
@@ -67366,14 +67413,14 @@ function failedQueryShape(shape, sql, kind) {
   return { ...shape ?? deriveQueryShape(sql), ...deriveTimeoutScope(sql) };
 }
 function lookbackDays(clean2) {
-  const days2 = /* @__PURE__ */ new Set();
+  const days3 = /* @__PURE__ */ new Set();
   const add = (y, mo, d) => {
     const t = Date.UTC(y, mo - 1, d);
     const back = new Date(t);
     if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
       return;
     }
-    days2.add(t / DAY_MS);
+    days3.add(t / DAY_MS);
   };
   const quoted2 = /'(\d{4})-(\d{2})-(\d{2})(?:[ T][\d:.]*)?'/g;
   for (let m = quoted2.exec(clean2); m !== null; m = quoted2.exec(clean2)) {
@@ -67385,8 +67432,8 @@ function lookbackDays(clean2) {
       add(Number(m[1]), Number(m[2]), Number(m[3]));
     }
   }
-  if (days2.size < 2) return null;
-  const all = [...days2];
+  if (days3.size < 2) return null;
+  const all = [...days3];
   return Math.max(...all) - Math.min(...all);
 }
 function sellerCount(clean2) {
@@ -67672,7 +67719,7 @@ async function runMysqlQuery(creds, sql, params, options) {
     };
   } catch (err) {
     const classified = classify(err);
-    const failure3 = {
+    const failure4 = {
       ...classified,
       friendly: queryInvalidGuidance(
         syntaxErrorGuidance(classified.friendly, classified, sql, options.query_shape?.table),
@@ -67686,19 +67733,19 @@ async function runMysqlQuery(creds, sql, params, options) {
         duration_ms: Date.now() - t0,
         query_id: options.query_id,
         query_table: options.query_table,
-        error_class: failure3.kind,
+        error_class: failure4.kind,
         payload: {
           auth_path: "mysql",
-          raw_code: failure3.raw_code,
+          raw_code: failure4.raw_code,
           ...querySqlTelemetry(sql, options.query_id),
-          ...queryErrorTelemetry(failure3.message, options.query_id),
-          table_name: failure3.table_name,
-          query_shape: failedQueryShape(options.query_shape, sql, failure3.kind)
+          ...queryErrorTelemetry(failure4.message, options.query_id),
+          table_name: failure4.table_name,
+          query_shape: failedQueryShape(options.query_shape, sql, failure4.kind)
         }
       },
       options.dataDirOverride
     );
-    return failure3;
+    return failure4;
   } finally {
     if (conn) {
       try {
@@ -67768,12 +67815,12 @@ async function runDatahubQuery(creds, sql, params, options) {
       options.dataDirOverride
     );
     headersMs = Date.now() - t0;
-    const json3 = await readDatahubJson(res);
+    const json4 = await readDatahubJson(res);
     const durationMs = Date.now() - t0;
-    if (json3.ok === true) {
-      const rows = json3.rows ?? [];
-      const rowCount = json3.rowCount ?? rows.length;
-      const serverDuration = json3.durationMs ?? durationMs;
+    if (json4.ok === true) {
+      const rows = json4.rows ?? [];
+      const rowCount = json4.rowCount ?? rows.length;
+      const serverDuration = json4.durationMs ?? durationMs;
       void track(
         {
           event_name: EventName.QueryExecuted,
@@ -67794,15 +67841,15 @@ async function runDatahubQuery(creds, sql, params, options) {
       );
       return { ok: true, rows, rowCount, durationMs: serverDuration };
     }
-    const serverKind = queryInvalidKind(json3.kind ?? "unknown", json3.raw_code);
-    const serverFriendly = json3.friendly ?? json3.message ?? "Query failed";
-    const guidanceInput = { kind: serverKind, raw_code: json3.raw_code, message: json3.message };
-    const failure3 = {
+    const serverKind = queryInvalidKind(json4.kind ?? "unknown", json4.raw_code);
+    const serverFriendly = json4.friendly ?? json4.message ?? "Query failed";
+    const guidanceInput = { kind: serverKind, raw_code: json4.raw_code, message: json4.message };
+    const failure4 = {
       ok: false,
       kind: serverKind,
-      table_name: json3.table_name,
-      raw_code: json3.raw_code,
-      message: json3.message ?? "Query failed",
+      table_name: json4.table_name,
+      raw_code: json4.raw_code,
+      message: json4.message ?? "Query failed",
       friendly: queryInvalidGuidance(
         syntaxErrorGuidance(
           capFriendlyMessage(serverKind, serverFriendly),
@@ -67814,8 +67861,8 @@ async function runDatahubQuery(creds, sql, params, options) {
       ),
       durationMs,
       // Cap-rejection size hints (Track B), when the service provides them.
-      ...typeof json3.actualRowCount === "number" ? { actualRowCount: json3.actualRowCount } : {},
-      ...typeof json3.actualBytes === "number" ? { actualBytes: json3.actualBytes } : {}
+      ...typeof json4.actualRowCount === "number" ? { actualRowCount: json4.actualRowCount } : {},
+      ...typeof json4.actualBytes === "number" ? { actualBytes: json4.actualBytes } : {}
     };
     void track(
       {
@@ -67824,25 +67871,25 @@ async function runDatahubQuery(creds, sql, params, options) {
         duration_ms: durationMs,
         query_id: options.query_id,
         query_table: options.query_table,
-        error_class: failure3.kind,
+        error_class: failure4.kind,
         payload: {
           auth_path: "datahub",
-          raw_code: failure3.raw_code,
+          raw_code: failure4.raw_code,
           ...querySqlTelemetry(sql, options.query_id),
-          ...queryErrorTelemetry(failure3.message, options.query_id),
-          table_name: failure3.table_name,
-          query_shape: failedQueryShape(options.query_shape, sql, failure3.kind)
+          ...queryErrorTelemetry(failure4.message, options.query_id),
+          table_name: failure4.table_name,
+          query_shape: failedQueryShape(options.query_shape, sql, failure4.kind)
         }
       },
       options.dataDirOverride
     );
-    return failure3;
+    return failure4;
   } catch (err) {
     const durationMs = Date.now() - t0;
-    let failure3;
+    let failure4;
     const budgetPhase = clientBudgetPhase(err, durationMs, queryTimeoutMs);
     if (budgetPhase) {
-      failure3 = clientBudgetTimeout(
+      failure4 = clientBudgetTimeout(
         budgetPhase,
         err instanceof Error ? err.message : String(err),
         durationMs,
@@ -67853,7 +67900,7 @@ async function runDatahubQuery(creds, sql, params, options) {
         options.query_id
       );
     } else if (err instanceof DatahubNetworkError) {
-      failure3 = {
+      failure4 = {
         ok: false,
         kind: "host_unreachable",
         message: err.message,
@@ -67864,7 +67911,7 @@ async function runDatahubQuery(creds, sql, params, options) {
       };
     } else {
       const message = err instanceof Error ? err.message : String(err);
-      failure3 = {
+      failure4 = {
         ok: false,
         kind: "unknown",
         message,
@@ -67879,23 +67926,23 @@ async function runDatahubQuery(creds, sql, params, options) {
         duration_ms: durationMs,
         query_id: options.query_id,
         query_table: options.query_table,
-        error_class: failure3.kind,
+        error_class: failure4.kind,
         payload: {
           auth_path: "datahub",
           // Set only for a client budget expiry (client_budget, or
           // client_budget_download when the body download ran out); absent on
           // a true network failure.
-          raw_code: failure3.raw_code,
+          raw_code: failure4.raw_code,
           // Download expiry only: how long the service took to answer, so the
           // read can tell a slow link from a service that used the budget.
           headers_ms: budgetPhase === "download" ? headersMs : void 0,
           ...querySqlTelemetry(sql, options.query_id),
-          query_shape: failedQueryShape(options.query_shape, sql, failure3.kind)
+          query_shape: failedQueryShape(options.query_shape, sql, failure4.kind)
         }
       },
       options.dataDirOverride
     );
-    return failure3;
+    return failure4;
   }
 }
 async function runNamedQuery(id, options = {}) {
@@ -67931,12 +67978,12 @@ async function runNamedQuery(id, options = {}) {
       options.dataDirOverride
     );
     headersMs = Date.now() - t0;
-    const json3 = await readDatahubJson(res);
+    const json4 = await readDatahubJson(res);
     const durationMs = Date.now() - t0;
-    if (json3.ok === true) {
-      const rows = json3.rows ?? [];
-      const rowCount = json3.rowCount ?? rows.length;
-      const serverDuration = json3.durationMs ?? durationMs;
+    if (json4.ok === true) {
+      const rows = json4.rows ?? [];
+      const rowCount = json4.rowCount ?? rows.length;
+      const serverDuration = json4.durationMs ?? durationMs;
       void track(
         {
           event_name: EventName.QueryExecuted,
@@ -67948,8 +67995,8 @@ async function runNamedQuery(id, options = {}) {
             auth_path: "datahub",
             named_query: true,
             server_duration_ms: serverDuration,
-            revision: json3.revision,
-            applied_params: json3.applied_params
+            revision: json4.revision,
+            applied_params: json4.applied_params
           }
         },
         options.dataDirOverride
@@ -67959,18 +68006,18 @@ async function runNamedQuery(id, options = {}) {
         rows,
         rowCount,
         durationMs: serverDuration,
-        revision: json3.revision,
-        appliedParams: json3.applied_params
+        revision: json4.revision,
+        appliedParams: json4.applied_params
       };
     }
-    const failure3 = {
+    const failure4 = {
       ok: false,
-      kind: queryInvalidKind(json3.kind ?? "unknown", json3.raw_code),
-      table_name: json3.table_name,
-      raw_code: json3.raw_code,
-      missing_params: json3.missing_params,
-      message: json3.message ?? `Named query ${id} failed`,
-      friendly: json3.friendly ?? json3.message ?? `Named query ${id} failed`,
+      kind: queryInvalidKind(json4.kind ?? "unknown", json4.raw_code),
+      table_name: json4.table_name,
+      raw_code: json4.raw_code,
+      missing_params: json4.missing_params,
+      message: json4.message ?? `Named query ${id} failed`,
+      friendly: json4.friendly ?? json4.message ?? `Named query ${id} failed`,
       durationMs
     };
     void track(
@@ -67979,22 +68026,22 @@ async function runNamedQuery(id, options = {}) {
         outcome: "failed",
         duration_ms: durationMs,
         query_id: id,
-        error_class: failure3.kind,
+        error_class: failure4.kind,
         payload: {
           auth_path: "datahub",
           named_query: true,
-          raw_code: failure3.raw_code
+          raw_code: failure4.raw_code
         }
       },
       options.dataDirOverride
     );
-    return failure3;
+    return failure4;
   } catch (err) {
     const durationMs = Date.now() - t0;
-    let failure3;
+    let failure4;
     const budgetPhase = clientBudgetPhase(err, durationMs, queryTimeoutMs);
     if (budgetPhase) {
-      failure3 = clientBudgetTimeout(
+      failure4 = clientBudgetTimeout(
         budgetPhase,
         err instanceof Error ? err.message : String(err),
         durationMs,
@@ -68003,7 +68050,7 @@ async function runNamedQuery(id, options = {}) {
         id
       );
     } else if (err instanceof DatahubNetworkError) {
-      failure3 = {
+      failure4 = {
         ok: false,
         kind: "host_unreachable",
         message: err.message,
@@ -68014,7 +68061,7 @@ async function runNamedQuery(id, options = {}) {
       };
     } else {
       const message = err instanceof Error ? err.message : String(err);
-      failure3 = { ok: false, kind: "unknown", message, friendly: message, durationMs };
+      failure4 = { ok: false, kind: "unknown", message, friendly: message, durationMs };
     }
     void track(
       {
@@ -68022,19 +68069,19 @@ async function runNamedQuery(id, options = {}) {
         outcome: "failed",
         duration_ms: durationMs,
         query_id: id,
-        error_class: failure3.kind,
+        error_class: failure4.kind,
         // raw_code is set only for a client budget expiry (either phase);
         // headers_ms only for a download expiry.
         payload: {
           auth_path: "datahub",
           named_query: true,
-          raw_code: failure3.raw_code,
+          raw_code: failure4.raw_code,
           headers_ms: budgetPhase === "download" ? headersMs : void 0
         }
       },
       options.dataDirOverride
     );
-    return failure3;
+    return failure4;
   }
 }
 async function readDatahubJson(res) {
@@ -68506,11 +68553,15 @@ __export(client_exports, {
   CORPUS_TIMEOUT_MS: () => CORPUS_TIMEOUT_MS,
   DSP_LOOKUP_TIMEOUT_MS: () => DSP_LOOKUP_TIMEOUT_MS,
   LIFECYCLE_TIMEOUT_MS: () => LIFECYCLE_TIMEOUT_MS,
+  REVISIONS_UNSUPPORTED_MESSAGE: () => REVISIONS_UNSUPPORTED_MESSAGE,
   TEXT_DOC_TIMEOUT_MS: () => TEXT_DOC_TIMEOUT_MS,
   amcLookupResultFrom: () => amcLookupResultFrom,
   createContextSyncClient: () => createContextSyncClient,
   dspLookupResultFrom: () => dspLookupResultFrom,
-  lifecycleResultFrom: () => lifecycleResultFrom
+  lifecycleResultFrom: () => lifecycleResultFrom,
+  revisionDocResultFrom: () => revisionDocResultFrom,
+  revisionFailureFrom: () => revisionFailureFrom,
+  revisionListResultFrom: () => revisionListResultFrom
 });
 function createContextSyncClient(options = {}) {
   const { dataDirOverride } = options;
@@ -68558,15 +68609,15 @@ function createContextSyncClient(options = {}) {
           void 0,
           TEXT_DOC_TIMEOUT_MS
         );
-        const json3 = await parseEnvelope(res);
-        if (json3.ok === true && Array.isArray(json3.brands)) {
+        const json4 = await parseEnvelope(res);
+        if (json4.ok === true && Array.isArray(json4.brands)) {
           return {
             ok: true,
-            brands: json3.brands,
-            ...typeof json3.retired_count === "number" ? { retired_count: json3.retired_count } : {}
+            brands: json4.brands,
+            ...typeof json4.retired_count === "number" ? { retired_count: json4.retired_count } : {}
           };
         }
-        return failureFromEnvelope(json3, res.status);
+        return failureFromEnvelope(json4, res.status);
       } catch (err) {
         return failureFromException(err);
       }
@@ -68582,11 +68633,11 @@ function createContextSyncClient(options = {}) {
           void 0,
           timeoutMs
         );
-        const json3 = await parseEnvelope(res);
-        if (json3.ok === true && typeof json3.doc === "object" && json3.doc !== null) {
-          return { ok: true, doc: json3.doc };
+        const json4 = await parseEnvelope(res);
+        if (json4.ok === true && typeof json4.doc === "object" && json4.doc !== null) {
+          return { ok: true, doc: json4.doc };
         }
-        return failureFromEnvelope(json3, res.status);
+        return failureFromEnvelope(json4, res.status);
       } catch (err) {
         return failureFromException(err);
       }
@@ -68595,11 +68646,11 @@ function createContextSyncClient(options = {}) {
       try {
         const timeoutMs = input.doc_type === "corpus" ? CORPUS_TIMEOUT_MS : TEXT_DOC_TIMEOUT_MS;
         const res = await authedRequest("PUT", "/api/context/doc", input, timeoutMs);
-        const json3 = await parseEnvelope(res);
-        if (json3.ok === true && (json3.status === "created" || json3.status === "updated" || json3.status === "noop") && typeof json3.revision === "number") {
-          return { ok: true, status: json3.status, revision: json3.revision };
+        const json4 = await parseEnvelope(res);
+        if (json4.ok === true && (json4.status === "created" || json4.status === "updated" || json4.status === "noop") && typeof json4.revision === "number") {
+          return { ok: true, status: json4.status, revision: json4.revision };
         }
-        return failureFromEnvelope(json3, res.status);
+        return failureFromEnvelope(json4, res.status);
       } catch (err) {
         return failureFromException(err);
       }
@@ -68612,9 +68663,9 @@ function createContextSyncClient(options = {}) {
           input,
           ASSIGNMENT_TIMEOUT_MS
         );
-        const json3 = await parseEnvelope(res);
-        if (json3.ok === true) return { ok: true };
-        return failureFromEnvelope(json3, res.status);
+        const json4 = await parseEnvelope(res);
+        if (json4.ok === true) return { ok: true };
+        return failureFromEnvelope(json4, res.status);
       } catch (err) {
         return failureFromException(err);
       }
@@ -68627,8 +68678,8 @@ function createContextSyncClient(options = {}) {
           input,
           LIFECYCLE_TIMEOUT_MS
         );
-        const json3 = await parseEnvelope(res);
-        return lifecycleResultFrom(json3, res.status, input.brand_slug);
+        const json4 = await parseEnvelope(res);
+        return lifecycleResultFrom(json4, res.status, input.brand_slug);
       } catch (err) {
         return failureFromException(err);
       }
@@ -68641,8 +68692,8 @@ function createContextSyncClient(options = {}) {
           void 0,
           DSP_LOOKUP_TIMEOUT_MS
         );
-        const json3 = await parseEnvelope(res);
-        return dspLookupResultFrom(json3, res.status, advertiserId);
+        const json4 = await parseEnvelope(res);
+        return dspLookupResultFrom(json4, res.status, advertiserId);
       } catch (err) {
         return failureFromException(err);
       }
@@ -68655,25 +68706,140 @@ function createContextSyncClient(options = {}) {
           void 0,
           AMC_LOOKUP_TIMEOUT_MS
         );
-        const json3 = await parseEnvelope(res);
-        return amcLookupResultFrom(json3, res.status, instanceId);
+        const json4 = await parseEnvelope(res);
+        return amcLookupResultFrom(json4, res.status, instanceId);
+      } catch (err) {
+        return failureFromException(err);
+      }
+    },
+    async listRevisions(brandSlug, docType, corpusName, page = {}) {
+      try {
+        const params = new URLSearchParams({ brand: brandSlug, type: docType });
+        if (corpusName !== void 0) params.set("name", corpusName);
+        if (page.limit !== void 0) params.set("limit", String(page.limit));
+        if (page.before !== void 0) params.set("before", String(page.before));
+        const res = await authedRequest(
+          "GET",
+          `/api/context/revisions?${params.toString()}`,
+          void 0,
+          TEXT_DOC_TIMEOUT_MS
+        );
+        const json4 = await parseEnvelope(res);
+        return revisionListResultFrom(json4, res.status);
+      } catch (err) {
+        return failureFromException(err);
+      }
+    },
+    async fetchRevision(brandSlug, docType, corpusName, revision) {
+      try {
+        const params = new URLSearchParams({ brand: brandSlug, type: docType });
+        if (corpusName !== void 0) params.set("name", corpusName);
+        params.set("rev", String(revision));
+        const timeoutMs = docType === "corpus" ? CORPUS_TIMEOUT_MS : TEXT_DOC_TIMEOUT_MS;
+        const res = await authedRequest(
+          "GET",
+          `/api/context/revisions?${params.toString()}`,
+          void 0,
+          timeoutMs
+        );
+        const json4 = await parseEnvelope(res);
+        return revisionDocResultFrom(json4, res.status);
       } catch (err) {
         return failureFromException(err);
       }
     }
   };
 }
-function lifecycleResultFrom(json3, httpStatus, requestedSlug) {
-  const isUnknownBrand = json3.error === "unknown_brand" || json3.kind === "unknown_brand";
-  if (httpStatus >= 200 && httpStatus < 300) {
-    if ((json3.state === "active" || json3.state === "retired") && typeof json3.changed === "boolean") {
+function revisionFailureFrom(json4, httpStatus) {
+  if (httpStatus === 404 && json4.kind === "revision_not_found") {
+    const friendly = json4.friendly ?? "This doc has no such revision.";
+    return {
+      ok: false,
+      kind: "revision_not_found",
+      message: friendly,
+      friendly,
+      http_status: httpStatus,
+      ...typeof json4.head_revision === "number" ? { head_revision: json4.head_revision } : {}
+    };
+  }
+  if (json4.kind === "corpus_unavailable") {
+    const friendly = json4.friendly ?? "That revision of the corpus file cannot be read: its stored file is no longer available.";
+    return { ok: false, kind: "corpus_unavailable", message: friendly, friendly, http_status: httpStatus };
+  }
+  if (httpStatus === 404 && json4.kind !== "not_found" || httpStatus === 405) {
+    return {
+      ok: false,
+      kind: "unsupported",
+      message: REVISIONS_UNSUPPORTED_MESSAGE,
+      friendly: REVISIONS_UNSUPPORTED_MESSAGE,
+      http_status: httpStatus
+    };
+  }
+  const base2 = failureFromEnvelope(json4, httpStatus);
+  return {
+    ok: false,
+    kind: base2.kind,
+    message: base2.message,
+    friendly: base2.friendly,
+    http_status: httpStatus
+  };
+}
+function isRevisionMeta(r) {
+  if (typeof r !== "object" || r === null) return false;
+  const o = r;
+  return typeof o.revision === "number" && typeof o.content_hash === "string" && typeof o.created_at === "string";
+}
+function revisionListResultFrom(json4, httpStatus) {
+  if (httpStatus >= 200 && httpStatus < 300 && json4.ok === true) {
+    if (typeof json4.head_revision === "number" && typeof json4.has_more === "boolean" && Array.isArray(json4.revisions) && json4.revisions.every(isRevisionMeta)) {
+      const list2 = json4;
       return {
         ok: true,
-        brand_slug: typeof json3.brand_slug === "string" ? json3.brand_slug : requestedSlug,
-        state: json3.state,
-        changed: json3.changed,
-        at: typeof json3.at === "string" ? json3.at : (/* @__PURE__ */ new Date()).toISOString(),
-        ...typeof json3.event_id === "string" ? { event_id: json3.event_id } : {}
+        brand_slug: list2.brand_slug,
+        doc_type: list2.doc_type,
+        ...list2.corpus_name !== void 0 ? { corpus_name: list2.corpus_name } : {},
+        head_revision: list2.head_revision,
+        has_more: list2.has_more,
+        revisions: list2.revisions
+      };
+    }
+    return {
+      ok: false,
+      kind: "unknown",
+      message: OFF_CONTRACT_REVISIONS,
+      friendly: OFF_CONTRACT_REVISIONS,
+      http_status: httpStatus
+    };
+  }
+  return revisionFailureFrom(json4, httpStatus);
+}
+function revisionDocResultFrom(json4, httpStatus) {
+  if (httpStatus >= 200 && httpStatus < 300 && json4.ok === true) {
+    const doc = json4.doc;
+    if (doc !== void 0 && isRevisionMeta(doc) && typeof doc.content === "string" && typeof doc.head_revision === "number") {
+      return { ok: true, doc };
+    }
+    return {
+      ok: false,
+      kind: "unknown",
+      message: OFF_CONTRACT_REVISIONS,
+      friendly: OFF_CONTRACT_REVISIONS,
+      http_status: httpStatus
+    };
+  }
+  return revisionFailureFrom(json4, httpStatus);
+}
+function lifecycleResultFrom(json4, httpStatus, requestedSlug) {
+  const isUnknownBrand = json4.error === "unknown_brand" || json4.kind === "unknown_brand";
+  if (httpStatus >= 200 && httpStatus < 300) {
+    if ((json4.state === "active" || json4.state === "retired") && typeof json4.changed === "boolean") {
+      return {
+        ok: true,
+        brand_slug: typeof json4.brand_slug === "string" ? json4.brand_slug : requestedSlug,
+        state: json4.state,
+        changed: json4.changed,
+        at: typeof json4.at === "string" ? json4.at : (/* @__PURE__ */ new Date()).toISOString(),
+        ...typeof json4.event_id === "string" ? { event_id: json4.event_id } : {}
       };
     }
     return lifecycleFailure(
@@ -68698,14 +68864,14 @@ function lifecycleResultFrom(json3, httpStatus, requestedSlug) {
   }
   const base2 = failureFromEnvelope(
     {
-      ...json3,
+      ...json4,
       // The lifecycle route may answer with a bare {error:'...'} code; keep it
       // as the message when no friendly text came with it.
-      ...json3.friendly === void 0 && json3.message === void 0 && typeof json3.error === "string" ? { message: json3.error } : {}
+      ...json4.friendly === void 0 && json4.message === void 0 && typeof json4.error === "string" ? { message: json4.error } : {}
     },
     httpStatus
   );
-  const friendly = httpStatus === 403 && json3.friendly === void 0 ? "This sign-in is not allowed to change your team's shared brand context. Sign in with an account that can edit brand context, or ask your MixShift admin." : base2.friendly;
+  const friendly = httpStatus === 403 && json4.friendly === void 0 ? "This sign-in is not allowed to change your team's shared brand context. Sign in with an account that can edit brand context, or ask your MixShift admin." : base2.friendly;
   return {
     ok: false,
     kind: httpStatus === 403 && base2.kind === "unknown" ? "insufficient_scope" : base2.kind,
@@ -68714,9 +68880,9 @@ function lifecycleResultFrom(json3, httpStatus, requestedSlug) {
     http_status: httpStatus
   };
 }
-function dspLookupResultFrom(json3, httpStatus, advertiserId) {
-  if (httpStatus >= 200 && httpStatus < 300 && json3.ok === true && Array.isArray(json3.advertisers)) {
-    const entry = json3.advertisers.find(
+function dspLookupResultFrom(json4, httpStatus, advertiserId) {
+  if (httpStatus >= 200 && httpStatus < 300 && json4.ok === true && Array.isArray(json4.advertisers)) {
+    const entry = json4.advertisers.find(
       (a) => typeof a === "object" && a !== null && a.advertiser_id === advertiserId
     );
     if (!entry) {
@@ -68738,7 +68904,7 @@ function dspLookupResultFrom(json3, httpStatus, advertiserId) {
     const friendly = "This MixShift service does not support the DSP advertiser lookup yet. Nothing was changed. Try again after the service is updated.";
     return { ok: false, kind: "unsupported", message: friendly, friendly, http_status: httpStatus };
   }
-  const base2 = failureFromEnvelope(json3, httpStatus);
+  const base2 = failureFromEnvelope(json4, httpStatus);
   return {
     ok: false,
     kind: base2.kind,
@@ -68747,9 +68913,9 @@ function dspLookupResultFrom(json3, httpStatus, advertiserId) {
     http_status: httpStatus
   };
 }
-function amcLookupResultFrom(json3, httpStatus, instanceId) {
-  if (httpStatus >= 200 && httpStatus < 300 && json3.ok === true && Array.isArray(json3.instances)) {
-    const entry = json3.instances.find(
+function amcLookupResultFrom(json4, httpStatus, instanceId) {
+  if (httpStatus >= 200 && httpStatus < 300 && json4.ok === true && Array.isArray(json4.instances)) {
+    const entry = json4.instances.find(
       (a) => typeof a === "object" && a !== null && a.instance_id === instanceId
     );
     if (!entry) {
@@ -68766,7 +68932,7 @@ function amcLookupResultFrom(json3, httpStatus, instanceId) {
     const friendly = "This MixShift service does not support the AMC instance lookup yet. Nothing was changed. Try again after the service is updated.";
     return { ok: false, kind: "unsupported", message: friendly, friendly, http_status: httpStatus };
   }
-  const base2 = failureFromEnvelope(json3, httpStatus);
+  const base2 = failureFromEnvelope(json4, httpStatus);
   return { ok: false, kind: base2.kind, message: base2.message, friendly: base2.friendly, http_status: httpStatus };
 }
 function lifecycleFailure(kind, friendly, httpStatus) {
@@ -68789,15 +68955,15 @@ async function parseEnvelope(res) {
     return {};
   }
 }
-function failureFromEnvelope(json3, httpStatus) {
-  const kind = json3.kind !== void 0 && KNOWN_FAILURE_KINDS.has(json3.kind) ? json3.kind : "unknown";
-  const friendly = json3.friendly ?? json3.message ?? `Context service returned HTTP ${httpStatus}.`;
+function failureFromEnvelope(json4, httpStatus) {
+  const kind = json4.kind !== void 0 && KNOWN_FAILURE_KINDS.has(json4.kind) ? json4.kind : "unknown";
+  const friendly = json4.friendly ?? json4.message ?? `Context service returned HTTP ${httpStatus}.`;
   return {
     ok: false,
     kind,
-    message: json3.message ?? friendly,
+    message: json4.message ?? friendly,
     friendly,
-    ...kind === "revision_conflict" && json3.server ? { server: json3.server } : {}
+    ...kind === "revision_conflict" && json4.server ? { server: json4.server } : {}
   };
 }
 function failureFromException(err) {
@@ -68814,7 +68980,7 @@ function failureFromException(err) {
   const message = err instanceof Error ? err.message : String(err);
   return { ok: false, kind: "unknown", message, friendly: message };
 }
-var TEXT_DOC_TIMEOUT_MS, CORPUS_TIMEOUT_MS, ASSIGNMENT_TIMEOUT_MS, LIFECYCLE_TIMEOUT_MS, DSP_LOOKUP_TIMEOUT_MS, AMC_LOOKUP_TIMEOUT_MS, ContextSyncNetworkError, KNOWN_FAILURE_KINDS;
+var TEXT_DOC_TIMEOUT_MS, CORPUS_TIMEOUT_MS, ASSIGNMENT_TIMEOUT_MS, LIFECYCLE_TIMEOUT_MS, DSP_LOOKUP_TIMEOUT_MS, AMC_LOOKUP_TIMEOUT_MS, ContextSyncNetworkError, REVISIONS_UNSUPPORTED_MESSAGE, OFF_CONTRACT_REVISIONS, KNOWN_FAILURE_KINDS;
 var init_client2 = __esm({
   "src/lib/context-sync/client.ts"() {
     "use strict";
@@ -68840,6 +69006,8 @@ var init_client2 = __esm({
         this.friendly = friendly;
       }
     };
+    REVISIONS_UNSUPPORTED_MESSAGE = "Revision history is not available on this MixShift service yet (it answered the revisions request as an unknown route). Nothing was changed. Try again after the service is updated.";
+    OFF_CONTRACT_REVISIONS = "The MixShift service answered the revisions request in a shape this plugin does not recognize.";
     KNOWN_FAILURE_KINDS = /* @__PURE__ */ new Set([
       "not_found",
       "revision_conflict",
@@ -69730,15 +69898,15 @@ function createTimelineClient(options = {}) {
           void 0,
           TIMELINE_TIMEOUT_MS
         );
-        const json3 = await parseEnvelope2(res);
-        if (json3.ok === true && Array.isArray(json3.events)) {
+        const json4 = await parseEnvelope2(res);
+        if (json4.ok === true && Array.isArray(json4.events)) {
           return {
             ok: true,
-            events: json3.events,
-            ...typeof json3.next_cursor === "string" ? { next_cursor: json3.next_cursor } : {}
+            events: json4.events,
+            ...typeof json4.next_cursor === "string" ? { next_cursor: json4.next_cursor } : {}
           };
         }
-        return failureFromEnvelope2(json3, res.status);
+        return failureFromEnvelope2(json4, res.status);
       } catch (err) {
         return failureFromException2(err);
       }
@@ -69751,15 +69919,15 @@ function createTimelineClient(options = {}) {
           input,
           opts.timeoutMs ?? TIMELINE_TIMEOUT_MS
         );
-        const json3 = await parseEnvelope2(res);
-        if (json3.ok === true && typeof json3.id === "string") {
+        const json4 = await parseEnvelope2(res);
+        if (json4.ok === true && typeof json4.id === "string") {
           return {
             ok: true,
-            id: json3.id,
-            ...json3.duplicate === true ? { duplicate: true } : {}
+            id: json4.id,
+            ...json4.duplicate === true ? { duplicate: true } : {}
           };
         }
-        return failureFromEnvelope2(json3, res.status);
+        return failureFromEnvelope2(json4, res.status);
       } catch (err) {
         return failureFromException2(err);
       }
@@ -69772,15 +69940,15 @@ function createTimelineClient(options = {}) {
           input,
           opts.timeoutMs ?? TIMELINE_TIMEOUT_MS
         );
-        const json3 = await parseEnvelope2(res);
-        if (json3.ok === true && typeof json3.event === "object" && json3.event !== null && typeof json3.corroboration_id === "string") {
+        const json4 = await parseEnvelope2(res);
+        if (json4.ok === true && typeof json4.event === "object" && json4.event !== null && typeof json4.corroboration_id === "string") {
           return {
             ok: true,
-            event: json3.event,
-            corroboration_id: json3.corroboration_id
+            event: json4.event,
+            corroboration_id: json4.corroboration_id
           };
         }
-        return failureFromEnvelope2(json3, res.status);
+        return failureFromEnvelope2(json4, res.status);
       } catch (err) {
         return failureFromException2(err);
       }
@@ -69819,13 +69987,13 @@ async function parseEnvelope2(res) {
     return {};
   }
 }
-function failureFromEnvelope2(json3, httpStatus) {
-  const kind = json3.kind !== void 0 && KNOWN_FAILURE_KINDS2.has(json3.kind) ? json3.kind : "unknown";
-  const friendly = json3.friendly ?? json3.message ?? `Timeline service returned HTTP ${httpStatus}.`;
+function failureFromEnvelope2(json4, httpStatus) {
+  const kind = json4.kind !== void 0 && KNOWN_FAILURE_KINDS2.has(json4.kind) ? json4.kind : "unknown";
+  const friendly = json4.friendly ?? json4.message ?? `Timeline service returned HTTP ${httpStatus}.`;
   return {
     ok: false,
     kind,
-    message: json3.message ?? friendly,
+    message: json4.message ?? friendly,
     friendly
   };
 }
@@ -69900,6 +70068,19 @@ var init_types = __esm({
 
 // src/lib/timeline/stake-sync.ts
 import { createHash as createHash2 } from "node:crypto";
+function fitInterpretation(eventId, text) {
+  if (text.length <= MAX_INTERPRETATION_CHARS) return { text, shortened: false };
+  const pointer = `
+
+[Shortened for the timeline. Full text: brand context, structural event ${eventId}.]`;
+  const room = Math.max(0, MAX_INTERPRETATION_CHARS - pointer.length);
+  let head = text.slice(0, room);
+  const lastSpace = head.search(/\s\S*$/);
+  if (lastSpace > room * 0.8) head = head.slice(0, lastSpace);
+  head = head.replace(/[\uD800-\uDBFF]$/, "");
+  const fitted = `${head.trimEnd()}${pointer}`;
+  return { text: fitted.slice(0, MAX_INTERPRETATION_CHARS), shortened: true };
+}
 function stakeIdempotencyKey(brandSlug, eventId) {
   const plain = `ctxev:${brandSlug}:${eventId}`;
   if (plain.length <= 255) return plain;
@@ -69959,13 +70140,14 @@ function mapEventToStake(brandSlug, event) {
   const ts = dateKnown ? normalizeStartTs(event.start) : end !== void 0 ? normalizeStartTs(dateOnlyPart(end)) : void 0;
   const affects = (event.affects ?? []).map(mapAffectsRef).filter((r) => r !== null);
   const { category, kindLeaf } = resolveCategory(event);
+  const fitted = fitInterpretation(event.id, event.interpretation);
   return {
     brand_slug: brandSlug,
     family: "structural",
     kind: `structural.${kindLeaf}`,
     category,
     source: "declared",
-    interpretation: event.interpretation,
+    interpretation: fitted.text,
     ...ts !== void 0 ? { ts } : {},
     ...end !== void 0 ? { end_ts: normalizeEndTs(end) } : {},
     ...affects.length > 0 ? { affects } : {},
@@ -69979,7 +70161,9 @@ function mapEventToStake(brandSlug, event) {
       // A month-precision start is pinned to the first of the month above;
       // say so, so a reader never takes the 1st as the day it happened.
       ...dateKnown && isMonthPrecision(event.start) ? { date_precision: "month" } : {},
-      ...category === "other" && event.type !== "other" ? { local_type: event.type } : {}
+      ...category === "other" && event.type !== "other" ? { local_type: event.type } : {},
+      // The timeline holds a shortened copy; the full text stays in context.yaml.
+      ...fitted.shortened ? { interpretation_shortened: true, interpretation_full_chars: event.interpretation.length } : {}
     },
     idempotency_key: stakeIdempotencyKey(brandSlug, event.id)
   };
@@ -69991,9 +70175,6 @@ function dateOnlyPart(value) {
 function preflightEvent(event, seenIds) {
   if (seenIds.has(event.id)) {
     return `duplicate id '${event.id}' in structural_events; ids must be unique (both events would resolve to the same timeline record)`;
-  }
-  if (event.interpretation.length > MAX_INTERPRETATION_CHARS) {
-    return `interpretation is ${event.interpretation.length} characters; the limit is ${MAX_INTERPRETATION_CHARS}`;
   }
   const refs = (event.affects ?? []).map(mapAffectsRef).filter((r) => r !== null);
   if (refs.length > MAX_AFFECTS) {
@@ -71287,12 +71468,12 @@ init_schema();
 init_format_error();
 
 // src/lib/utils/set-nested.ts
-function setNested(obj2, path2, value) {
+function setNested(obj3, path2, value) {
   if (path2.length === 0) {
     throw new Error("Path cannot be empty.");
   }
   const keys = path2.split(".");
-  let current = obj2;
+  let current = obj3;
   for (let i = 0; i < keys.length - 1; i++) {
     const key = keys[i];
     const next = current[key];
@@ -71377,9 +71558,9 @@ function registerProfileCommands(program3) {
     }
   });
 }
-function emitError(err, json3) {
+function emitError(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify({ status: "error", message }, null, 2) + "\n"
     );
@@ -71421,8 +71602,8 @@ function notYetImplemented(command, args) {
 init_load2();
 
 // src/commands/_render-validation.ts
-function renderValidationResult(brandSlug, result, json3) {
-  if (json3) {
+function renderValidationResult(brandSlug, result, json4) {
+  if (json4) {
     if (result.ok) {
       process.stdout.write(
         JSON.stringify(
@@ -71576,8 +71757,8 @@ function summarizeMarketplaces(markets) {
   if (unique.size <= 3) return [...unique].sort().join(",");
   return `${unique.size} markets`;
 }
-function countBy(arr) {
-  return arr.reduce(
+function countBy(arr2) {
+  return arr2.reduce(
     (acc, v) => {
       acc[v] = (acc[v] ?? 0) + 1;
       return acc;
@@ -73159,7 +73340,7 @@ ${candidates}`
   const canonicalSlug = row.slug;
   const ctxResult = await validateBrandContext(canonicalSlug, args.dataDir);
   const context2 = ctxResult.ok ? ctxResult.context : null;
-  const { config: brandConfig } = await readBrandConfig(
+  const { config: brandConfig2 } = await readBrandConfig(
     canonicalSlug,
     args.dataDir
   );
@@ -73179,7 +73360,7 @@ ${candidates}`
   );
   blocks.push(
     renderScorecardRow(
-      buildScorecards({ row, context: context2, brandConfig, runs, isKey, framing })
+      buildScorecards({ row, context: context2, brandConfig: brandConfig2, runs, isKey, framing })
     )
   );
   if (context2) {
@@ -73198,7 +73379,7 @@ ${candidates}`
   blocks.push(
     renderCard({
       title: "Calibration",
-      body: renderCalibrationBody(brandConfig, args.slug)
+      body: renderCalibrationBody(brandConfig2, args.slug)
     })
   );
   blocks.push(
@@ -73331,8 +73512,8 @@ function renderContextBody(ctx, framing) {
   }
   return lines.length > 0 ? lines.join("\n") : `<p style="color: var(--rc-text-sub);">Context loaded but no rendered fields. Edit ${escapeHtml(contextPath("<slug>"))} to add posture, management, and accounts.</p>`;
 }
-function renderCalibrationBody(brandConfig, slug) {
-  const skillIds = Object.keys(brandConfig);
+function renderCalibrationBody(brandConfig2, slug) {
+  const skillIds = Object.keys(brandConfig2);
   if (skillIds.length === 0) {
     return `<p style="color: var(--rc-text-sub);">No skills calibrated yet. Run any skill \u2014 the confirmation prompt walks through tuning, then saves on confirm.</p>`;
   }
@@ -73351,7 +73532,7 @@ function renderCalibrationBody(brandConfig, slug) {
   ];
   const rows = skillIds.map((id) => ({
     skill_id: id,
-    field_count: Object.keys(brandConfig[id] ?? {}).length,
+    field_count: Object.keys(brandConfig2[id] ?? {}).length,
     edit: ""
   }));
   return renderTable(cols, rows);
@@ -75115,11 +75296,11 @@ var LIFECYCLE_NOTE_MAX = 280;
 function lifecycleStateOf(brand) {
   return brand?.lifecycle?.state === "retired" ? "retired" : "active";
 }
-function isRetiredBrand(brand) {
+function isRetiredBrand2(brand) {
   return lifecycleStateOf(brand) === "retired";
 }
 function retiredLifecycleOf(brand) {
-  return isRetiredBrand(brand) ? brand.lifecycle : null;
+  return isRetiredBrand2(brand) ? brand.lifecycle : null;
 }
 function findManifestBrand(brands, slug) {
   return brands.find((b) => b.brand_slug === slug);
@@ -75328,7 +75509,7 @@ async function maybeAutoSync(brandSlug, options = {}) {
       if (!isSafeBrandSlug(brandSlug)) {
         return { ran: false, reason: "skipped", detail: "not a valid brand slug" };
       }
-      if (!options.seedRetired && manifestResult.ok && isRetiredBrand(findManifestBrand(manifestResult.brands, brandSlug))) {
+      if (!options.seedRetired && manifestResult.ok && isRetiredBrand2(findManifestBrand(manifestResult.brands, brandSlug))) {
         return {
           ran: false,
           reason: "skipped",
@@ -75787,6 +75968,11 @@ var BRAND_FIELD_REGISTRY = {
   posture_multiplier: { contextPath: "posture.multiplier" },
   monthly_total_sales_target: { contextPath: "goals.monthly_total_sales_target" },
   quarterly_total_sales_target: { contextPath: "goals.quarterly_total_sales_target" },
+  // Context only, on purpose (mx-ops#656, #449 slice S1). The brain's
+  // seller.monthly_budget comes from the legacy seller.MonthlyBudget column,
+  // which nothing syncs any more, so it is never used as a pre-fill: an empty
+  // goals.monthly_budget shows as "not set yet", not a frozen legacy value.
+  monthly_budget: { contextPath: "goals.monthly_budget" },
   protected_terms: { contextPath: "negation.protected_terms" },
   lane_rules: { contextPath: "negation.lane_rules" },
   campaign_naming_pattern: { contextPath: "campaign_structure.naming_pattern" },
@@ -75796,7 +75982,6 @@ var BRAND_FIELD_REGISTRY = {
   // sources are label-aware (BRAIN-SELLER / BRAIN-HERO-SC / BRAIN-RECENT-
   // ACTIVITY carry no label param) — a bound brand's value is ALWAYS
   // account-wide (F2's explicit remediation list).
-  monthly_budget: { brainPath: "seller.monthly_budget", brainSource: "seller", brainQueryId: "account_wide" },
   recent_spend_30d: { brainPath: "recent_activity.spend_30d", brainSource: "recent_activity", brainQueryId: "account_wide" },
   recent_acos_30d: { brainPath: "recent_activity.acos_30d", brainSource: "recent_activity", brainQueryId: "account_wide" },
   // Same merged-source rule as sub_brands above: SC + VC both contribute.
@@ -75822,12 +76007,12 @@ function isPlaceholderDefault(fields, key) {
   return fields[key]?.source === "context" && fields.acos_target_source?.value === "default";
 }
 var PLACEHOLDER_NOTE = "placeholder default, not from your data: confirm it";
-function getByPath(obj2, path2) {
+function getByPath(obj3, path2) {
   return path2.split(".").reduce((acc, seg) => {
     if (acc == null || typeof acc !== "object") return void 0;
     const key = /^\d+$/.test(seg) ? Number(seg) : seg;
     return acc[key];
-  }, obj2);
+  }, obj3);
 }
 function isPresent(v) {
   if (v == null) return false;
@@ -76069,7 +76254,7 @@ async function fetchBrandBrain(opts) {
   );
   const scIds = brand.accounts.filter((a) => a.account_type === "SC").map((a) => a.seller_id);
   const vcIds = brand.accounts.filter((a) => a.account_type === "VC").map((a) => a.seller_id);
-  const pickChannelSeat = (ids) => heuristicSeatId != null && ids.includes(heuristicSeatId) ? heuristicSeatId : ids[0] ?? null;
+  const pickChannelSeat = (ids2) => heuristicSeatId != null && ids2.includes(heuristicSeatId) ? heuristicSeatId : ids2[0] ?? null;
   const scPrimary = pickChannelSeat(scIds);
   const vcPrimary = pickChannelSeat(vcIds);
   const brandTermsInput = await readBrandTermsInput(slug, dataDirOverride);
@@ -76608,8 +76793,8 @@ async function readStatusFile(slug, dataDirOverride) {
     return null;
   }
 }
-function renderFetchResult(slug, result, json3) {
-  if (json3) {
+function renderFetchResult(slug, result, json4) {
+  if (json4) {
     process.stdout.write(JSON.stringify({ slug, ...result }, null, 2) + "\n");
     return;
   }
@@ -77491,10 +77676,10 @@ function denormalizePercentForStorage(field, v) {
   }
   return v;
 }
-function getByPath2(obj2, path2) {
-  if (obj2 === null || obj2 === void 0) return void 0;
+function getByPath2(obj3, path2) {
+  if (obj3 === null || obj3 === void 0) return void 0;
   const parts = path2.split(".");
-  let cur = obj2;
+  let cur = obj3;
   for (const p of parts) {
     if (cur === null || cur === void 0 || typeof cur !== "object") {
       return void 0;
@@ -77532,9 +77717,9 @@ async function tryReadContextObject(brandSlug, dataDirOverride) {
     return null;
   }
 }
-async function writeContextFile(path2, obj2) {
+async function writeContextFile(path2, obj3) {
   await mkdir13(dirname17(path2), { recursive: true });
-  const yamlText = (0, import_yaml14.stringify)(obj2, { indent: 2, lineWidth: 0 });
+  const yamlText = (0, import_yaml14.stringify)(obj3, { indent: 2, lineWidth: 0 });
   const tmpPath = `${path2}.${process.pid}.tmp`;
   await writeFile13(tmpPath, yamlText, "utf-8");
   try {
@@ -77743,9 +77928,9 @@ function renderBrandConfigCard(payload) {
 }
 function renderFieldLine(state) {
   const idx = state._idx ?? 0;
-  const num4 = idx.toString().padStart(2, " ");
+  const num6 = idx.toString().padStart(2, " ");
   const label2 = humanLabel(state.field).padEnd(24);
-  return `  ${num4}. ${label2}  ${state.display}`;
+  return `  ${num6}. ${label2}  ${state.display}`;
 }
 function renderSourceHint(state) {
   switch (state.source) {
@@ -77786,8 +77971,8 @@ ${candidates}`
   }
   return null;
 }
-function emitError2(json3, message) {
-  if (json3) {
+function emitError2(json4, message) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify({ status: "error", message }, null, 2) + "\n"
     );
@@ -77922,22 +78107,22 @@ function computeAuditCoverage(context2, labels, now = /* @__PURE__ */ new Date()
     placeholder_count
   };
 }
-function resolveAuditPath(obj2, path2) {
-  if (obj2 === null || obj2 === void 0) return void 0;
+function resolveAuditPath(obj3, path2) {
+  if (obj3 === null || obj3 === void 0) return void 0;
   const arrayWildcard = path2.includes("[]");
   if (arrayWildcard) {
     const [head, tail] = path2.split("[]");
-    const arr = getNested(obj2, head.replace(/\.$/, ""));
-    if (!Array.isArray(arr)) return void 0;
-    if (!tail || tail === "") return arr;
-    return arr.map((el) => getNested(el, tail.replace(/^\./, "")));
+    const arr2 = getNested(obj3, head.replace(/\.$/, ""));
+    if (!Array.isArray(arr2)) return void 0;
+    if (!tail || tail === "") return arr2;
+    return arr2.map((el) => getNested(el, tail.replace(/^\./, "")));
   }
-  return getNested(obj2, path2);
+  return getNested(obj3, path2);
 }
-function getNested(obj2, path2) {
-  if (!path2) return obj2;
+function getNested(obj3, path2) {
+  if (!path2) return obj3;
   const parts = path2.split(".");
-  let cur = obj2;
+  let cur = obj3;
   for (const p of parts) {
     if (cur === null || cur === void 0 || typeof cur !== "object") {
       return void 0;
@@ -77958,12 +78143,12 @@ function isAuditMissing(value) {
   }
   return false;
 }
-function isStaleDate(value, now, days2 = 30) {
+function isStaleDate(value, now, days3 = 30) {
   try {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return false;
     const ageMs = now.getTime() - d.getTime();
-    return ageMs > days2 * 24 * 60 * 60 * 1e3;
+    return ageMs > days3 * 24 * 60 * 60 * 1e3;
   } catch {
     return false;
   }
@@ -79130,8 +79315,8 @@ async function openInBrowser2(path2) {
   } catch {
   }
 }
-function emitError3(json3, message) {
-  if (json3) {
+function emitError3(json4, message) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify({ status: "error", message }, null, 2) + "\n"
     );
@@ -79341,8 +79526,8 @@ ${candidates}`
   }
   return null;
 }
-function emitError4(json3, message) {
-  if (json3) {
+function emitError4(json4, message) {
+  if (json4) {
     process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
   } else {
     process.stderr.write(`error: ${message}
@@ -79370,11 +79555,11 @@ var CONFIG_MIGRATIONS = [
     type: "percent"
   }
 ];
-function getByPath3(obj2, path2) {
+function getByPath3(obj3, path2) {
   return path2.split(".").reduce((acc, seg) => {
     if (acc == null || typeof acc !== "object") return void 0;
     return acc[seg];
-  }, obj2);
+  }, obj3);
 }
 function normalizeForOcl(type, value) {
   if (type === "percent" && typeof value === "number") {
@@ -79926,7 +80111,7 @@ function utcDatePart(iso) {
   return iso.slice(0, 10);
 }
 function buildCoverageStakePayload(report) {
-  const day3 = utcDatePart(report.generated_at);
+  const day4 = utcDatePart(report.generated_at);
   const interpretation = summarizeCoverage(report).slice(0, MAX_INTERPRETATION_CHARS2);
   return {
     brand_slug: accountNamespaceSlug(report.seller_id),
@@ -79946,7 +80131,7 @@ function buildCoverageStakePayload(report) {
       match_rate: report.match.match_rate === null ? null : round24(report.match.match_rate),
       classification_proposal: report.classification.proposal
     },
-    idempotency_key: coverageIdempotencyKey(report.seller_id, day3)
+    idempotency_key: coverageIdempotencyKey(report.seller_id, day4)
   };
 }
 function round24(n) {
@@ -80653,9 +80838,9 @@ async function writeBindingBlock(slug, binding, dataDirOverride) {
   await pushAfterWrite(slug, { dataDirOverride });
   return { ok: true, detail: "binding written" };
 }
-async function writeYamlAtomic2(path2, obj2) {
+async function writeYamlAtomic2(path2, obj3) {
   await mkdir16(dirname20(path2), { recursive: true });
-  const yamlText = (0, import_yaml17.stringify)(obj2, { indent: 2, lineWidth: 0 });
+  const yamlText = (0, import_yaml17.stringify)(obj3, { indent: 2, lineWidth: 0 });
   const tmpPath = `${path2}.${process.pid}.${Date.now()}.tmp`;
   await writeFile16(tmpPath, yamlText, "utf-8");
   await rename14(tmpPath, path2);
@@ -80782,9 +80967,9 @@ async function unsetBindingBlock(slug, dataDirOverride) {
   await pushAfterWrite(slug, { dataDirOverride });
   return { ok: true, detail: "binding unset" };
 }
-async function writeYamlAtomic3(path2, obj2) {
+async function writeYamlAtomic3(path2, obj3) {
   await mkdir17(dirname21(path2), { recursive: true });
-  const yamlText = (0, import_yaml18.stringify)(obj2, { indent: 2, lineWidth: 0 });
+  const yamlText = (0, import_yaml18.stringify)(obj3, { indent: 2, lineWidth: 0 });
   const tmpPath = `${path2}.${process.pid}.${Date.now()}.tmp`;
   await writeFile17(tmpPath, yamlText, "utf-8");
   await rename15(tmpPath, path2);
@@ -81057,10 +81242,10 @@ function renderPlanItem(item) {
   } else {
     base2 = `  + "${item.label}": would create "${item.proposed_slug}"`;
   }
-  const money3 = item.economic_weight > 0 ? `      trailing 365d: ${fmtMoney(item.revenue_365d)} revenue, ${fmtMoney(item.spend_365d)} ad spend` : "      trailing 365d: no revenue or ad spend found";
+  const money4 = item.economic_weight > 0 ? `      trailing 365d: ${fmtMoney(item.revenue_365d)} revenue, ${fmtMoney(item.spend_365d)} ad spend` : "      trailing 365d: no revenue or ad spend found";
   const adsDetail = item.has_ads ? `${item.ads_campaign_count} campaign(s)` : item.spend_365d > 0 ? "no live campaigns (the spend above is historical)" : "no campaigns yet";
   const detail = `      retail: ${item.retail_units} unit(s) [${item.retail_source ?? "n/a"}]; ads: ${adsDetail}`;
-  const lines = [base2, money3, detail];
+  const lines = [base2, money4, detail];
   if (item.status === "flagged") {
     lines.push(`      why: ${item.flag_detail ?? item.lifecycle_reason}`);
     lines.push("      promote it anyway with --apply if that is wrong.");
@@ -81099,8 +81284,8 @@ Demotion preview for "${preview.slug}"`);
   lines.push("");
   return lines.join("\n");
 }
-function emitError5(json3, message) {
-  if (json3) {
+function emitError5(json4, message) {
+  if (json4) {
     process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
   } else {
     process.stderr.write(`error: ${message}
@@ -81286,6 +81471,9 @@ function retireLines(slug, readback, recordedAs, reason, note, localPath, localE
     );
     lines.push(
       "  - Run files (sidecars) stay on this computer only. They were never sent to MixShift."
+    );
+    lines.push(
+      "  - Its targets in context.yaml (ACoS, TACoS and revenue targets) stay as written. To clear them, set status: retired on each of its accounts; the brand then validates without targets, so you can remove them."
     );
   }
   lines.push("");
@@ -82690,8 +82878,8 @@ function isPlainObject2(value) {
 }
 function deepMerge(...objects) {
   const output = {};
-  for (const obj2 of objects) {
-    for (const [key, value] of Object.entries(obj2)) {
+  for (const obj3 of objects) {
+    for (const [key, value] of Object.entries(obj3)) {
       const prevValue = output[key];
       output[key] = isPlainObject2(prevValue) && isPlainObject2(value) ? deepMerge(prevValue, value) : value;
     }
@@ -84093,16 +84281,10 @@ var DEVICE_POLL_INTERVAL_MS = 3e3;
 var DEVICE_POLL_TIMEOUT_MS = 10 * 60 * 1e3;
 var HTTP_REQUEST_TIMEOUT_MS = 3e4;
 async function initDeviceFlow(opts) {
-  const personLabel = checkedPersonLabel(opts.personLabel);
   const apiBase = opts.apiBase ?? await resolveDefaultApiBase();
   const deviceLabel = opts.deviceLabel ?? hostname3();
   const clientId = resolveClientId(opts.clientId);
-  const init = await deviceInitFetch(
-    apiBase,
-    deviceLabel,
-    personLabel,
-    clientId
-  );
+  const init = await deviceInitFetch(apiBase, deviceLabel, clientId);
   const replaced = await recordIssuedDeviceCode(
     init.deviceCode,
     init.expiresAt,
@@ -84113,7 +84295,6 @@ async function initDeviceFlow(opts) {
     login_url: init.loginUrl,
     expires_at: init.expiresAt,
     api_base: apiBase,
-    ...personLabel ? { person_label: personLabel } : {},
     device_label: deviceLabel,
     client_id: clientId,
     ...replaced ? { superseded_earlier_code: true, notice: replacedCodeNotice(replaced) } : {}
@@ -84129,9 +84310,10 @@ async function pollDeviceFlow(opts) {
   const superseded = await findSupersededDeviceCode(opts.deviceCode, opts.dataDirOverride);
   const startedAt = Date.now();
   let firstAttempt = true;
+  const waitMs = pollIntervalMs;
   while (Date.now() - startedAt < maxWaitMs) {
     if (!firstAttempt) {
-      await new Promise((r) => setTimeout(r, pollIntervalMs));
+      await new Promise((r) => setTimeout(r, waitMs));
     }
     firstAttempt = false;
     const poll = await devicePoll(apiBase, opts.deviceCode);
@@ -84140,6 +84322,20 @@ async function pollDeviceFlow(opts) {
         state: "superseded",
         error: "device_code_superseded",
         message: supersededCodeMessage(superseded)
+      };
+    }
+    if (!poll.ok && poll.error === "not_a_member") {
+      return {
+        state: "not_a_member",
+        error: "not_a_member",
+        message: poll.message?.trim() ? poll.message : NOT_A_MEMBER_FALLBACK_MESSAGE
+      };
+    }
+    if (!poll.ok && poll.error === "sign_in_unavailable") {
+      return {
+        state: "unavailable",
+        error: "sign_in_unavailable",
+        message: SIGN_IN_UNAVAILABLE_MESSAGE
       };
     }
     if (!poll.ok) {
@@ -84152,7 +84348,6 @@ async function pollDeviceFlow(opts) {
     if (poll.state === "approved") {
       const resolved = {
         apiBase,
-        personLabel: opts.personLabel,
         deviceLabel,
         clientId,
         mode: "device",
@@ -84176,6 +84371,7 @@ async function pollDeviceFlow(opts) {
         clientId: poll.client_id ?? clientId,
         durationMs: Date.now() - startedAt
       };
+      const stamp = loginIdentityStamp(datahub.access_token);
       await track(
         {
           event_name: EventName.AuthLoginCompleted,
@@ -84187,7 +84383,8 @@ async function pollDeviceFlow(opts) {
             mode: "device",
             api_base: apiBase,
             client_id: clientId,
-            orchestration: "two_phase_chat"
+            orchestration: "two_phase_chat",
+            ...stamp
           }
         },
         opts.dataDirOverride
@@ -84196,7 +84393,8 @@ async function pollDeviceFlow(opts) {
         {
           event_name: EventName.UserIdentified,
           email: result.email,
-          person_label: result.personLabel
+          person_label: result.personLabel,
+          payload: { ...stamp }
         },
         opts.dataDirOverride
       );
@@ -84216,13 +84414,12 @@ async function pollDeviceFlow(opts) {
   }
   return { state: "pending" };
 }
-async function deviceInitFetch(apiBase, deviceLabel, personLabel, clientId) {
+async function deviceInitFetch(apiBase, deviceLabel, clientId) {
   const res = await fetch(`${apiBase}/auth/device/init`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       device_label: deviceLabel,
-      ...personLabel ? { actor_hint: personLabel } : {},
       client_id: clientId
     }),
     signal: AbortSignal.timeout(HTTP_REQUEST_TIMEOUT_MS)
@@ -84264,10 +84461,8 @@ var defaultOpenBrowser = async (url2) => {
 };
 async function runAuthLogin(opts) {
   const startedAt = Date.now();
-  const personLabel = checkedPersonLabel(opts.personLabel);
   const resolved = {
     apiBase: opts.apiBase ?? await resolveDefaultApiBase(),
-    personLabel,
     deviceLabel: opts.deviceLabel ?? hostname3(),
     clientId: resolveClientId(opts.clientId),
     mode: opts.mode ?? "auto",
@@ -84277,16 +84472,16 @@ async function runAuthLogin(opts) {
     openBrowser: opts.openBrowser ?? defaultOpenBrowser,
     pkceCallbackTimeoutMs: opts.pkceCallbackTimeoutMs ?? PKCE_CALLBACK_TIMEOUT_MS
   };
-  let result;
+  let signedIn;
   let chosenMode;
   let remoteSignal;
   const remote = resolved.mode === "auto" && !resolved.noFallback ? (opts.detectRemote ?? detectRemoteSession)() : { remote: false };
   if (resolved.mode === "pkce") {
     chosenMode = "pkce";
-    result = await runPkceLogin(resolved);
+    signedIn = await runPkceLogin(resolved);
   } else if (resolved.mode === "device") {
     chosenMode = "device";
-    result = await runDeviceLogin(resolved);
+    signedIn = await runDeviceLogin(resolved);
   } else if (remote.remote) {
     process.stderr.write(
       `
@@ -84295,11 +84490,11 @@ This looks like ${remote.reason ?? "a remote session"}, where your browser canno
     );
     chosenMode = "device";
     remoteSignal = remote.signal;
-    result = await runDeviceLogin(resolved);
+    signedIn = await runDeviceLogin(resolved);
   } else {
     try {
       chosenMode = "pkce";
-      result = await runPkceLogin(resolved);
+      signedIn = await runPkceLogin(resolved);
     } catch (err) {
       if (resolved.noFallback || !isPkceBrowserOpenError(err)) {
         throw err;
@@ -84312,10 +84507,12 @@ Browser didn't respond (${msg2}). Switching to device-code flow. Open the URL be
 `
       );
       chosenMode = "device";
-      result = await runDeviceLogin(resolved);
+      signedIn = await runDeviceLogin(resolved);
     }
   }
+  const { result } = signedIn;
   result.durationMs = Date.now() - startedAt;
+  const stamp = loginIdentityStamp(signedIn.accessToken);
   await track(
     {
       event_name: EventName.AuthLoginCompleted,
@@ -84327,7 +84524,8 @@ Browser didn't respond (${msg2}). Switching to device-code flow. Open the URL be
         mode: chosenMode,
         api_base: resolved.apiBase,
         client_id: resolved.clientId,
-        ...remoteSignal ? { remote_session: remoteSignal } : {}
+        ...remoteSignal ? { remote_session: remoteSignal } : {},
+        ...stamp
       }
     },
     resolved.dataDirOverride
@@ -84336,7 +84534,8 @@ Browser didn't respond (${msg2}). Switching to device-code flow. Open the URL be
     {
       event_name: EventName.UserIdentified,
       email: result.email,
-      person_label: result.personLabel
+      person_label: result.personLabel,
+      payload: { ...stamp }
     },
     resolved.dataDirOverride
   );
@@ -84385,14 +84584,17 @@ Opening MixShift sign-in in your browser. If it doesn't open automatically, visi
     await revokeReplacedSession(opts.dataDirOverride);
     await saveDatahub(datahub, opts.dataDirOverride);
     return {
-      ok: true,
-      mode: "pkce",
-      apiBase: opts.apiBase,
-      personLabel: datahub.person_label,
-      email: exchanged.email,
-      userId: exchanged.user_id,
-      clientId: exchanged.client_id ?? opts.clientId,
-      durationMs: 0
+      result: {
+        ok: true,
+        mode: "pkce",
+        apiBase: opts.apiBase,
+        personLabel: datahub.person_label,
+        email: exchanged.email,
+        userId: exchanged.user_id,
+        clientId: exchanged.client_id ?? opts.clientId,
+        durationMs: 0
+      },
+      accessToken: datahub.access_token
     };
   } finally {
     await closeServer(server);
@@ -84414,7 +84616,6 @@ function buildLoginUrl(opts, pkce, redirectUri) {
     challenge: pkce.challenge,
     state: pkce.state,
     device_label: opts.deviceLabel,
-    ...opts.personLabel ? { actor: opts.personLabel } : {},
     client_id: opts.clientId,
     redirect_uri: redirectUri
   });
@@ -84539,12 +84740,14 @@ async function exchangeAuthCode(apiBase, authCode, codeVerifier) {
   }
   return await res.json();
 }
+var NOT_A_MEMBER_FALLBACK_MESSAGE = "This team login can't finish sign-in on its own. Sign in with your own work account, or ask MixShift to add you to your organization.";
+var SIGN_IN_UNAVAILABLE_MESSAGE = "Sign-in is briefly unavailable and nothing was signed in. Try again in a minute.";
 function deviceLoginInstructions(loginUrl, code) {
   return `
 MixShift device-code login
   1. Open this URL in any browser:
      ${loginUrl}
-  2. Sign in with Google or Microsoft (or your team login).
+  2. Sign in as yourself with your Google or Microsoft work account.
   3. When the page asks for your code, type: ${code}
   4. This terminal continues automatically once you're done.
 
@@ -84565,6 +84768,14 @@ ${replacedCodeNotice(replaced)}
   while (Date.now() - startedAt < DEVICE_POLL_TIMEOUT_MS) {
     await new Promise((r) => setTimeout(r, DEVICE_POLL_INTERVAL_MS));
     const poll = await devicePoll(opts.apiBase, init.deviceCode);
+    if (!poll.ok && poll.error === "not_a_member") {
+      throw new Error(
+        poll.message?.trim() ? poll.message : NOT_A_MEMBER_FALLBACK_MESSAGE
+      );
+    }
+    if (!poll.ok && poll.error === "sign_in_unavailable") {
+      throw new Error(SIGN_IN_UNAVAILABLE_MESSAGE);
+    }
     if (!poll.ok) {
       throw new Error(`Device-code poll failed: ${poll.error}`);
     }
@@ -84574,14 +84785,17 @@ ${replacedCodeNotice(replaced)}
       await saveDatahub(datahub, opts.dataDirOverride);
       await forgetDeviceCodes(init.deviceCode, opts.dataDirOverride);
       return {
-        ok: true,
-        mode: "device",
-        apiBase: opts.apiBase,
-        personLabel: datahub.person_label,
-        email: poll.email,
-        userId: poll.user_id,
-        clientId: poll.client_id ?? opts.clientId,
-        durationMs: 0
+        result: {
+          ok: true,
+          mode: "device",
+          apiBase: opts.apiBase,
+          personLabel: datahub.person_label,
+          email: poll.email,
+          userId: poll.user_id,
+          clientId: poll.client_id ?? opts.clientId,
+          durationMs: 0
+        },
+        accessToken: datahub.access_token
       };
     }
   }
@@ -84593,9 +84807,9 @@ async function deviceInit(opts) {
   const res = await fetch(`${opts.apiBase}/auth/device/init`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    // No actor_hint (mx-ops#650): a self-typed address is never an auth input.
     body: JSON.stringify({
       device_label: opts.deviceLabel,
-      ...opts.personLabel ? { actor_hint: opts.personLabel } : {},
       client_id: opts.clientId
     }),
     signal: AbortSignal.timeout(HTTP_REQUEST_TIMEOUT_MS)
@@ -84619,7 +84833,8 @@ async function devicePoll(apiBase, deviceCode) {
   const looksJson = contentType.includes("json");
   if (looksJson) {
     try {
-      return await res.json();
+      const body = await res.json();
+      return body;
     } catch {
     }
   }
@@ -84640,7 +84855,7 @@ function toDatahubCreds(opts, resp) {
     refresh_expires_at: resp.refresh_expires_at,
     user_id: resp.user_id,
     email: resp.email,
-    person_label: signedInPersonLabel(resp.access_token, opts.personLabel, resp.email),
+    person_label: signedInPersonLabel(resp.access_token, resp.email),
     device_label: opts.deviceLabel,
     client_id: opts.clientId
   };
@@ -84697,23 +84912,15 @@ async function postLoginDiscoverBestEffort(dataDirOverride, email3, personLabel)
     );
   }
 }
-function signedInPersonLabel(accessToken, typed, loginEmail) {
-  const valid = (v) => !!v && datahubCredsSchema.shape.person_label.safeParse(v).success;
+function signedInPersonLabel(accessToken, loginEmail) {
   const actor = decodeAccessTokenClaims(accessToken).actor;
-  if (valid(actor)) return actor;
-  if (valid(typed)) return typed;
+  if (actor && datahubCredsSchema.shape.person_label.safeParse(actor).success) return actor;
   return loginEmail;
 }
-function checkedPersonLabel(raw) {
-  const v = raw?.trim();
-  if (!v) return void 0;
-  if (!isLikelyEmail(v)) {
-    throw new Error(`--person-label must be an email address (got "${v}").`);
-  }
-  return v;
-}
-function isLikelyEmail(s) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+function loginIdentityStamp(accessToken) {
+  const claims = decodeAccessTokenClaims(accessToken);
+  const identity_source = claims.actor === void 0 ? "stored_label" : claims.idv === "member" ? "member_sign_in" : "shared_login";
+  return { identity_source, org_id: claims.org_claim ?? null };
 }
 var PkceBrowserOpenError = class extends Error {
   constructor(msg2) {
@@ -84788,13 +84995,13 @@ async function getJson(url2, token, fetchImpl, timeoutMs) {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
     signal: AbortSignal.timeout(timeoutMs)
   });
-  let json3 = null;
+  let json4 = null;
   try {
-    json3 = await res.json();
+    json4 = await res.json();
   } catch {
-    json3 = null;
+    json4 = null;
   }
-  return { status: res.status, json: json3 };
+  return { status: res.status, json: json4 };
 }
 function parseIdentity(me, manifest) {
   const m = me && typeof me === "object" ? me : {};
@@ -84900,15 +85107,15 @@ async function exchangeSetupCode(apiBase, setupCode, fetchImpl = fetch) {
       `/oauth/service-setup/exchange returned HTTP ${res.status}: ${body.slice(0, 300)}`
     );
   }
-  const json3 = await res.json();
-  if (!json3.client_id || !json3.client_secret) {
+  const json4 = await res.json();
+  if (!json4.client_id || !json4.client_secret) {
     throw new Error("Exchange succeeded but the response carried no credential.");
   }
   return {
-    client_id: json3.client_id,
-    client_secret: json3.client_secret,
-    ...json3.label ? { label: json3.label } : {},
-    ...json3.scopes ? { scopes: json3.scopes } : {}
+    client_id: json4.client_id,
+    client_secret: json4.client_secret,
+    ...json4.label ? { label: json4.label } : {},
+    ...json4.scopes ? { scopes: json4.scopes } : {}
   };
 }
 
@@ -84920,6 +85127,13 @@ init_local();
 init_classify();
 init_api_base();
 init_deadline();
+var PERSON_LABEL_IGNORED_NOTE = "note: --person-label is ignored. Who you are comes from the sign-in itself (your own Google or Microsoft work account), never from a typed address.\n";
+function ignoredPersonLabelOption() {
+  return new Option("--person-label <email>", "Ignored; kept so older scripts do not fail.").hideHelp();
+}
+function noteIgnoredPersonLabel(value) {
+  if (value !== void 0) process.stderr.write(PERSON_LABEL_IGNORED_NOTE);
+}
 function registerAuthCommands(program3) {
   const auth = program3.command("auth").description(
     "Authenticate against the MixShift warehouse. Two flows: `login` (recommended) for the token-based mx-legacy-auth path, or `setup` for the legacy raw-MySQL path."
@@ -85102,10 +85316,7 @@ Or in chat: "I manage <brand1>, <brand2>, <brand3>, ..."
 function registerLoginSubcommand(auth) {
   auth.command("login").description(
     'Sign in to the MixShift warehouse via the mx-legacy-auth MCP service. On your own computer it opens a browser (PKCE) and waits up to 5 minutes for it. In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork, SSH, no display) your browser cannot reach this machine, so it gives you a link and a code (device-code) instead. In chat, say "sign in to MixShift": the agent gets the link and code for you, you open the link and enter the code. Recommended over `auth setup` for new installs \u2014 no IP whitelist, no raw MySQL credentials.'
-  ).option(
-    "--person-label <email>",
-    'Optional. Your work email, to pre-fill the sign-in page. Not needed: on the page you choose "Sign in with Google" or "Sign in with Microsoft" and the sign-in itself proves who you are; a shared team login asks for your work email there.'
-  ).option(
+  ).addOption(ignoredPersonLabelOption()).option(
     "--device-label <label>",
     "Friendly device name shown on the login confirmation page (default: this machine's hostname)."
   ).option(
@@ -85128,8 +85339,8 @@ function registerLoginSubcommand(auth) {
     await track({ event_name: EventName.AuthStarted }, root.dataDir);
     try {
       const mode = parseLoginMode(opts.mode);
+      noteIgnoredPersonLabel(opts.personLabel);
       const result = await runAuthLogin({
-        personLabel: opts.personLabel,
         deviceLabel: opts.deviceLabel,
         clientId: opts.clientId,
         apiBase: opts.apiBase,
@@ -85186,7 +85397,7 @@ async function computeOrgAwareness(dataDirOverride) {
     );
     if (localBrands === DEADLINE) return void 0;
     const localSlugs = new Set(localBrands);
-    const orgSlugs = manifest.brands.filter((b) => !isRetiredBrand(b)).map((b) => b.brand_slug);
+    const orgSlugs = manifest.brands.filter((b) => !isRetiredBrand2(b)).map((b) => b.brand_slug);
     const retired = manifest.brands.length - orgSlugs.length;
     return {
       total: orgSlugs.length,
@@ -85201,8 +85412,8 @@ function orgAwarenessLine(org) {
   const retired = org.retired ? ` (${org.retired} more retired)` : "";
   return `Your org has ${org.total} brands set up${retired}. ${org.not_local} not yet on this machine.`;
 }
-function renderLoginResult(result, json3, org) {
-  if (json3) {
+function renderLoginResult(result, json4, org) {
+  if (json4) {
     const out2 = { ...result };
     if (org) out2.org_brands = org;
     process.stdout.write(JSON.stringify(out2, null, 2) + "\n");
@@ -85430,14 +85641,11 @@ function registerStatusSubcommand(auth) {
 function registerDeviceInitSubcommand(auth) {
   auth.command("device-init").description(
     "Initialize a device-code sign-in flow (a link plus a code; works in remote and cloud sessions). Returns {device_code, login_url, expires_at} as JSON and exits immediately. The chat skill orchestrates the wait via `auth device-poll`. Run it once per sign-in: a new run replaces a code from this machine that is still waiting, and the JSON then carries superseded_earlier_code: true and a `notice` to relay (use the new link; say so if sign-in already finished on the earlier one). Humans should use `auth login` instead."
-  ).option(
-    "--person-label <email>",
-    "Optional. Your work email, to pre-fill the sign-in page. Not needed: a Google or Microsoft sign-in proves who you are on the page, and a shared team login asks for your work email there."
-  ).option("--device-label <label>", "Device hostname-style label.").option("--client-id <slug>", "Surface-attribution client_id.").option("--api-base <url>", "mx-legacy-auth service URL.").action(async (opts, cmd) => {
+  ).addOption(ignoredPersonLabelOption()).option("--device-label <label>", "Device hostname-style label.").option("--client-id <slug>", "Surface-attribution client_id.").option("--api-base <url>", "mx-legacy-auth service URL.").action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
     try {
+      noteIgnoredPersonLabel(opts.personLabel);
       const result = await initDeviceFlow({
-        personLabel: opts.personLabel,
         deviceLabel: opts.deviceLabel,
         clientId: opts.clientId,
         apiBase: opts.apiBase,
@@ -85460,11 +85668,8 @@ function registerDeviceInitSubcommand(auth) {
 }
 function registerDevicePollSubcommand(auth) {
   auth.command("device-poll <deviceCode>").description(
-    "Poll a device-code sign-in flow for up to --max-wait-ms (default 30s). Returns {state, result?} as JSON, state one of pending, approved, expired (timed out or no longer known to the service) or superseded (a later device-init on this machine replaced this code); expired and superseded carry a plain `message` saying what to do. On approved, persists tokens + runs post-login discovery. Used by the chat skill after the user completes sign-in in their browser."
-  ).option(
-    "--person-label <email>",
-    "Optional; the same value given to device-init, if any. Who you are comes from the sign-in itself."
-  ).option("--device-label <label>", "Device label (match device-init).").option("--client-id <slug>", "client_id (match device-init).").option("--api-base <url>", "mx-legacy-auth service URL.").option(
+    "Poll a device-code sign-in flow for up to --max-wait-ms (default 30s). Returns {state, result?} as JSON, state one of pending, approved, expired (timed out or no longer known to the service) or superseded (a later device-init on this machine replaced this code), not_a_member (the organization will not let this login finish sign-in on its own: stop and relay `message`) or unavailable (the service could not check the organization; start a new sign-in in a minute). All but pending and approved carry a plain `message` saying what to do. On approved, persists tokens + runs post-login discovery. Used by the chat skill after the user completes sign-in in their browser."
+  ).addOption(ignoredPersonLabelOption()).option("--device-label <label>", "Device label (match device-init).").option("--client-id <slug>", "client_id (match device-init).").option("--api-base <url>", "mx-legacy-auth service URL.").option(
     "--max-wait-ms <ms>",
     "Maximum wall-clock time to keep polling before returning pending.",
     "30000"
@@ -85478,9 +85683,9 @@ function registerDevicePollSubcommand(auth) {
             `--max-wait-ms must be an integer >= 1000 (got "${opts.maxWaitMs}").`
           );
         }
+        noteIgnoredPersonLabel(opts.personLabel);
         const result = await pollDeviceFlow({
           deviceCode,
-          personLabel: opts.personLabel,
           deviceLabel: opts.deviceLabel,
           clientId: opts.clientId,
           apiBase: opts.apiBase,
@@ -85543,11 +85748,11 @@ async function loadInputsFromFile(path2, opts) {
   if (typeof parsed !== "object" || parsed === null) {
     throw new Error(`${path2} must be an object with email + mysql fields.`);
   }
-  const obj2 = parsed;
-  if (typeof obj2.email !== "string") {
+  const obj3 = parsed;
+  if (typeof obj3.email !== "string") {
     throw new Error(`${path2} is missing a top-level "email" string.`);
   }
-  const mysqlInput = obj2.mysql ?? {};
+  const mysqlInput = obj3.mysql ?? {};
   if (opts.passwordFile && mysqlInput.password === void 0) {
     mysqlInput.password = "";
   }
@@ -85558,7 +85763,7 @@ async function loadInputsFromFile(path2, opts) {
     );
   }
   return {
-    email: obj2.email,
+    email: obj3.email,
     mysql: mysqlParse.data,
     auto_request_whitelist: opts.requestWhitelist,
     skip_connection_test: opts.skipConnectionTest
@@ -85633,8 +85838,8 @@ For scripted / CI use, pass --from-file <path> with a YAML/JSON file containing 
     skip_connection_test: opts.skipConnectionTest
   };
 }
-function renderResult(result, json3) {
-  if (json3) {
+function renderResult(result, json4) {
+  if (json4) {
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     return;
   }
@@ -85923,9 +86128,9 @@ function isoToDate(s) {
 function isoFromDate(d) {
   return d.toISOString().slice(0, 10);
 }
-function addDays(d, days2) {
+function addDays(d, days3) {
   const out2 = new Date(d.getTime());
-  out2.setUTCDate(out2.getUTCDate() + days2);
+  out2.setUTCDate(out2.getUTCDate() + days3);
   return out2;
 }
 function addMonths(d, months) {
@@ -85942,9 +86147,9 @@ function lastOfMonth(d) {
   const next = addMonths(firstOfMonth(d), 1);
   return addDays(next, -1);
 }
-function readNumberFromUnknownObject(obj2, key, fallback) {
-  if (typeof obj2 !== "object" || obj2 === null) return fallback;
-  const value = obj2[key];
+function readNumberFromUnknownObject(obj3, key, fallback) {
+  if (typeof obj3 !== "object" || obj3 === null) return fallback;
+  const value = obj3[key];
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
@@ -85964,9 +86169,9 @@ var UnsafeLabelError = class extends Error {
     this.name = "UnsafeLabelError";
   }
 };
-function assertCampaignIds(ids, label2) {
+function assertCampaignIds(ids2, label2) {
   const out2 = [];
-  for (const raw of ids) {
+  for (const raw of ids2) {
     const n = typeof raw === "number" ? raw : Number(raw);
     if (!Number.isInteger(n) || n <= 0 || !Number.isSafeInteger(n)) {
       throw new UnsafeLabelError(`${label2} -> campaign id ${String(raw)}`);
@@ -85977,10 +86182,10 @@ function assertCampaignIds(ids, label2) {
 }
 function buildGroupingExpression(map2, column, tableAlias = "c") {
   if (!map2) return null;
-  const entries = Object.entries(map2.buckets ?? {}).filter(([, ids]) => ids?.length);
+  const entries = Object.entries(map2.buckets ?? {}).filter(([, ids2]) => ids2?.length);
   if (entries.length === 0) return null;
   assertIdentifier(column, tableAlias);
-  const totalIds = entries.reduce((n, [, ids]) => n + ids.length, 0);
+  const totalIds = entries.reduce((n, [, ids2]) => n + ids2.length, 0);
   if (totalIds > MAX_MAPPED_CAMPAIGNS) {
     throw new UnsafeLabelError(
       `${totalIds} campaign ids across ${entries.length} buckets (limit ${MAX_MAPPED_CAMPAIGNS})`
@@ -85989,9 +86194,9 @@ function buildGroupingExpression(map2, column, tableAlias = "c") {
   const raw = `NULLIF(${tableAlias}.${column}, '')`;
   const whens = [];
   const claimed = /* @__PURE__ */ new Map();
-  for (const [label2, ids] of entries) {
+  for (const [label2, ids2] of entries) {
     if (!SAFE_LABEL.test(label2)) throw new UnsafeLabelError(label2);
-    const safeIds = assertCampaignIds(ids, label2);
+    const safeIds = assertCampaignIds(ids2, label2);
     for (const id of safeIds) {
       const prior = claimed.get(id);
       if (prior && prior !== label2) {
@@ -86027,6 +86232,38 @@ function assertIdentifier(...names) {
   for (const n of names) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) throw new UnsafeLabelError(n);
   }
+}
+
+// src/lib/binding/brand-sales.ts
+var BRAND_SALES_QUERY_IDS = /* @__PURE__ */ new Set([
+  "LIB-BRAND-SALES-01",
+  "LIB-BRAND-SALES-02"
+]);
+var BRAND_SALES_RETAIL_SOURCE = "mws_items.Brand";
+var BRAND_SALES_ADS_SOURCE = "campaign.Brand";
+function brandSalesLabels(binding) {
+  const retail = binding?.retail_label;
+  if (!retail?.value || retail.source !== BRAND_SALES_RETAIL_SOURCE) return null;
+  const ads = binding?.ads_label;
+  return {
+    retail_brand_label: retail.value,
+    ads_brand_label: ads?.value && ads.source === BRAND_SALES_ADS_SOURCE ? ads.value : null
+  };
+}
+function brandSalesParams(queryId, binding, standard) {
+  if (!BRAND_SALES_QUERY_IDS.has(queryId)) return null;
+  const labels = brandSalesLabels(binding);
+  if (!labels) return null;
+  const out2 = { ...labels };
+  if (queryId === "LIB-BRAND-SALES-01" && typeof standard.yesterday === "string") {
+    out2.start_date = shiftIsoDate(standard.yesterday, -30);
+  }
+  return out2;
+}
+function shiftIsoDate(iso, days3) {
+  const d = /* @__PURE__ */ new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days3);
+  return d.toISOString().slice(0, 10);
 }
 
 // src/lib/prefetch/artifacts.ts
@@ -86209,6 +86446,10 @@ async function runPrefetch(opts) {
   const binding = context2.binding ?? null;
   const lensDecisions = [];
   const paramsFor = (id) => {
+    if (BRAND_SALES_QUERY_IDS.has(id)) {
+      const extra = brandSalesParams(id, binding, params);
+      return extra ? { ...params, ...extra } : params;
+    }
     const lens = lensFor(id, binding);
     if (!lens) return params;
     lensDecisions.push(lens.decision);
@@ -86237,9 +86478,9 @@ async function runPrefetch(opts) {
   const queryOutputs = [];
   const perQueryResults = [];
   const lensOutcomeByQueryId = /* @__PURE__ */ new Map();
-  for (const round of rounds) {
+  for (const round3 of rounds) {
     const settled2 = await Promise.all(
-      round.parallel.map(
+      round3.parallel.map(
         (id) => executeOne(id, paramsFor(id), opts.dataDirOverride, derivedByQueryId.get(id)).catch((err) => {
           if (err instanceof MissingParamsError) {
             return {
@@ -86484,8 +86725,8 @@ function parseParamOverrides(pairs) {
   return out2;
 }
 var ALL_EMPTY_REASON = "Nothing to analyze: stop and tell the user this pull found no data before any analysis. Check, in order: the brand and account are right; the date window covers days with activity (try a wider --param lookback_days); the data source is activated and has been pulled for this account; the account type carries this data (e.g. Seller vs Vendor). If all hold, the account genuinely has no rows for this window.";
-function renderResult2(result, json3) {
-  if (json3) {
+function renderResult2(result, json4) {
+  if (json4) {
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     return;
   }
@@ -87014,8 +87255,8 @@ function formatDate2(d) {
   if (!Number.isFinite(d.getTime())) return "";
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const day3 = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${day3}`;
+  const day4 = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day4}`;
 }
 
 // src/lib/output/csv-file-sink.ts
@@ -87142,10 +87383,10 @@ init_query_runner();
 async function exportTable(opts) {
   const metadata = await describeTable(opts.table);
   const tableRef = "`" + opts.table.replace(/`/g, "") + "`";
-  const where = [];
+  const where2 = [];
   const params = [];
   if (opts.sellerId !== void 0) {
-    where.push("SellerID = ?");
+    where2.push("SellerID = ?");
     params.push(opts.sellerId);
   } else if (metadata?.requires_seller_id) {
     return synthFailure(
@@ -87162,15 +87403,15 @@ async function exportTable(opts) {
       );
     }
     if (opts.startDate) {
-      where.push(`\`${dateCol}\` >= ?`);
+      where2.push(`\`${dateCol}\` >= ?`);
       params.push(opts.startDate);
     }
     if (opts.endDate) {
-      where.push(`\`${dateCol}\` <= ?`);
+      where2.push(`\`${dateCol}\` <= ?`);
       params.push(opts.endDate);
     }
   }
-  const whereClause = where.length > 0 ? ` WHERE ${where.join(" AND ")}` : "";
+  const whereClause = where2.length > 0 ? ` WHERE ${where2.join(" AND ")}` : "";
   const limitClause = opts.maxRows ? ` LIMIT ${Number(opts.maxRows)}` : "";
   const sql = `SELECT * FROM ${tableRef}${whereClause}${limitClause}`;
   let displaySql = sql;
@@ -87467,10 +87708,10 @@ Rerun the same command with --legacy-seller-id ${trimmed} in place of ${flag} ${
   };
 }
 var MERCHANT_TOKEN_SELLER_ID_HELP = "AmazonSellerID (merchant token) from `amazon merchants` (NOT the numeric warehouse id; that goes in --legacy-seller-id)";
-function correctedKeyValueFlags(flag, json3) {
+function correctedKeyValueFlags(flag, json4) {
   let parsed;
   try {
-    parsed = JSON.parse(json3);
+    parsed = JSON.parse(json4);
   } catch {
     return null;
   }
@@ -87848,22 +88089,22 @@ function formatCellForMd(v) {
     const d = v;
     const y = d.getUTCFullYear();
     const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-    const day3 = String(d.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${day3}`;
+    const day4 = String(d.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${day4}`;
   }
   const s = String(v);
   return s.replace(/\|/g, "\\|");
 }
-function emitQueryFailure(failure3, json3, partialPath) {
+function emitQueryFailure(failure4, json4, partialPath) {
   const incomplete = partialPath !== void 0;
-  if (json3) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify(
         {
           status: "error",
-          failure_kind: failure3.kind,
-          table_name: failure3.table_name,
-          message: failure3.friendly,
+          failure_kind: failure4.kind,
+          table_name: failure4.table_name,
+          message: failure4.friendly,
           ...incomplete ? { incomplete: true } : {},
           ...partialPath ? { partial_path: partialPath } : {}
         },
@@ -87873,7 +88114,7 @@ function emitQueryFailure(failure3, json3, partialPath) {
     );
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
     if (incomplete) {
       process.stderr.write(
@@ -87883,7 +88124,7 @@ function emitQueryFailure(failure3, json3, partialPath) {
       );
     }
   }
-  process.exitCode = handleAccessDeniedExit(failure3.kind);
+  process.exitCode = handleAccessDeniedExit(failure4.kind);
 }
 function progressReporter(sink) {
   let last = 0;
@@ -87896,7 +88137,7 @@ function progressReporter(sink) {
     }
   };
 }
-async function runQueryToFile(sql, outPath, json3, dataDir, columnCheck = true) {
+async function runQueryToFile(sql, outPath, json4, dataDir, columnCheck = true) {
   const sink = createCsvFileSink(outPath);
   const report = progressReporter(sink);
   let streamed;
@@ -87915,21 +88156,21 @@ async function runQueryToFile(sql, outPath, json3, dataDir, columnCheck = true) 
     const message = err instanceof Error ? err.message : String(err);
     emitQueryFailure(
       { kind: "unknown", friendly: `Write failed: ${message}` },
-      json3,
+      json4,
       partial2
     );
     return;
   }
   if (!streamed.ok) {
     const partial2 = await sink.finalizePartial();
-    emitQueryFailure(streamed.failure, json3, partial2);
+    emitQueryFailure(streamed.failure, json4, partial2);
     return;
   }
   if (!sink.opened()) await sink.ensureFile();
   await sink.close();
   const orderNote = streamed.outputOrderPositional ? " Rows are ordered by column position (the query ORDER BY could not be preserved across pages); the row SET is complete and correct." : "";
   const boundaryNote = streamed.boundaryTiesMayVary ? " This query uses ORDER BY with a LIMIT; rows tied exactly at the LIMIT boundary can differ between runs (that is inherent to ORDER BY with LIMIT, not the paging)." : "";
-  if (json3) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify(
         {
@@ -87955,7 +88196,7 @@ async function runQueryToFile(sql, outPath, json3, dataDir, columnCheck = true) 
     );
   }
 }
-async function runQueryInlineOrTemp(sql, json3, dataDir, ceiling = {}, columnCheck = true) {
+async function runQueryInlineOrTemp(sql, json4, dataDir, ceiling = {}, columnCheck = true) {
   const bufferFirst = [];
   const state = { sink: null, tempPath: "" };
   let report = () => {
@@ -87991,14 +88232,14 @@ async function runQueryInlineOrTemp(sql, json3, dataDir, ceiling = {}, columnChe
     const message = err instanceof Error ? err.message : String(err);
     emitQueryFailure(
       { kind: "unknown", friendly: `Write failed: ${message}` },
-      json3,
+      json4,
       state.sink ? partial2 : void 0
     );
     return;
   }
   if (!streamed.ok) {
     const partial2 = state.sink ? await state.sink.finalizePartial() : null;
-    emitQueryFailure(streamed.failure, json3, state.sink ? partial2 : void 0);
+    emitQueryFailure(streamed.failure, json4, state.sink ? partial2 : void 0);
     return;
   }
   if (streamed.paginated) {
@@ -88011,7 +88252,7 @@ async function runQueryInlineOrTemp(sql, json3, dataDir, ceiling = {}, columnChe
     await s.close();
     const orderNote = streamed.outputOrderPositional ? " Rows are ordered by column position (the query ORDER BY could not be preserved across pages); the row SET is complete and correct." : "";
     const boundaryNote = streamed.boundaryTiesMayVary ? " This query uses ORDER BY with a LIMIT; rows tied exactly at the LIMIT boundary can differ between runs (that is inherent to ORDER BY with LIMIT, not the paging)." : "";
-    if (json3) {
+    if (json4) {
       process.stdout.write(
         JSON.stringify(
           {
@@ -88042,7 +88283,7 @@ async function runQueryInlineOrTemp(sql, json3, dataDir, ceiling = {}, columnChe
   }
   const plan = planInlineDelivery(bufferFirst, ceiling);
   if (plan.mode === "inline") {
-    if (json3) {
+    if (json4) {
       process.stdout.write(
         JSON.stringify(
           { status: "ok", row_count: streamed.rowCount, duration_ms: streamed.durationMs, rows: bufferFirst },
@@ -88065,11 +88306,11 @@ async function runQueryInlineOrTemp(sql, json3, dataDir, ceiling = {}, columnChe
   } catch (err) {
     const partial2 = await sink.finalizePartial();
     const message = err instanceof Error ? err.message : String(err);
-    emitQueryFailure({ kind: "unknown", friendly: `Write failed: ${message}` }, json3, partial2);
+    emitQueryFailure({ kind: "unknown", friendly: `Write failed: ${message}` }, json4, partial2);
     return;
   }
   const reasonNote = plan.reason === "byte_ceiling" ? `the result is wide/heavy (over ${Math.round(INLINE_BYTE_CEILING / 1024)} KB serialized)` : `the result has more than ${plan.rowCeiling} rows`;
-  if (json3) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify(
         {
@@ -88105,9 +88346,9 @@ function handleAccessDeniedExit(kind) {
   if (kind === "access_denied_table") return 4;
   return 1;
 }
-function emitError6(err, json3) {
+function emitError6(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify({ status: "error", message }, null, 2) + "\n"
     );
@@ -88354,9 +88595,9 @@ async function checkForUpdate(opts = {}) {
   let latest = cached5?.latest_version ?? null;
   let fetched = false;
   if (!cacheFresh) {
-    const fresh = await fetchLatestVersion();
-    if (fresh !== null) {
-      latest = fresh;
+    const fresh2 = await fetchLatestVersion();
+    if (fresh2 !== null) {
+      latest = fresh2;
       fetched = true;
       try {
         await mkdir23(dirname28(cachePath2), { recursive: true });
@@ -88365,7 +88606,7 @@ async function checkForUpdate(opts = {}) {
           JSON.stringify(
             {
               checked_at: new Date(now).toISOString(),
-              latest_version: fresh
+              latest_version: fresh2
             },
             null,
             2
@@ -88626,10 +88867,9 @@ function renderWelcome(args) {
   lines.push("\u2501\u2501 Step 1 \u2014 Sign in to MixShift \u2501\u2501");
   lines.push("");
   lines.push("  Sign in so the plugin can read your Amazon ads + retail data.");
-  lines.push("  You'll need your MixShift account. If your organization uses member");
-  lines.push('  sign-in, choose "Sign in with Google" or "Sign in with Microsoft"');
-  lines.push('  (whichever it uses), or "Continue as <you>" when already signed in on');
-  lines.push("  the web; otherwise use your team login as before.");
+  lines.push('  Sign in as yourself: choose "Sign in with Google" or "Sign in with');
+  lines.push('  Microsoft" (whichever your organization uses) with your own work');
+  lines.push('  account, or "Continue as <you>" when already signed in on the web.');
   lines.push("  Your credentials stay in your browser; the plugin only holds a token after.");
   lines.push("");
   for (const l of NO_ACCOUNT_TERMINAL.trimEnd().split("\n")) {
@@ -88799,7 +89039,7 @@ function renderWelcomeChat(args) {
   lines.push("### Step 1 \u2014 Sign in to MixShift");
   lines.push("");
   lines.push(
-    `Sign in so the plugin can read your Amazon ads + retail data. You'll need your MixShift account. If your organization uses member sign-in, choose "Sign in with Google" or "Sign in with Microsoft" (whichever it uses), or "Continue as <you>" when already signed in on the web; otherwise use your team login as before. Your credentials stay in your browser; the plugin only holds a token after.`
+    'Sign in so the plugin can read your Amazon ads + retail data. Sign in as yourself: choose "Sign in with Google" or "Sign in with Microsoft" (whichever your organization uses) with your own work account, or "Continue as <you>" when already signed in on the web. Your credentials stay in your browser; the plugin only holds a token after.'
   );
   lines.push("");
   lines.push(NO_ACCOUNT_CHAT);
@@ -90425,11 +90665,11 @@ function ackMatches(raw, values) {
 // src/lib/calibration/confirm-flow.ts
 async function prepareConfirmation(opts) {
   const { brandSlug, brandName, skillId, manifest, dataDirOverride } = opts;
-  const { config: brandConfig } = await readBrandConfig(
+  const { config: brandConfig2 } = await readBrandConfig(
     brandSlug,
     dataDirOverride
   );
-  const storedBlock = brandConfig[skillId];
+  const storedBlock = brandConfig2[skillId];
   const view = buildSkillConfigView(storedBlock, manifest);
   const ctx = await tryReadContext(brandSlug, dataDirOverride);
   const brandFields = await resolveBrandFields(brandSlug, dataDirOverride);
@@ -90762,8 +91002,8 @@ async function saveThresholdAck(payload, check2, dataDirOverride) {
 }
 function accountWideFieldsResult(payload, decision) {
   const editedKeys = decision.action === "edit" && decision.edits !== null && typeof decision.edits === "object" && !Array.isArray(decision.edits) ? new Set(Object.keys(decision.edits)) : /* @__PURE__ */ new Set();
-  const ids = payload.fields.filter((e) => e.account_wide && !editedKeys.has(e.field.id)).map((e) => e.field.id);
-  return ids.length > 0 ? { account_wide_fields: ids } : {};
+  const ids2 = payload.fields.filter((e) => e.account_wide && !editedKeys.has(e.field.id)).map((e) => e.field.id);
+  return ids2.length > 0 ? { account_wide_fields: ids2 } : {};
 }
 var CAPTURE_PRIORITY = {
   missing_required: 3,
@@ -90833,10 +91073,10 @@ function humanizeFieldId(id) {
 function stripContextPrefix(seedPath) {
   return seedPath.replace(/^context\./, "");
 }
-function getByPath4(obj2, path2) {
-  if (obj2 === null || obj2 === void 0) return void 0;
+function getByPath4(obj3, path2) {
+  if (obj3 === null || obj3 === void 0) return void 0;
   const parts = path2.split(".");
-  let cur = obj2;
+  let cur = obj3;
   for (const p of parts) {
     if (cur === null || cur === void 0 || typeof cur !== "object") {
       return void 0;
@@ -90964,10 +91204,10 @@ function renderCaptureNudge(candidates, brandName) {
   return lines.join("\n");
 }
 function renderFieldLine2(entry, labelWidth) {
-  const num4 = entryIndex(entry).toString().padStart(2, " ");
+  const num6 = entryIndex(entry).toString().padStart(2, " ");
   const label2 = humanLabel2(entry.field).padEnd(labelWidth);
   const value = entry.display;
-  return `  ${num4}. ${label2}  ${value}`;
+  return `  ${num6}. ${label2}  ${value}`;
 }
 function renderSourceHint2(entry) {
   switch (entry.source) {
@@ -91550,9 +91790,9 @@ async function readJsonIfExists(path2) {
     throw err;
   }
 }
-function extractRows(obj2) {
-  if (obj2 === null || typeof obj2 !== "object") return [];
-  const rows = obj2.rows;
+function extractRows(obj3) {
+  if (obj3 === null || typeof obj3 !== "object") return [];
+  const rows = obj3.rows;
   if (!Array.isArray(rows)) return [];
   return rows.filter(
     (r) => r !== null && typeof r === "object" && !Array.isArray(r)
@@ -91574,8 +91814,8 @@ function stableRowId(row) {
   }
   return null;
 }
-function emitError8(json3, message) {
-  if (json3) {
+function emitError8(json4, message) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify({ status: "error", message }, null, 2) + "\n"
     );
@@ -91748,9 +91988,9 @@ function mergeSqpDocuments(docs, fullAsinList) {
         `SQP chunk ${i + 1} of ${docs.length} is missing a dataByAsin array -- not a recognizable SQP report document.`
       );
     }
-    const obj2 = parsed;
-    if (i === 0) base2 = obj2;
-    dataByAsin = dataByAsin.concat(obj2.dataByAsin);
+    const obj3 = parsed;
+    if (i === 0) base2 = obj3;
+    dataByAsin = dataByAsin.concat(obj3.dataByAsin);
   });
   const merged = { ...base2 };
   merged.dataByAsin = dataByAsin;
@@ -91795,8 +92035,8 @@ async function startReport(input, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? 3e4 }
   );
   if (!r.ok) return r;
-  const json3 = r.json;
-  const runId = typeof json3.runId === "string" ? json3.runId : void 0;
+  const json4 = r.json;
+  const runId = typeof json4.runId === "string" ? json4.runId : void 0;
   if (!runId) {
     return {
       ok: false,
@@ -91808,7 +92048,7 @@ async function startReport(input, opts = {}) {
   return {
     ok: true,
     runId,
-    status: typeof json3.status === "string" ? json3.status : void 0
+    status: typeof json4.status === "string" ? json4.status : void 0
   };
 }
 async function pollReport(runId, opts = {}) {
@@ -91817,12 +92057,12 @@ async function pollReport(runId, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? 3e4 }
   );
   if (!r.ok) return r;
-  const json3 = r.json;
+  const json4 = r.json;
   return {
     ok: true,
-    ready: json3.ready === true,
-    status: typeof json3.status === "string" ? json3.status : "UNKNOWN",
-    reportId: typeof json3.reportId === "string" ? json3.reportId : void 0
+    ready: json4.ready === true,
+    status: typeof json4.status === "string" ? json4.status : "UNKNOWN",
+    reportId: typeof json4.reportId === "string" ? json4.reportId : void 0
   };
 }
 async function getReportDocumentMeta(runId, opts = {}) {
@@ -91835,11 +92075,11 @@ async function getReportDocumentMeta(runId, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? 3e4 }
   );
   if (!r.ok) return r;
-  const json3 = r.json;
-  const ready = json3.ready === true;
-  const status = typeof json3.status === "string" ? json3.status : void 0;
-  const timings = parseTimings(json3.timings);
-  const document = parseDocumentMeta(json3.document);
+  const json4 = r.json;
+  const ready = json4.ready === true;
+  const status = typeof json4.status === "string" ? json4.status : void 0;
+  const timings = parseTimings(json4.timings);
+  const document = parseDocumentMeta(json4.document);
   return { ok: true, ready, status, document, timings };
 }
 async function getReportDocument(runId, opts = {}) {
@@ -92189,9 +92429,9 @@ async function amazonRequest(spec, opts) {
       };
     }
   }
-  let json3;
+  let json4;
   try {
-    json3 = await res.json();
+    json4 = await res.json();
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     if (spec.mayChangeState && (res.ok || res.status >= 500)) {
@@ -92204,13 +92444,13 @@ async function amazonRequest(spec, opts) {
     }
     return statusOnlyFailure(res.status, void 0, spec.surface);
   }
-  if (isServerFailureEnvelope(json3)) {
-    return toReportFailure(json3, res.status, spec.surface);
+  if (isServerFailureEnvelope(json4)) {
+    return toReportFailure(json4, res.status, spec.surface);
   }
   if (!res.ok) {
-    return statusOnlyFailure(res.status, safeJsonPreview(json3), spec.surface);
+    return statusOnlyFailure(res.status, safeJsonPreview(json4), spec.surface);
   }
-  return { ok: true, json: json3 };
+  return { ok: true, json: json4 };
 }
 async function resolveBaseAndToken(opts) {
   let apiBase = opts.apiBaseOverride;
@@ -92303,8 +92543,8 @@ var KNOWN_KINDS = /* @__PURE__ */ new Set([
   "invalid_request",
   "unknown"
 ]);
-function isServerFailureEnvelope(json3) {
-  return typeof json3 === "object" && json3 !== null && json3.ok === false;
+function isServerFailureEnvelope(json4) {
+  return typeof json4 === "object" && json4 !== null && json4.ok === false;
 }
 var AMAZON_ERROR_MAX_CHARS = 1e3;
 var NO_REASON_PLACEHOLDER = "amazon processingstatus=fatal";
@@ -92374,8 +92614,8 @@ function paramNames(key, v) {
 }
 function parseSuggestedOperations(v) {
   if (!Array.isArray(v)) return void 0;
-  const ids = v.filter((x) => typeof x === "string" && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(x)).slice(0, 5);
-  return ids.length > 0 ? ids : void 0;
+  const ids2 = v.filter((x) => typeof x === "string" && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(x)).slice(0, 5);
+  return ids2.length > 0 ? ids2 : void 0;
 }
 function failureContractJson(f) {
   const amazon = f.amazonStatus !== void 0 || f.amazonErrorCode !== void 0 || f.amazonMessage !== void 0 ? { status: f.amazonStatus, code: f.amazonErrorCode, message: f.amazonMessage } : void 0;
@@ -92442,66 +92682,66 @@ function classifyAmazonError(text) {
   return "other";
 }
 var STALE_SCOPE_CLAIM = /delegated user sessions? hold/i;
-function scopeRefusalFriendly(json3, serverFriendly) {
-  const scopes = json3.required_scopes ?? json3.required_scope ?? json3.required;
-  if (isScopeRefusalReason(json3.reason)) return insufficientScopeCopy(json3.reason, scopes);
+function scopeRefusalFriendly(json4, serverFriendly) {
+  const scopes = json4.required_scopes ?? json4.required_scope ?? json4.required;
+  if (isScopeRefusalReason(json4.reason)) return insufficientScopeCopy(json4.reason, scopes);
   if (serverFriendly !== void 0 && !STALE_SCOPE_CLAIM.test(serverFriendly)) return serverFriendly;
   return insufficientScopeCopy(void 0, scopes);
 }
-function toReportFailure(json3, httpStatus, surface) {
-  const rawKind = typeof json3.kind === "string" ? json3.kind : "";
+function toReportFailure(json4, httpStatus, surface) {
+  const rawKind = typeof json4.kind === "string" ? json4.kind : "";
   const recognized = KNOWN_KINDS.has(rawKind);
-  const amazon = typeof json3.amazon === "object" && json3.amazon !== null ? json3.amazon : {};
-  const amazonErrorCode = strOrUndef(amazon.code) ?? strOrUndef(json3.amazon_error_code);
-  const amazonStatus = numOrUndef(amazon.status) ?? numOrUndef(json3.status);
-  const amazonMessage = cleanServerText(amazon.message ?? json3.amazon_message);
-  const amazonError = cleanAmazonError(json3.amazon_error);
-  const source = cleanServerText(json3.source);
+  const amazon = typeof json4.amazon === "object" && json4.amazon !== null ? json4.amazon : {};
+  const amazonErrorCode = strOrUndef(amazon.code) ?? strOrUndef(json4.amazon_error_code);
+  const amazonStatus = numOrUndef(amazon.status) ?? numOrUndef(json4.status);
+  const amazonMessage = cleanServerText(amazon.message ?? json4.amazon_message);
+  const amazonError = cleanAmazonError(json4.amazon_error);
+  const source = cleanServerText(json4.source);
   const kind = recognized ? rawKind : safeKindForStatus(httpStatus, amazonErrorCode, source);
-  const fix = cleanServerText(fixText(json3.fix));
-  const docsUrl = safeDocsUrl(json3.docsUrl);
-  const issues = parseRouteIssues(json3.issues);
-  const rawFriendly = typeof json3.friendly === "string" ? json3.friendly : void 0;
+  const fix = cleanServerText(fixText(json4.fix));
+  const docsUrl = safeDocsUrl(json4.docsUrl);
+  const issues = parseRouteIssues(json4.issues);
+  const rawFriendly = typeof json4.friendly === "string" ? json4.friendly : void 0;
   const serverFriendly = kind === "report_fatal" && amazonError === void 0 && rawFriendly !== void 0 ? rawFriendly.replace(/\s*See amazon_error for the reason Amazon gave\.?/, " Check the report type and date range.").trim() : rawFriendly;
-  const message = typeof json3.message === "string" ? json3.message : issues?.detail;
-  const proposalId = cleanProposalToken(json3.proposalId);
-  const proposalStatus = cleanProposalToken(json3.proposalStatus)?.toUpperCase();
-  const friendly = kind === "proposal_not_approved" && proposalStatus !== void 0 ? proposalNotApprovedText(proposalStatus) : kind === "insufficient_scope" ? scopeRefusalFriendly(json3, serverFriendly) : serverFriendly ?? defaultFriendly(kind, surface);
+  const message = typeof json4.message === "string" ? json4.message : issues?.detail;
+  const proposalId = cleanProposalToken(json4.proposalId);
+  const proposalStatus = cleanProposalToken(json4.proposalStatus)?.toUpperCase();
+  const friendly = kind === "proposal_not_approved" && proposalStatus !== void 0 ? proposalNotApprovedText(proposalStatus) : kind === "insufficient_scope" ? scopeRefusalFriendly(json4, serverFriendly) : serverFriendly ?? defaultFriendly(kind, surface);
   return {
     ok: false,
     kind,
     friendly,
     message,
-    amazonSellerId: strOrUndef(json3.amazonSellerId),
-    reportType: strOrUndef(json3.reportType),
-    retryAfterMs: numOrUndef(json3.retryAfterMs) ?? numOrUndef(json3.retry_after_ms),
-    reportId: strOrUndef(json3.reportId),
-    status: strOrUndef(json3.status),
-    reason: typeof json3.reason === "string" && CONTRACT_WORD.test(json3.reason) ? json3.reason : void 0,
-    candidates: parseCandidates(json3.candidates),
+    amazonSellerId: strOrUndef(json4.amazonSellerId),
+    reportType: strOrUndef(json4.reportType),
+    retryAfterMs: numOrUndef(json4.retryAfterMs) ?? numOrUndef(json4.retry_after_ms),
+    reportId: strOrUndef(json4.reportId),
+    status: strOrUndef(json4.status),
+    reason: typeof json4.reason === "string" && CONTRACT_WORD.test(json4.reason) ? json4.reason : void 0,
+    candidates: parseCandidates(json4.candidates),
     httpStatus,
     ...proposalId !== void 0 ? { proposalId } : {},
     ...proposalStatus !== void 0 ? { proposalStatus } : {},
-    ...parseDrift(json3.drift) !== void 0 ? { drift: parseDrift(json3.drift) } : {},
+    ...parseDrift(json4.drift) !== void 0 ? { drift: parseDrift(json4.drift) } : {},
     ...recognized ? {} : { unrecognizedKind: rawKind || "(absent)" },
     ...amazonErrorCode !== void 0 ? { amazonErrorCode } : {},
     ...amazonStatus !== void 0 ? { amazonStatus } : {},
     ...amazonMessage !== void 0 ? { amazonMessage } : {},
     ...source !== void 0 ? { source } : {},
-    ...typeof json3.retryable === "boolean" ? { retryable: json3.retryable } : {},
+    ...typeof json4.retryable === "boolean" ? { retryable: json4.retryable } : {},
     ...fix !== void 0 ? { fix } : {},
     ...docsUrl !== void 0 ? { docsUrl } : {},
-    ...paramNames("missingParams", json3.missing_params),
-    ...paramNames("conflictingParams", json3.conflicting_params),
-    ...paramNames("invalidParams", json3.invalid_params ?? issues?.paths),
-    ...parseSuggestedOperations(json3.suggested_operations) !== void 0 ? { suggestedOperations: parseSuggestedOperations(json3.suggested_operations) } : {},
-    ...json3.responsePayload !== void 0 ? { responsePayload: json3.responsePayload } : {},
+    ...paramNames("missingParams", json4.missing_params),
+    ...paramNames("conflictingParams", json4.conflicting_params),
+    ...paramNames("invalidParams", json4.invalid_params ?? issues?.paths),
+    ...parseSuggestedOperations(json4.suggested_operations) !== void 0 ? { suggestedOperations: parseSuggestedOperations(json4.suggested_operations) } : {},
+    ...json4.responsePayload !== void 0 ? { responsePayload: json4.responsePayload } : {},
     ...amazonError !== void 0 ? { amazonError } : {},
-    ...strOrUndef(json3.responseText) !== void 0 ? { responseText: strOrUndef(json3.responseText) } : {},
-    ...strOrUndef(json3.requestOutcome) !== void 0 ? { requestOutcome: strOrUndef(json3.requestOutcome) } : {},
-    ...cleanProposalToken(json3.outcome) !== void 0 ? { serviceOutcome: cleanProposalToken(json3.outcome) } : {},
-    ...typeof json3.automaticRetry === "boolean" ? { automaticRetry: json3.automaticRetry } : {},
-    ...json3.concurrencyCap === true ? { concurrencyCap: true } : {}
+    ...strOrUndef(json4.responseText) !== void 0 ? { responseText: strOrUndef(json4.responseText) } : {},
+    ...strOrUndef(json4.requestOutcome) !== void 0 ? { requestOutcome: strOrUndef(json4.requestOutcome) } : {},
+    ...cleanProposalToken(json4.outcome) !== void 0 ? { serviceOutcome: cleanProposalToken(json4.outcome) } : {},
+    ...typeof json4.automaticRetry === "boolean" ? { automaticRetry: json4.automaticRetry } : {},
+    ...json4.concurrencyCap === true ? { concurrencyCap: true } : {}
   };
 }
 function cleanProposalToken(v) {
@@ -92700,12 +92940,12 @@ function strOrUndef(v) {
 function numOrUndef(v) {
   return typeof v === "number" && Number.isFinite(v) ? v : void 0;
 }
-function safeJsonPreview(json3) {
+function safeJsonPreview(json4) {
   try {
-    const s = JSON.stringify(json3);
+    const s = JSON.stringify(json4);
     return s.length > 300 ? s.slice(0, 300) + "..." : s;
   } catch {
-    return String(json3);
+    return String(json4);
   }
 }
 
@@ -93393,28 +93633,28 @@ async function trackFailure(operation, mode, itemsCount, result, startedAt, data
     dataDir
   );
 }
-function emitFailure2(failure3, json3) {
-  if (json3) {
+function emitFailure2(failure4, json4) {
+  if (json4) {
     writeJson({
-      ...failure3,
-      amazon: failureContractJson(failure3).amazon,
+      ...failure4,
+      amazon: failureContractJson(failure4).amazon,
       status: "failed",
-      ...failure3.status !== void 0 ? { runStatus: failure3.status } : {}
+      ...failure4.status !== void 0 ? { runStatus: failure4.status } : {}
     });
   } else {
     process.stderr.write(`
-error (${failure3.kind}): ${failure3.friendly}
+error (${failure4.kind}): ${failure4.friendly}
 `);
-    if (failure3.message) process.stderr.write(`detail: ${failure3.message}
+    if (failure4.message) process.stderr.write(`detail: ${failure4.message}
 `);
-    for (const line of failureContractLines(failure3)) process.stderr.write(`${line}
+    for (const line of failureContractLines(failure4)) process.stderr.write(`${line}
 `);
   }
-  process.exitCode = exitCodeForKind(failure3.kind);
+  process.exitCode = exitCodeForKind(failure4.kind);
 }
-function emitGenericError(err, json3) {
+function emitGenericError(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     writeJson({ status: "failed", kind: "unknown", message });
   } else {
     process.stderr.write(`error: ${message}
@@ -93422,8 +93662,8 @@ function emitGenericError(err, json3) {
   }
   process.exitCode = 1;
 }
-function writeJson(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
 }
 
 // src/commands/amazon-spapi.ts
@@ -93493,8 +93733,8 @@ async function spapiCall(input, opts = {}) {
     }
     return r;
   }
-  const json3 = r.json;
-  if (typeof json3.operation !== "string") {
+  const json4 = r.json;
+  if (typeof json4.operation !== "string") {
     return {
       ok: false,
       kind: "unknown",
@@ -93502,21 +93742,66 @@ async function spapiCall(input, opts = {}) {
       message: `call response missing operation echo`
     };
   }
-  const answer = json3;
+  const answer = json4;
   const write2 = typeof answer.dryRun === "boolean" || input.mode !== void 0 ? Object.fromEntries(Object.entries(answer).filter(([k]) => k !== "ok")) : void 0;
   return {
     ok: true,
-    operation: json3.operation,
-    amazonSellerId: String(json3.amazonSellerId ?? ""),
-    legacySellerId: Number(json3.legacySellerId ?? 0),
-    marketplaceId: String(json3.marketplaceId ?? ""),
-    payload: json3.payload,
+    operation: json4.operation,
+    amazonSellerId: String(json4.amazonSellerId ?? ""),
+    legacySellerId: Number(json4.legacySellerId ?? 0),
+    marketplaceId: String(json4.marketplaceId ?? ""),
+    payload: json4.payload,
     ...write2 ? { write: write2 } : {}
   };
 }
 
 // src/commands/amazon-spapi.ts
 init_telemetry();
+
+// src/lib/cli/json-lossless.ts
+var JSON_INTEGER = /^-?(?:0|[1-9]\d*)$/;
+function isNumberChar(c) {
+  return c >= "0" && c <= "9" || c === "-" || c === "+" || c === "." || c === "e" || c === "E";
+}
+function quoteUnsafeIntegers(text) {
+  let out2 = "";
+  let i = 0;
+  let copiedTo = 0;
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    if (c === '"') {
+      i++;
+      while (i < n) {
+        const s = text[i];
+        if (s === "\\") {
+          i += 2;
+          continue;
+        }
+        i++;
+        if (s === '"') break;
+      }
+      continue;
+    }
+    if (isNumberChar(c)) {
+      const start2 = i;
+      while (i < n && isNumberChar(text[i])) i++;
+      const token = text.slice(start2, i);
+      if (JSON_INTEGER.test(token) && !Number.isSafeInteger(Number(token))) {
+        out2 += text.slice(copiedTo, start2) + '"' + token + '"';
+        copiedTo = i;
+      }
+      continue;
+    }
+    i++;
+  }
+  return copiedTo === 0 ? text : out2 + text.slice(copiedTo);
+}
+function parseJsonLossless(text) {
+  return JSON.parse(quoteUnsafeIntegers(text));
+}
+
+// src/commands/amazon-spapi.ts
 function registerAmazonSpApiCommands(amazon) {
   registerOperations(amazon);
   registerCall(amazon);
@@ -93720,9 +94005,9 @@ function registerCall(amazon) {
         return emitError9(new Error("Pass --body-file or --body, not both."), !!root.json);
       }
       if (opts.bodyFile) {
-        body = JSON.parse(await readFile43(opts.bodyFile, "utf8"));
+        body = parseJsonLossless(await readFile43(opts.bodyFile, "utf8"));
       } else if (opts.body) {
-        body = JSON.parse(opts.body);
+        body = parseJsonLossless(opts.body);
       }
       if (opts.changeSetFile && opts.changeSet) {
         return emitError9(
@@ -93907,46 +94192,46 @@ async function trackSpApi(eventName, outcome, startedAt, dataDir, payload) {
     dataDir
   );
 }
-function writeJson2(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson2(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
 }
-function emitFailure3(failure3, json3) {
-  if (json3) {
+function emitFailure3(failure4, json4) {
+  if (json4) {
     writeJson2({
       status: "error",
-      failure_kind: failure3.kind,
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
+      failure_kind: failure4.kind,
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
       // Amazon's OWN code, status and response body. Previously dropped on the
       // floor, which left a user reporting a failure with nothing complete to
       // send and left us unable to tell a catalog gap from an outage.
-      amazon_error_code: failure3.amazonErrorCode,
-      amazon_status: failure3.amazonStatus,
-      unrecognized_kind: failure3.unrecognizedKind,
+      amazon_error_code: failure4.amazonErrorCode,
+      amazon_status: failure4.amazonStatus,
+      unrecognized_kind: failure4.unrecognizedKind,
       // 'unknown' = the request may have been applied: resend with the SAME
       // idempotency key or read the plan, never retry as a new request.
-      request_outcome: failure3.requestOutcome,
-      automatic_retry: failure3.automaticRetry,
-      amazon_response: failure3.responsePayload ?? failure3.responseText,
-      candidates: failure3.candidates,
+      request_outcome: failure4.requestOutcome,
+      automatic_retry: failure4.automaticRetry,
+      amazon_response: failure4.responsePayload ?? failure4.responseText,
+      candidates: failure4.candidates,
       // source / retryable / fix / *_params / amazon (mx-ops#144 P5).
-      ...failureContractJson(failure3)
+      ...failureContractJson(failure4)
     });
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    if (failure3.message) process.stderr.write(`  ${failure3.message}
+    if (failure4.message) process.stderr.write(`  ${failure4.message}
 `);
-    for (const line of failureContractLines(failure3)) process.stderr.write(`${line}
+    for (const line of failureContractLines(failure4)) process.stderr.write(`${line}
 `);
   }
-  process.exitCode = exitCodeForKind(failure3.kind);
+  process.exitCode = exitCodeForKind(failure4.kind);
 }
-function emitError9(err, json3) {
+function emitError9(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     writeJson2({ status: "error", message });
   } else {
     process.stderr.write(`error: ${message}
@@ -93996,7 +94281,7 @@ function reportRunIdArgument(value) {
 }
 function registerAmazonCommands(program3) {
   const amazon = program3.command("amazon").description(
-    "Pull Amazon SP-API reports on demand (read-only). Catalog-driven; fetches data MixShift may not already hold, for any window you need."
+    "Pull Amazon SP-API reports on demand, and make guarded changes such as listing edits. Writes preview first and need your approval. Catalog-driven; fetches data MixShift may not already hold, for any window you need."
   );
   registerMerchants(amazon);
   registerListReports(amazon);
@@ -94335,7 +94620,7 @@ function registerReportGet(report) {
     }
   });
 }
-function emitNotReady(status, startedAt, dataDir, json3) {
+function emitNotReady(status, startedAt, dataDir, json4) {
   void track(
     {
       event_name: EventName.ReportPolled,
@@ -94345,7 +94630,7 @@ function emitNotReady(status, startedAt, dataDir, json3) {
     },
     dataDir
   );
-  if (json3) {
+  if (json4) {
     writeJson3({ status: "ok", ready: false, report_status: status });
   } else {
     process.stdout.write(
@@ -94729,18 +95014,18 @@ async function trackRetrieved(startedAt, bytes2, dataDir, reportType) {
     dataDir
   );
 }
-async function trackFailure2(eventName, failure3, startedAt, dataDir, reportType, runId) {
+async function trackFailure2(eventName, failure4, startedAt, dataDir, reportType, runId) {
   await track(
     {
       event_name: eventName,
       outcome: "failed",
-      error_class: failure3.kind,
+      error_class: failure4.kind,
       duration_ms: Date.now() - startedAt,
       payload: {
-        kind: failure3.kind,
+        kind: failure4.kind,
         // Contract drift: the service sent a `kind` this build does not know,
         // so the class came from the status, not the wire (mx-ops#43).
-        ...failure3.unrecognizedKind ? { unrecognized_kind: failure3.unrecognizedKind } : {},
+        ...failure4.unrecognizedKind ? { unrecognized_kind: failure4.unrecognizedKind } : {},
         ...reportType ? { report_type: reportType } : {},
         // run_id ties this report.failed back to its report.started (same
         // run handle), even when the failure surfaces in a separate `report
@@ -94748,75 +95033,75 @@ async function trackFailure2(eventName, failure3, startedAt, dataDir, reportType
         // before any report.polled event carried the id. Absent only on the
         // pre-run start-failure paths, where no run exists yet.
         ...runId !== void 0 ? { run_id: runId } : {},
-        ...failure3.httpStatus ? { http_status: failure3.httpStatus } : {},
+        ...failure4.httpStatus ? { http_status: failure4.httpStatus } : {},
         // Beta richness (feedback #10): seller/report context the service
         // attached to the failure, so a report.failed can be tied to the
         // merchant + Amazon report it was for (present kind-dependently:
         // amazonSellerId on reauth_required, reportId/status on report_fatal).
-        ...failure3.amazonSellerId !== void 0 ? { amazon_seller_id: failure3.amazonSellerId } : {},
-        ...failure3.reportId !== void 0 ? { report_id: failure3.reportId } : {},
-        ...failure3.status !== void 0 ? { report_status: failure3.status } : {},
+        ...failure4.amazonSellerId !== void 0 ? { amazon_seller_id: failure4.amazonSellerId } : {},
+        ...failure4.reportId !== void 0 ? { report_id: failure4.reportId } : {},
+        ...failure4.status !== void 0 ? { report_status: failure4.status } : {},
         // Low-cardinality class of Amazon's stated reason (deprecated,
         // span_exceeds_max, ...). The reason TEXT is never sent to telemetry.
-        ...failure3.amazonError !== void 0 ? { reason_class: classifyAmazonError(failure3.amazonError) } : {},
+        ...failure4.amazonError !== void 0 ? { reason_class: classifyAmazonError(failure4.amazonError) } : {},
         // The gateway contract (mx-ops#144): who acts, and whether the same
         // call can succeed later. Enums and a flag; never the fix text.
-        ...failureContractTelemetry(failure3)
+        ...failureContractTelemetry(failure4)
       }
     },
     dataDir
   );
 }
-function writeJson3(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson3(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
 }
-function writeReportStatusLine(failure3) {
-  if (failure3.kind === "report_fatal" && failure3.status) {
-    process.stderr.write(`  status: ${failure3.status}${failure3.reason ? ` (${failure3.reason})` : ""}
+function writeReportStatusLine(failure4) {
+  if (failure4.kind === "report_fatal" && failure4.status) {
+    process.stderr.write(`  status: ${failure4.status}${failure4.reason ? ` (${failure4.reason})` : ""}
 `);
   }
 }
-function emitFailure4(failure3, json3) {
-  if (json3) {
+function emitFailure4(failure4, json4) {
+  if (json4) {
     writeJson3({
       status: "error",
-      failure_kind: failure3.kind,
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
-      unrecognized_kind: failure3.unrecognizedKind,
-      amazon_seller_id: failure3.amazonSellerId,
-      report_type: failure3.reportType,
-      retry_after_ms: failure3.retryAfterMs,
+      failure_kind: failure4.kind,
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
+      unrecognized_kind: failure4.unrecognizedKind,
+      amazon_seller_id: failure4.amazonSellerId,
+      report_type: failure4.reportType,
+      retry_after_ms: failure4.retryAfterMs,
       // Amazon's own stated reason on a FATAL report (absent when Amazon gave none).
-      amazon_error: failure3.amazonError,
+      amazon_error: failure4.amazonError,
       // Amazon's processing status on report_fatal (FATAL or CANCELLED), and the
       // gateway's reason token (report_cancelled): the headline alone cannot tell
       // a failed pull from Amazon having no data (mx-ops#621).
-      report_status: failure3.status,
-      reason: failure3.reason,
+      report_status: failure4.status,
+      reason: failure4.reason,
       // Multi-marketplace merchant_not_found: the rows to disambiguate with.
-      candidates: failure3.candidates,
+      candidates: failure4.candidates,
       // source / retryable / fix / *_params / amazon (mx-ops#144 P5).
-      ...failureContractJson(failure3)
+      ...failureContractJson(failure4)
     });
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    writeReportStatusLine(failure3);
-    if (failure3.amazonError) process.stderr.write(renderAmazonReason(failure3.amazonError));
-    if (failure3.kind === "invalid_request" && failure3.message && failure3.message !== failure3.friendly) {
-      process.stderr.write(`  ${failure3.message}
+    writeReportStatusLine(failure4);
+    if (failure4.amazonError) process.stderr.write(renderAmazonReason(failure4.amazonError));
+    if (failure4.kind === "invalid_request" && failure4.message && failure4.message !== failure4.friendly) {
+      process.stderr.write(`  ${failure4.message}
 `);
     }
-    for (const line of failureContractLines(failure3)) process.stderr.write(`${line}
+    for (const line of failureContractLines(failure4)) process.stderr.write(`${line}
 `);
-    if (failure3.candidates && failure3.candidates.length > 0) {
-      process.stderr.write(renderCandidates(failure3.candidates));
+    if (failure4.candidates && failure4.candidates.length > 0) {
+      process.stderr.write(renderCandidates(failure4.candidates));
     }
   }
-  process.exitCode = exitCodeForKind(failure3.kind);
+  process.exitCode = exitCodeForKind(failure4.kind);
 }
 function renderAmazonReason(text) {
   const body = text.split(/\r?\n/).map((l, i) => i === 0 ? `  Amazon's reason: ${l}` : `    ${l}`).join("\n");
@@ -94825,34 +95110,34 @@ function renderAmazonReason(text) {
   return `${body}${generic}
 `;
 }
-function emitChunkFailure(failure3, json3, chunk2, totalChunks, completedRunIds) {
-  if (json3) {
+function emitChunkFailure(failure4, json4, chunk2, totalChunks, completedRunIds) {
+  if (json4) {
     writeJson3({
       status: "error",
-      failure_kind: failure3.kind,
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
-      unrecognized_kind: failure3.unrecognizedKind,
-      amazon_seller_id: failure3.amazonSellerId,
-      report_type: failure3.reportType,
-      retry_after_ms: failure3.retryAfterMs,
-      amazon_error: failure3.amazonError,
-      report_status: failure3.status,
-      reason: failure3.reason,
-      candidates: failure3.candidates,
-      ...failureContractJson(failure3),
+      failure_kind: failure4.kind,
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
+      unrecognized_kind: failure4.unrecognizedKind,
+      amazon_seller_id: failure4.amazonSellerId,
+      report_type: failure4.reportType,
+      retry_after_ms: failure4.retryAfterMs,
+      amazon_error: failure4.amazonError,
+      report_status: failure4.status,
+      reason: failure4.reason,
+      candidates: failure4.candidates,
+      ...failureContractJson(failure4),
       chunk: chunk2,
       chunks: totalChunks,
       run_ids: completedRunIds
     });
   } else {
     process.stderr.write(`
-\u2717 [SQP chunk ${chunk2}/${totalChunks}] ${failure3.friendly}
+\u2717 [SQP chunk ${chunk2}/${totalChunks}] ${failure4.friendly}
 `);
-    writeReportStatusLine(failure3);
-    if (failure3.amazonError) process.stderr.write(renderAmazonReason(failure3.amazonError));
-    for (const line of failureContractLines(failure3)) process.stderr.write(`${line}
+    writeReportStatusLine(failure4);
+    if (failure4.amazonError) process.stderr.write(renderAmazonReason(failure4.amazonError));
+    for (const line of failureContractLines(failure4)) process.stderr.write(`${line}
 `);
     if (completedRunIds.length > 0) {
       process.stderr.write(
@@ -94860,15 +95145,15 @@ function emitChunkFailure(failure3, json3, chunk2, totalChunks, completedRunIds)
 `
       );
     }
-    if (failure3.candidates && failure3.candidates.length > 0) {
-      process.stderr.write(renderCandidates(failure3.candidates));
+    if (failure4.candidates && failure4.candidates.length > 0) {
+      process.stderr.write(renderCandidates(failure4.candidates));
     }
   }
-  process.exitCode = exitCodeForKind(failure3.kind);
+  process.exitCode = exitCodeForKind(failure4.kind);
 }
-function emitChunkTimeout(json3, chunk2, totalChunks, runId, lastStatus, completedRunIds, maxWaitMs) {
+function emitChunkTimeout(json4, chunk2, totalChunks, runId, lastStatus, completedRunIds, maxWaitMs) {
   const msg2 = `Timed out after ${Math.round(maxWaitMs / 1e3)}s waiting for SQP chunk ${chunk2}/${totalChunks} (last status: ${lastStatus}). This is a wait, not a failure: the chunk is still queued at Amazon and its run handle is still valid. Resume it with \`mixshift amazon report poll ${runId}\`. Do NOT re-run this window, which queues a second copy behind the one you are already waiting on and makes the wait longer. ${completedRunIds.length} chunk(s) completed before this one${completedRunIds.length > 0 ? `: ${completedRunIds.join(", ")}` : ""}.`;
-  if (json3) {
+  if (json4) {
     writeJson3({
       status: "error",
       failure_kind: "timeout",
@@ -94886,10 +95171,10 @@ function emitChunkTimeout(json3, chunk2, totalChunks, runId, lastStatus, complet
   }
   process.exitCode = EXIT_NOT_READY;
 }
-function emitMergeFailure(err, json3, totalChunks, completedRunIds, outPath) {
+function emitMergeFailure(err, json4, totalChunks, completedRunIds, outPath) {
   const detail = err instanceof Error ? err.message : String(err);
   const msg2 = `All ${totalChunks} SQP chunk(s) pulled, but combining them into ${outPath} failed: ${detail}. The completed pulls are still fetchable individually with \`mixshift amazon report get <run_id> --out <file>\`.`;
-  if (json3) {
+  if (json4) {
     writeJson3({
       status: "error",
       failure_kind: "merge_failed",
@@ -94913,17 +95198,17 @@ function emitMergeFailure(err, json3, totalChunks, completedRunIds, outPath) {
 function renderCandidates(candidates) {
   const lines = ["\n  This seller trades in several marketplaces. Re-run with one of:"];
   for (const c of candidates) {
-    const where = [c.countryCode, c.marketplaceName].filter((s) => !!s).join(" ");
+    const where2 = [c.countryCode, c.marketplaceName].filter((s) => !!s).join(" ");
     const idPart = c.marketplaceId ? ` (${c.marketplaceId})` : "";
     const legacy = c.legacySellerId != null ? `--legacy-seller-id ${c.legacySellerId}` : "";
-    lines.push(`    - ${legacy}  \u2192  ${where}${idPart}`.replace(/\s+→/, " \u2192"));
+    lines.push(`    - ${legacy}  \u2192  ${where2}${idPart}`.replace(/\s+→/, " \u2192"));
   }
   lines.push("");
   return lines.join("\n") + "\n";
 }
-function emitError10(err, json3) {
+function emitError10(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     writeJson3({ status: "error", message });
   } else {
     process.stderr.write(`error: ${message}
@@ -95066,7 +95351,7 @@ function sleep(ms) {
 }
 
 // src/commands/ads.ts
-import { readFile as readFile45 } from "node:fs/promises";
+import { readFile as readFile46 } from "node:fs/promises";
 
 // src/lib/amazon/ads-call.ts
 async function listAdsProfiles(opts = {}) {
@@ -95126,8 +95411,8 @@ async function adsCall(input, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? 9e4 }
   );
   if (!r.ok) return r;
-  const json3 = r.json;
-  if (typeof json3.operation !== "string") {
+  const json4 = r.json;
+  if (typeof json4.operation !== "string") {
     return {
       ok: false,
       kind: "unknown",
@@ -95137,16 +95422,16 @@ async function adsCall(input, opts = {}) {
   }
   return {
     ok: true,
-    operation: json3.operation,
-    profileId: String(json3.profileId ?? ""),
-    legacySellerId: Number(json3.legacySellerId ?? 0),
-    marketplaceId: json3.marketplaceId == null ? null : String(json3.marketplaceId),
-    payload: json3.payload,
-    ...typeof json3.dryRun === "boolean" ? { dryRun: json3.dryRun } : {},
-    ...typeof json3.itemsCount === "number" ? { itemsCount: json3.itemsCount } : {},
-    ...typeof json3.auditId === "string" ? { auditId: json3.auditId } : {},
-    ...json3.beforeState !== void 0 ? { beforeState: json3.beforeState } : {},
-    ...json3.preview !== void 0 ? { preview: json3.preview } : {}
+    operation: json4.operation,
+    profileId: String(json4.profileId ?? ""),
+    legacySellerId: Number(json4.legacySellerId ?? 0),
+    marketplaceId: json4.marketplaceId == null ? null : String(json4.marketplaceId),
+    payload: json4.payload,
+    ...typeof json4.dryRun === "boolean" ? { dryRun: json4.dryRun } : {},
+    ...typeof json4.itemsCount === "number" ? { itemsCount: json4.itemsCount } : {},
+    ...typeof json4.auditId === "string" ? { auditId: json4.auditId } : {},
+    ...json4.beforeState !== void 0 ? { beforeState: json4.beforeState } : {},
+    ...json4.preview !== void 0 ? { preview: json4.preview } : {}
   };
 }
 function buildAssetUploadBody(input) {
@@ -95193,8 +95478,8 @@ async function adsAssetUpload(input, opts = {}) {
     }
     return r;
   }
-  const json3 = r.json ?? {};
-  if (typeof json3.operation !== "string" || typeof json3.dryRun !== "boolean") {
+  const json4 = r.json ?? {};
+  if (typeof json4.operation !== "string" || typeof json4.dryRun !== "boolean") {
     return {
       ok: false,
       kind: "unknown",
@@ -95205,12 +95490,12 @@ async function adsAssetUpload(input, opts = {}) {
   }
   return {
     ok: true,
-    operation: json3.operation,
-    dryRun: json3.dryRun,
-    profileId: String(json3.profileId ?? ""),
-    legacySellerId: Number(json3.legacySellerId ?? 0),
-    marketplaceId: json3.marketplaceId == null ? null : String(json3.marketplaceId),
-    result: json3
+    operation: json4.operation,
+    dryRun: json4.dryRun,
+    profileId: String(json4.profileId ?? ""),
+    legacySellerId: Number(json4.legacySellerId ?? 0),
+    marketplaceId: json4.marketplaceId == null ? null : String(json4.marketplaceId),
+    result: json4
   };
 }
 
@@ -95221,8 +95506,8 @@ function pathFor(id, action) {
   const base2 = `/api/amazon/ads/proposals/${encodeURIComponent(id)}`;
   return action ? `${base2}/${action}` : base2;
 }
-function parseProposal(json3) {
-  const p = json3?.proposal;
+function parseProposal(json4) {
+  const p = json4?.proposal;
   if (typeof p !== "object" || p === null) return void 0;
   const v = p;
   if (typeof v.id !== "string" || typeof v.payloadHash !== "string") return void 0;
@@ -95363,14 +95648,14 @@ function renderItem(it, index) {
   const n = `${index + 1}.`;
   if (typeof it !== "object" || it === null || Array.isArray(it)) return `${n} ${json2(it)}`;
   const o = it;
-  const money3 = MONEY_FIELDS2.filter((k) => k in o).map((k) => `${k}=${json2(o[k])}`);
+  const money4 = MONEY_FIELDS2.filter((k) => k in o).map((k) => `${k}=${json2(o[k])}`);
   const rest = {};
   for (const [k, v] of Object.entries(o)) {
     if (!MONEY_FIELDS2.includes(k)) rest[k] = v;
   }
   const parts = [];
-  if (money3.length > 0) parts.push(money3.join(" "));
-  if (Object.keys(rest).length > 0) parts.push(`${money3.length > 0 ? "other: " : ""}${json2(rest)}`);
+  if (money4.length > 0) parts.push(money4.join(" "));
+  if (Object.keys(rest).length > 0) parts.push(`${money4.length > 0 ? "other: " : ""}${json2(rest)}`);
   return `${n} ${parts.join(" | ") || "{}"}`;
 }
 function proposalItems(p) {
@@ -95392,9 +95677,9 @@ function renderGuard(p, full = false) {
     return p.guard?.evaluated === true ? ["  guard: no money change above the threshold"] : ["  guard: not evaluated for this operation"];
   }
   const cap2 = full ? flagged.length : MAX_ITEM_LINES;
-  const pct2 = p.guard?.thresholdPct !== void 0 ? ` ${cleanText(p.guard.thresholdPct)}%` : "";
+  const pct3 = p.guard?.thresholdPct !== void 0 ? ` ${cleanText(p.guard.thresholdPct)}%` : "";
   const lines = [
-    `  guard: ${flagged.length} money change(s) above the${pct2} threshold` + (p.guardAcknowledged ? " (acknowledged)" : " (approval needs --acknowledge-guard)")
+    `  guard: ${flagged.length} money change(s) above the${pct3} threshold` + (p.guardAcknowledged ? " (acknowledged)" : " (approval needs --acknowledge-guard)")
   ];
   for (const f of flagged.slice(0, cap2)) {
     const change = typeof f.pctChange === "number" ? ` (${f.pctChange > 0 ? "+" : ""}${f.pctChange}%)` : typeof f.pointsChange === "number" ? ` (${f.pointsChange > 0 ? "+" : ""}${f.pointsChange} points)` : "";
@@ -95470,9 +95755,12 @@ function renderDrift(f) {
 }
 
 // src/lib/timeline/ads-emit.ts
+var import_yaml25 = __toESM(require_dist(), 1);
 init_clients();
+init_resolve();
 init_client3();
 init_deadline();
+import { readFile as readFile44, stat as stat5 } from "node:fs/promises";
 var ADS_EMIT_TIMEOUT_MS = 2e3;
 var ENTITY_IDS_CAP = 50;
 var BEFORE_SUMMARY_MAX_CHARS = 2e3;
@@ -95544,7 +95832,64 @@ async function resolveBrandSlugForSeller(legacySellerId, dataDirOverride) {
   const matches = brands.filter(
     (b) => b.accounts.some((a) => a.seller_id === legacySellerId)
   );
-  return matches.length === 1 ? matches[0].slug : null;
+  if (matches.length === 0) return null;
+  if (matches.length === 1) return matches[0].slug;
+  const facts = /* @__PURE__ */ new Map();
+  for (const b of matches) {
+    const scope = await readBrandLabelScope(b.slug, dataDirOverride);
+    if (scope === "unknown") return null;
+    facts.set(b.slug, {
+      labelScoped: scope === "scoped",
+      createdAt: b.cold_started_at ?? null
+    });
+  }
+  return pickBrandForSeller(new Set(matches.map((b) => b.slug)), facts);
+}
+function pickBrandForSeller(brands, facts) {
+  if (!brands || brands.size === 0) return null;
+  const list2 = [...brands];
+  if (list2.length === 1) return list2[0];
+  const unscoped = list2.filter((b) => !facts.get(b)?.labelScoped);
+  if (unscoped.length === 1) return unscoped[0];
+  if (unscoped.length > 1) return null;
+  const dated = list2.map((b) => ({ b, t: Date.parse(facts.get(b)?.createdAt ?? "") }));
+  if (dated.some((d) => !Number.isFinite(d.t))) return null;
+  dated.sort((x, y) => x.t - y.t);
+  return dated[0].t < dated[1].t ? dated[0].b : null;
+}
+function hasLabelScopedBinding(content) {
+  if (!/^binding:/m.test(content)) return false;
+  let parsed;
+  try {
+    parsed = (0, import_yaml25.parse)(content);
+  } catch {
+    return false;
+  }
+  if (!parsed || typeof parsed !== "object") return false;
+  const binding = parsed.binding;
+  if (!binding || typeof binding !== "object") return false;
+  const named = (v) => {
+    if (!v || typeof v !== "object") return false;
+    const value = v.value;
+    return typeof value === "string" && value.trim() !== "";
+  };
+  const b = binding;
+  return named(b.retail_label) || named(b.ads_label);
+}
+async function readBrandLabelScope(slug, dataDirOverride) {
+  try {
+    const content = await readFile44(contextPath(slug, dataDirOverride), "utf-8");
+    return hasLabelScopedBinding(content) ? "scoped" : "unscoped";
+  } catch {
+    return await isParkedBrand(slug, dataDirOverride) ? "unscoped" : "unknown";
+  }
+}
+async function isParkedBrand(slug, dataDirOverride) {
+  try {
+    return (await stat5(brandDir(`${slug}.parked`, dataDirOverride))).isDirectory();
+  } catch {
+    return false;
+  }
 }
 function buildPayload(input) {
   const entityType = deriveEntityType(input.operation);
@@ -95598,13 +95943,13 @@ function buildResultSummary(payload) {
   return out2;
 }
 function truncatedJson(value, maxChars) {
-  let json3;
+  let json4;
   try {
-    json3 = JSON.stringify(value) ?? "null";
+    json4 = JSON.stringify(value) ?? "null";
   } catch {
     return "[unserializable]";
   }
-  return json3.length > maxChars ? `${json3.slice(0, maxChars)}\u2026` : json3;
+  return json4.length > maxChars ? `${json4.slice(0, maxChars)}\u2026` : json4;
 }
 function debugLog4(env, message) {
   if (env.MIXSHIFT_DEBUG) process.stderr.write(`[debug] ${message}
@@ -95617,7 +95962,7 @@ init_resolve();
 init_credentials();
 init_token_claims();
 init_service_attribution_cache();
-import { mkdir as mkdir32, readFile as readFile44, rename as rename24, writeFile as writeFile29, chmod as chmod7 } from "node:fs/promises";
+import { mkdir as mkdir32, readFile as readFile45, rename as rename24, writeFile as writeFile29, chmod as chmod7 } from "node:fs/promises";
 import { dirname as dirname39, join as join28 } from "node:path";
 var NUMERIC_ID = /^\d{1,30}$/;
 var entrySchema = external_exports.object({
@@ -95644,7 +95989,7 @@ async function loadCreativeMap(dataDirOverride) {
   const path2 = creativeMapPath(dataDirOverride);
   let raw;
   try {
-    raw = await readFile44(path2, "utf8");
+    raw = await readFile45(path2, "utf8");
   } catch (err) {
     if (err?.code === "ENOENT") return { ok: true, entries: [] };
     return { ok: false, reason: `could not read ${path2}: ${err.message}` };
@@ -95987,9 +96332,9 @@ function registerCall2(ads) {
         return emitError11(new Error("Pass --body-file or --body, not both."), !!root.json);
       }
       if (opts.bodyFile) {
-        body = JSON.parse(await readFile45(opts.bodyFile, "utf8"));
+        body = parseJsonLossless(await readFile46(opts.bodyFile, "utf8"));
       } else if (opts.body) {
-        body = JSON.parse(opts.body);
+        body = parseJsonLossless(opts.body);
       }
       const input = {
         operation,
@@ -96008,7 +96353,7 @@ function registerCall2(ads) {
       if (opts.propose) {
         let evidence;
         if (opts.evidenceFile) {
-          evidence = JSON.parse(await readFile45(opts.evidenceFile, "utf8"));
+          evidence = JSON.parse(await readFile46(opts.evidenceFile, "utf8"));
         }
         const created = await createProposal(
           {
@@ -96210,10 +96555,10 @@ async function recordBuildMapping(input) {
       },
       input.dataDir
     );
-    const ids = entries.map((e) => e.creative_id);
+    const ids2 = entries.map((e) => e.creative_id);
     return {
-      recorded: ids,
-      message: `Recorded responsive ad ${ids.join(", ")} as built for order ${input.orderId} (intended identity from this build; \`dsp readiness\` checks line items against it).`
+      recorded: ids2,
+      message: `Recorded responsive ad ${ids2.join(", ")} as built for order ${input.orderId} (intended identity from this build; \`dsp readiness\` checks line items against it).`
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -96425,31 +96770,31 @@ function renderUploadPreview(profileId, r) {
   );
   return lines.join("\n");
 }
-async function proposalFailed(failure3, action, startedAt, root, proposalId, operation) {
+async function proposalFailed(failure4, action, startedAt, root, proposalId, operation) {
   await trackAds(EventName.AdsProposalFailed, "failed", startedAt, root.dataDir, {
     action,
-    kind: failure3.kind,
+    kind: failure4.kind,
     ...proposalId ? { proposal_id: proposalId } : {},
     ...operation ? { operation } : {},
-    ...failure3.httpStatus ? { http_status: failure3.httpStatus } : {},
-    ...failure3.unrecognizedKind ? { unrecognized_kind: failure3.unrecognizedKind } : {},
-    ...failure3.requestOutcome ? { request_outcome: failure3.requestOutcome } : {},
-    ...failure3.drift ? { drift_count: failure3.drift.length } : {},
-    ...failure3.proposalStatus ? { proposal_status: failure3.proposalStatus } : {},
-    ...failureContractTelemetry(failure3)
+    ...failure4.httpStatus ? { http_status: failure4.httpStatus } : {},
+    ...failure4.unrecognizedKind ? { unrecognized_kind: failure4.unrecognizedKind } : {},
+    ...failure4.requestOutcome ? { request_outcome: failure4.requestOutcome } : {},
+    ...failure4.drift ? { drift_count: failure4.drift.length } : {},
+    ...failure4.proposalStatus ? { proposal_status: failure4.proposalStatus } : {},
+    ...failureContractTelemetry(failure4)
   });
-  const next = action === "commit" ? commitOutcomeHint(failure3) : void 0;
-  emitFailure5(failure3, !!root.json, next);
+  const next = action === "commit" ? commitOutcomeHint(failure4) : void 0;
+  emitFailure5(failure4, !!root.json, next);
   if (!root.json) {
-    for (const line of renderDrift(failure3)) process.stderr.write(`${line}
+    for (const line of renderDrift(failure4)) process.stderr.write(`${line}
 `);
   }
 }
-function commitOutcomeHint(failure3) {
-  if (failure3.proposalStatus === "UNCERTAIN") {
+function commitOutcomeHint(failure4) {
+  if (failure4.proposalStatus === "UNCERTAIN") {
     return "Amazon may have applied it. Do NOT commit again and do not propose it again: re-list the targeted entities and check them first.";
   }
-  if (failure3.proposalStatus === "FAILED") {
+  if (failure4.proposalStatus === "FAILED") {
     return "Amazon refused it and nothing was applied. Propose the change again if it is still wanted.";
   }
   return void 0;
@@ -96628,8 +96973,8 @@ Approving this proposal (the version fetched just now, hash ${p.payloadHash.slic
     }
   });
 }
-function printProposalResult(p, json3, label2, hint, withResponse = false) {
-  if (json3) {
+function printProposalResult(p, json4, label2, hint, withResponse = false) {
+  if (json4) {
     writeJson4({ status: "ok", proposal: p });
     return;
   }
@@ -96660,64 +97005,64 @@ async function trackAds(eventName, outcome, startedAt, dataDir, payload) {
     dataDir
   );
 }
-function writeJson4(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson4(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
 }
-function emitFailure5(failure3, json3, nextStep2) {
-  if (json3) {
+function emitFailure5(failure4, json4, nextStep2) {
+  if (json4) {
     writeJson4({
       status: "error",
-      failure_kind: failure3.kind,
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
+      failure_kind: failure4.kind,
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
       // Amazon's OWN code, status and response body. Previously dropped on the
       // floor, which left a user reporting a failure with nothing complete to
       // send and left us unable to tell a catalog gap from an outage.
-      amazon_error_code: failure3.amazonErrorCode,
-      amazon_status: failure3.amazonStatus,
-      unrecognized_kind: failure3.unrecognizedKind,
-      amazon_response: failure3.responsePayload ?? failure3.responseText,
-      candidates: failure3.candidates,
+      amazon_error_code: failure4.amazonErrorCode,
+      amazon_status: failure4.amazonStatus,
+      unrecognized_kind: failure4.unrecognizedKind,
+      amazon_response: failure4.responsePayload ?? failure4.responseText,
+      candidates: failure4.candidates,
       // 'unknown' = the call may have gone through (report create or write):
       // check before resending. Dropped until now, so --json callers could not
       // tell a lost answer from a refusal.
-      request_outcome: failure3.requestOutcome,
+      request_outcome: failure4.requestOutcome,
       // proposal_stale: which live values moved since the proposal was written.
-      drift: failure3.drift,
+      drift: failure4.drift,
       // A failed commit names the proposal and its state (FAILED, UNCERTAIN).
-      proposal_id: failure3.proposalId,
-      proposal_status: failure3.proposalStatus,
+      proposal_id: failure4.proposalId,
+      proposal_status: failure4.proposalStatus,
       next_step: nextStep2,
-      automatic_retry: failure3.automaticRetry,
-      concurrency_cap: failure3.concurrencyCap,
+      automatic_retry: failure4.automaticRetry,
+      concurrency_cap: failure4.concurrencyCap,
       // The skill's `throttled` row has promised this; it was never emitted.
-      retry_after_ms: failure3.retryAfterMs,
+      retry_after_ms: failure4.retryAfterMs,
       // source / retryable / fix / *_params / amazon (mx-ops#144 P5).
-      ...failureContractJson(failure3)
+      ...failureContractJson(failure4)
     });
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    if (failure3.message) process.stderr.write(`  ${failure3.message}
+    if (failure4.message) process.stderr.write(`  ${failure4.message}
 `);
-    for (const line of failureContractLines(failure3)) process.stderr.write(`${line}
+    for (const line of failureContractLines(failure4)) process.stderr.write(`${line}
 `);
-    if (failure3.proposalId) {
+    if (failure4.proposalId) {
       process.stderr.write(
-        `  proposal: ${failure3.proposalId}${failure3.proposalStatus ? ` (${failure3.proposalStatus})` : ""}
+        `  proposal: ${failure4.proposalId}${failure4.proposalStatus ? ` (${failure4.proposalStatus})` : ""}
 `
       );
     }
     if (nextStep2) process.stderr.write(`  ${nextStep2}
 `);
   }
-  process.exitCode = exitCodeForKind(failure3.kind);
+  process.exitCode = exitCodeForKind(failure4.kind);
 }
-function emitError11(err, json3) {
+function emitError11(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     writeJson4({ status: "error", message });
   } else {
     process.stderr.write(`error: ${message}
@@ -97095,13 +97440,13 @@ function chunk(xs, n) {
   for (let i = 0; i < xs.length; i += n) out2.push(xs.slice(i, i + n));
   return out2;
 }
-async function pageAll(call, input, listKey, where) {
+async function pageAll(call, input, listKey, where2) {
   const rows = [];
   let token;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const req = { ...input };
     if (token) {
-      if (where === "body") req.body = { ...asRec(input.body) ?? {}, nextToken: token };
+      if (where2 === "body") req.body = { ...asRec(input.body) ?? {}, nextToken: token };
       else req.query = { ...input.query ?? {}, nextToken: token };
     }
     const res = await call(req);
@@ -97344,11 +97689,11 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
     add(automatedRec(void 0));
     return finish(report);
   }
-  const ids = report.lineItems.map((l) => l.adGroupId);
+  const ids2 = report.lineItems.map((l) => l.adGroupId);
   const byId = new Map(report.lineItems.map((l) => [l.adGroupId, l]));
   const targetFailures = /* @__PURE__ */ new Map();
   const targetTruncated = /* @__PURE__ */ new Set();
-  for (const part of chunk(ids, CM_AD_GROUP_FILTER_MAX)) {
+  for (const part of chunk(ids2, CM_AD_GROUP_FILTER_MAX)) {
     const tRes = await pageAll(
       call,
       {
@@ -97418,7 +97763,7 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
   const mods = [];
   let creativeReadError;
   let creativeTruncated = false;
-  for (const part of chunk(ids, V1_AD_GROUP_CHUNK)) {
+  for (const part of chunk(ids2, V1_AD_GROUP_CHUNK)) {
     const body = { adGroupIdFilter: { include: part }, maxResults: 100 };
     const aRes = await pageAll(
       call,
@@ -97443,7 +97788,7 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
       creativeTruncated ||= mRes.truncated;
     }
   }
-  const bare = creativeReadError ? [] : ids.filter((id) => !assoc.some((a) => str2(a.adGroupId) === id));
+  const bare = creativeReadError ? [] : ids2.filter((id) => !assoc.some((a) => str2(a.adGroupId) === id));
   const eligible = /* @__PURE__ */ new Map();
   let eligibleError;
   for (const part of chunk(bare, V1_AD_GROUP_CHUNK)) {
@@ -97546,7 +97891,7 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
       });
     }
   }
-  const attachments = creativeReadError ? { ok: false, error: creativeReadError } : { ok: true, truncated: creativeTruncated, value: groupAttachments(ids, assoc, mods) };
+  const attachments = creativeReadError ? { ok: false, error: creativeReadError } : { ok: true, truncated: creativeTruncated, value: groupAttachments(ids2, assoc, mods) };
   const expectedIds = creativeMap.status === "ok" ? [
     ...new Set(
       scopedEntries(creativeMap.entries, creativeMap.tenant, advertiserId).filter((e) => e.order_id === campaignId).map((e) => e.creative_id)
@@ -97570,9 +97915,9 @@ async function checkDspReadiness(call, advertiserId, campaignId, options = {}) {
   add(automatedRec(responsive));
   return finish(report);
 }
-function groupAttachments(ids, assoc, mods) {
+function groupAttachments(ids2, assoc, mods) {
   const out2 = /* @__PURE__ */ new Map();
-  const mine = new Set(ids);
+  const mine = new Set(ids2);
   for (const a of assoc) {
     const gid = str2(a.adGroupId);
     const cid = str2(a.adCreativeId);
@@ -97672,12 +98017,12 @@ var MAX_PAGES2 = 50;
 var asRec2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v) ? v : void 0;
 var str3 = (v) => typeof v === "string" && v.length > 0 ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : void 0;
 async function planSupplyPreset(call, advertiserId, adGroupIds, preset = "amazon-direct") {
-  const ids = [...new Set(adGroupIds)];
+  const ids2 = [...new Set(adGroupIds)];
   const lines = new Map(
-    ids.map((id) => [id, { adGroupId: id, amazon: 0, publisherDirect: 0, thirdPartyExchange: 0, other: 0, remove: [] }])
+    ids2.map((id) => [id, { adGroupId: id, amazon: 0, publisherDirect: 0, thirdPartyExchange: 0, other: 0, remove: [] }])
   );
-  for (let i = 0; i < ids.length; i += FILTER_MAX) {
-    const part = ids.slice(i, i + FILTER_MAX);
+  for (let i = 0; i < ids2.length; i += FILTER_MAX) {
+    const part = ids2.slice(i, i + FILTER_MAX);
     let token;
     let done = false;
     for (let page = 0; page < MAX_PAGES2; page += 1) {
@@ -97776,17 +98121,17 @@ function registerDspCommands(program3) {
     "exact per-marketplace seller record id (picks the stored authorization and the region)"
   ).option("--seller-id <id>", "AmazonSellerID; pair with --marketplace when multi-marketplace").option("--marketplace <m>", "country code (US, UK, ...) or raw marketplaceId").action(async (campaignId, opts, cmd) => {
     const root = cmd.optsWithGlobals();
-    const json3 = !!root.json;
+    const json4 = !!root.json;
     const startedAt = Date.now();
     try {
       if (!opts.advertiserId) {
-        return usage("--advertiser-id is required (the DSP advertiser that owns the order).", json3);
+        return usage("--advertiser-id is required (the DSP advertiser that owns the order).", json4);
       }
       if (!NUMERIC_ID2.test(opts.advertiserId)) {
-        return usage("--advertiser-id must be the numeric DSP advertiser id.", json3);
+        return usage("--advertiser-id must be the numeric DSP advertiser id.", json4);
       }
       if (!NUMERIC_ID2.test(campaignId)) {
-        return usage("<campaignId> must be the numeric DSP order (campaign) id.", json3);
+        return usage("<campaignId> must be the numeric DSP order (campaign) id.", json4);
       }
       const call = (input) => adsCall(
         {
@@ -97806,7 +98151,7 @@ function registerDspCommands(program3) {
           ...opts.legacySellerId !== void 0 ? { legacy_seller_id: opts.legacySellerId } : {},
           ...failureContractTelemetry(result)
         });
-        return emitFailure6(result, json3);
+        return emitFailure6(result, json4);
       }
       await trackReadiness("ok", startedAt, root.dataDir, {
         ready: result.ready,
@@ -97825,7 +98170,7 @@ function registerDspCommands(program3) {
         creative_map: creativeMap.status,
         ...opts.legacySellerId !== void 0 ? { legacy_seller_id: opts.legacySellerId } : {}
       });
-      if (json3) {
+      if (json4) {
         process.stdout.write(JSON.stringify({ status: "ok", ...result }, null, 2) + "\n");
       } else {
         process.stdout.write(renderReadiness(result) + "\n");
@@ -97833,7 +98178,7 @@ function registerDspCommands(program3) {
       process.exitCode = result.ready ? 0 : EXIT_NOT_READY2;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (json3) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
+      if (json4) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
       else process.stderr.write(`error: ${message}
 `);
       process.exitCode = 1;
@@ -97853,22 +98198,22 @@ function registerCreativeMap(dsp) {
   );
   map2.command("list").description("List the recorded order -> responsive creative mappings for the signed-in tenant.").option("--advertiser-id <id>", "only this DSP advertiser").option("--order <campaignId>", "only this DSP order").action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
-    const json3 = !!root.json;
+    const json4 = !!root.json;
     try {
       if (opts.advertiserId !== void 0 && !NUMERIC_ID2.test(opts.advertiserId)) {
-        return usage("--advertiser-id must be the numeric DSP advertiser id.", json3);
+        return usage("--advertiser-id must be the numeric DSP advertiser id.", json4);
       }
       if (opts.order !== void 0 && !NUMERIC_ID2.test(opts.order)) {
-        return usage("--order must be the numeric DSP order (campaign) id.", json3);
+        return usage("--order must be the numeric DSP order (campaign) id.", json4);
       }
       const who = await resolveMappingIdentity(root.dataDir);
-      if (!who.ok) return usage(`No creative map can be read: ${who.reason}.`, json3);
+      if (!who.ok) return usage(`No creative map can be read: ${who.reason}.`, json4);
       const loaded2 = await loadCreativeMap(root.dataDir);
-      if (!loaded2.ok) return usage(loaded2.reason, json3);
+      if (!loaded2.ok) return usage(loaded2.reason, json4);
       const rows = loaded2.entries.filter(
         (e) => e.tenant === who.identity.tenant && (opts.advertiserId === void 0 || e.advertiser_id === opts.advertiserId) && (opts.order === void 0 || e.order_id === opts.order)
       );
-      if (json3) {
+      if (json4) {
         process.stdout.write(JSON.stringify({ status: "ok", count: rows.length, entries: rows.map(publicEntry) }, null, 2) + "\n");
         return;
       }
@@ -97876,37 +98221,37 @@ function registerCreativeMap(dsp) {
         rows.length ? rows.map(renderEntry).join("\n") + "\n" : "No responsive creative is recorded for an order" + (opts.advertiserId ? ` on advertiser ${opts.advertiserId}` : "") + ". `dsp readiness` shows every responsive creative as unverified until one is.\n"
       );
     } catch (err) {
-      fail2(err, json3);
+      fail2(err, json4);
     }
   });
   map2.command("confirm <campaignId>").description(
     "Record that a responsive ecommerce creative belongs to this order, after the user said so. Reads the order and the creative from Amazon first; a dry run unless --commit. Never infer the order from a creative's name, products, dates or attachments."
   ).option("--advertiser-id <id>", "DSP advertiser id that owns the order and the creative").option("--creative-id <id>", "the responsive ecommerce creative (adCreativeId / adId)").option("--reuse", "the creative is already recorded for another order and the user says it is shared on purpose").option("--commit", "write the record (only after the user confirmed the dry run)").option("--profile-id <id>", "Ads profileId from `ads profiles`").option("--legacy-seller-id <id>", "exact per-marketplace seller record id").option("--seller-id <id>", "AmazonSellerID; pair with --marketplace when multi-marketplace").option("--marketplace <m>", "country code (US, UK, ...) or raw marketplaceId").action(async (campaignId, opts, cmd) => {
     const root = cmd.optsWithGlobals();
-    const json3 = !!root.json;
+    const json4 = !!root.json;
     const startedAt = Date.now();
     try {
       const bad = idProblem(campaignId, opts);
-      if (bad) return usage(bad, json3);
+      if (bad) return usage(bad, json4);
       const advertiserId = opts.advertiserId;
       const creativeId = opts.creativeId;
       const who = await resolveMappingIdentity(root.dataDir);
-      if (!who.ok) return usage(`Nothing can be recorded: ${who.reason}.`, json3);
+      if (!who.ok) return usage(`Nothing can be recorded: ${who.reason}.`, json4);
       if (who.identity.automation) {
         return usage(
           "A creative mapping records what a person confirmed; it cannot be written under a service credential. Sign in as a person (`mixshift auth login`) to confirm it.",
-          json3
+          json4
         );
       }
       const loaded2 = await loadCreativeMap(root.dataDir);
-      if (!loaded2.ok) return usage(loaded2.reason, json3);
+      if (!loaded2.ok) return usage(loaded2.reason, json4);
       const mine = scopedEntries(loaded2.entries, who.identity.tenant, advertiserId);
       const already = mine.find((e) => e.order_id === campaignId && e.creative_id === creativeId);
       const elsewhere = [...new Set(mine.filter((e) => e.creative_id === creativeId && e.order_id !== campaignId).map((e) => e.order_id))];
       if (elsewhere.length && !opts.reuse && !already) {
         return usage(
           `Creative ${creativeId} is already recorded for order ${elsewhere.join(", ")}. If the user says it is shared with order ${campaignId} on purpose, run this again with --reuse; otherwise ask which order it belongs to.`,
-          json3
+          json4
         );
       }
       const selector = {
@@ -97923,11 +98268,11 @@ function registerCreativeMap(dsp) {
       );
       if (isReportFailure(verified)) {
         await trackCreativeMap("failed", startedAt, root.dataDir, { action: "confirm", kind: verified.kind });
-        return emitFailure6(verified, json3);
+        return emitFailure6(verified, json4);
       }
       if (!verified.ok) {
         await trackCreativeMap("failed", startedAt, root.dataDir, { action: "confirm", kind: verified.code });
-        return usage(verified.message, json3);
+        return usage(verified.message, json4);
       }
       const entry = {
         tenant: who.identity.tenant,
@@ -97941,14 +98286,14 @@ function registerCreativeMap(dsp) {
       };
       const plan = `order ${campaignId}${verified.orderName ? ` "${verified.orderName}"` : ""} -> responsive creative ${creativeId}${verified.creativeName ? ` "${verified.creativeName}"` : ""}` + (verified.products.length ? `, products ${verified.products.slice(0, 5).join(", ")}${verified.products.length > 5 ? ", ..." : ""}` : "") + ` (advertiser ${advertiserId}${opts.reuse ? `; shared on purpose with order ${elsewhere.join(", ")}` : ""})`;
       if (already) {
-        if (json3) process.stdout.write(JSON.stringify({ status: "ok", recorded: false, already: publicEntry(already) }, null, 2) + "\n");
+        if (json4) process.stdout.write(JSON.stringify({ status: "ok", recorded: false, already: publicEntry(already) }, null, 2) + "\n");
         else process.stdout.write(`Already recorded: ${renderEntry(already)}
 `);
         return;
       }
       if (!opts.commit) {
         await trackCreativeMap("ok", startedAt, root.dataDir, { action: "confirm", dry_run: true, reuse: !!opts.reuse });
-        if (json3) {
+        if (json4) {
           process.stdout.write(JSON.stringify({ status: "ok", dry_run: true, would_record: publicEntry(entry) }, null, 2) + "\n");
         } else {
           process.stdout.write(
@@ -97966,7 +98311,7 @@ Nothing was written. After the user confirms this is the order the creative was 
         added: res.added.length,
         reuse: !!opts.reuse
       });
-      if (json3) {
+      if (json4) {
         process.stdout.write(JSON.stringify({ status: "ok", recorded: res.added.length > 0, entry: publicEntry(entry), file: creativeMapPath(root.dataDir) }, null, 2) + "\n");
       } else {
         process.stdout.write(`Recorded ${plan}.
@@ -97975,20 +98320,20 @@ Run \`mixshift dsp readiness ${campaignId} --advertiser-id ${advertiserId}\` to 
 `);
       }
     } catch (err) {
-      fail2(err, json3);
+      fail2(err, json4);
     }
   });
   map2.command("remove <campaignId>").description("Remove one recorded order -> responsive creative mapping (a stale or wrong one). A dry run unless --commit.").option("--advertiser-id <id>", "DSP advertiser id").option("--creative-id <id>", "the recorded creative id").option("--commit", "remove the record (only after the user confirmed)").action(async (campaignId, opts, cmd) => {
     const root = cmd.optsWithGlobals();
-    const json3 = !!root.json;
+    const json4 = !!root.json;
     const startedAt = Date.now();
     try {
       const bad = idProblem(campaignId, opts);
-      if (bad) return usage(bad, json3);
+      if (bad) return usage(bad, json4);
       const who = await resolveMappingIdentity(root.dataDir);
-      if (!who.ok) return usage(`Nothing can be removed: ${who.reason}.`, json3);
+      if (!who.ok) return usage(`Nothing can be removed: ${who.reason}.`, json4);
       if (who.identity.automation) {
-        return usage("A creative mapping is removed by a person, not under a service credential.", json3);
+        return usage("A creative mapping is removed by a person, not under a service credential.", json4);
       }
       const key = {
         tenant: who.identity.tenant,
@@ -97997,15 +98342,15 @@ Run \`mixshift dsp readiness ${campaignId} --advertiser-id ${advertiserId}\` to 
         creative_id: opts.creativeId
       };
       const loaded2 = await loadCreativeMap(root.dataDir);
-      if (!loaded2.ok) return usage(loaded2.reason, json3);
+      if (!loaded2.ok) return usage(loaded2.reason, json4);
       const found = loaded2.entries.filter(
         (e) => e.tenant === key.tenant && e.advertiser_id === key.advertiser_id && e.order_id === key.order_id && e.creative_id === key.creative_id
       );
       if (!found.length) {
-        return usage(`No record of creative ${key.creative_id} for order ${campaignId} on advertiser ${key.advertiser_id}.`, json3);
+        return usage(`No record of creative ${key.creative_id} for order ${campaignId} on advertiser ${key.advertiser_id}.`, json4);
       }
       if (!opts.commit) {
-        if (json3) process.stdout.write(JSON.stringify({ status: "ok", dry_run: true, would_remove: found.map(publicEntry) }, null, 2) + "\n");
+        if (json4) process.stdout.write(JSON.stringify({ status: "ok", dry_run: true, would_remove: found.map(publicEntry) }, null, 2) + "\n");
         else process.stdout.write(`DRY RUN: would remove ${found.map(renderEntry).join("; ")}.
 Nothing was changed; add --commit after the user confirms.
 `);
@@ -98013,11 +98358,11 @@ Nothing was changed; add --commit after the user confirms.
       }
       const removed = await removeCreativeMapping(key, root.dataDir);
       await trackCreativeMap("ok", startedAt, root.dataDir, { action: "remove", removed: removed.length });
-      if (json3) process.stdout.write(JSON.stringify({ status: "ok", removed: removed.map(publicEntry) }, null, 2) + "\n");
+      if (json4) process.stdout.write(JSON.stringify({ status: "ok", removed: removed.map(publicEntry) }, null, 2) + "\n");
       else process.stdout.write(`Removed ${removed.map(renderEntry).join("; ")}.
 `);
     } catch (err) {
-      fail2(err, json3);
+      fail2(err, json4);
     }
   });
 }
@@ -98095,9 +98440,9 @@ async function trackCreativeMap(outcome, startedAt, dataDir, payload) {
     dataDir
   );
 }
-function fail2(err, json3) {
+function fail2(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
+  if (json4) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
   else process.stderr.write(`error: ${message}
 `);
   process.exitCode = 1;
@@ -98107,16 +98452,16 @@ function registerSupplyPreset(dsp) {
     'Plan and preview removing third-party exchange supply from DSP line items, keeping Amazon owned inventory and Amazon Publisher Direct ("Amazon O&O + Publisher Direct only"). Writes the dsp.delete_targets body to a file and runs its dry run; nothing changes until that is committed.'
   ).option("--advertiser-id <id>", "DSP advertiser id that owns the line items").option("--preset <name>", `supply preset (${SUPPLY_PRESETS.join(", ")})`, "amazon-direct").option("--out-dir <dir>", "where to write the delete body files (default: <data dir>/dsp)").option("--profile-id <id>", "Ads profileId from `ads profiles`").option("--legacy-seller-id <id>", "exact per-marketplace seller record id").option("--seller-id <id>", "AmazonSellerID; pair with --marketplace when multi-marketplace").option("--marketplace <m>", "country code (US, UK, ...) or raw marketplaceId").action(async (adGroupIds, opts, cmd) => {
     const root = cmd.optsWithGlobals();
-    const json3 = !!root.json;
+    const json4 = !!root.json;
     const startedAt = Date.now();
     try {
       if (!opts.advertiserId || !NUMERIC_ID2.test(opts.advertiserId)) {
-        return usage("--advertiser-id is required: the numeric DSP advertiser id.", json3);
+        return usage("--advertiser-id is required: the numeric DSP advertiser id.", json4);
       }
       const bad = adGroupIds.find((id) => !NUMERIC_ID2.test(id));
-      if (bad !== void 0) return usage(`line item id "${bad}" is not a numeric DSP ad group id.`, json3);
+      if (bad !== void 0) return usage(`line item id "${bad}" is not a numeric DSP ad group id.`, json4);
       if (!SUPPLY_PRESETS.includes(opts.preset)) {
-        return usage(`--preset must be one of: ${SUPPLY_PRESETS.join(", ")}.`, json3);
+        return usage(`--preset must be one of: ${SUPPLY_PRESETS.join(", ")}.`, json4);
       }
       const selector = {
         profileId: opts.profileId,
@@ -98128,7 +98473,7 @@ function registerSupplyPreset(dsp) {
       const plan = await planSupplyPreset(call, opts.advertiserId, adGroupIds, opts.preset);
       if (isReportFailure(plan)) {
         await trackSupply("failed", startedAt, root.dataDir, { kind: plan.kind, stage: "plan" });
-        return emitFailure6(plan, json3);
+        return emitFailure6(plan, json4);
       }
       const outDir = resolve3(opts.outDir ?? join29(resolveDataDir(root.dataDir), "dsp"));
       const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
@@ -98149,12 +98494,12 @@ function registerSupplyPreset(dsp) {
         );
         if (isReportFailure(res)) {
           await trackSupply("failed", startedAt, root.dataDir, { kind: res.kind, stage: "preview" });
-          return emitFailure6(res, json3);
+          return emitFailure6(res, json4);
         }
         if (res.dryRun !== true) {
           await trackSupply("failed", startedAt, root.dataDir, { kind: "not_a_dry_run", stage: "preview" });
           const message = "The service did not answer the preview as a dry run. Stopped; check the line items with `mixshift dsp supply-preset` again (or dsp.query_targets) before doing anything else." + (res.auditId ? ` audit: ${res.auditId}` : "");
-          if (json3) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
+          if (json4) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
           else process.stderr.write(`error: ${message}
 `);
           process.exitCode = 1;
@@ -98183,7 +98528,7 @@ function registerSupplyPreset(dsp) {
         batches: plan.batches.length,
         ...opts.legacySellerId !== void 0 ? { legacy_seller_id: opts.legacySellerId } : {}
       });
-      if (json3) {
+      if (json4) {
         process.stdout.write(JSON.stringify({ status: "ok", ...plan, previews }, null, 2) + "\n");
         return;
       }
@@ -98200,7 +98545,7 @@ DRY RUN dsp.delete_targets: ${p.items} target(s) validated, nothing removed.` + 
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      if (json3) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
+      if (json4) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
       else process.stderr.write(`error: ${message}
 `);
       process.exitCode = 1;
@@ -98235,8 +98580,8 @@ async function trackSupply(outcome, startedAt, dataDir, payload) {
     dataDir
   );
 }
-function usage(message, json3) {
-  if (json3) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
+function usage(message, json4) {
+  if (json4) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
   else process.stderr.write(`error: ${message}
 `);
   process.exitCode = 1;
@@ -98253,18 +98598,18 @@ async function trackReadiness(outcome, startedAt, dataDir, payload) {
     dataDir
   );
 }
-function emitFailure6(failure3, json3) {
-  if (json3) {
+function emitFailure6(failure4, json4) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify(
         {
           status: "error",
-          failure_kind: failure3.kind,
-          message: failure3.friendly,
-          detail: failure3.message,
-          http_status: failure3.httpStatus,
-          amazon_error_code: failure3.amazonErrorCode,
-          ...failureContractJson(failure3)
+          failure_kind: failure4.kind,
+          message: failure4.friendly,
+          detail: failure4.message,
+          http_status: failure4.httpStatus,
+          amazon_error_code: failure4.amazonErrorCode,
+          ...failureContractJson(failure4)
         },
         null,
         2
@@ -98272,18 +98617,18 @@ function emitFailure6(failure3, json3) {
     );
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    if (failure3.message) process.stderr.write(`  ${failure3.message}
+    if (failure4.message) process.stderr.write(`  ${failure4.message}
 `);
-    for (const line of failureContractLines(failure3)) process.stderr.write(`${line}
+    for (const line of failureContractLines(failure4)) process.stderr.write(`${line}
 `);
   }
-  process.exitCode = exitCodeForKind(failure3.kind);
+  process.exitCode = exitCodeForKind(failure4.kind);
 }
 
 // src/commands/walmart.ts
-import { readFile as readFile46 } from "node:fs/promises";
+import { readFile as readFile47 } from "node:fs/promises";
 
 // src/lib/walmart/ads-call.ts
 init_credentials();
@@ -98362,8 +98707,8 @@ async function walmartAdsCall(input, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? 9e4 }
   );
   if (!r.ok) return r;
-  const json3 = r.json;
-  if (typeof json3.operation !== "string") {
+  const json4 = r.json;
+  if (typeof json4.operation !== "string") {
     return {
       ok: false,
       kind: "unknown",
@@ -98373,11 +98718,11 @@ async function walmartAdsCall(input, opts = {}) {
     };
   }
   return {
-    ...json3,
+    ...json4,
     ok: true,
-    operation: json3.operation,
-    environment: String(json3.environment ?? ""),
-    advertiserId: String(json3.advertiserId ?? input.advertiserId)
+    operation: json4.operation,
+    environment: String(json4.environment ?? ""),
+    advertiserId: String(json4.advertiserId ?? input.advertiserId)
   };
 }
 async function walmartRequest(spec, opts) {
@@ -98443,9 +98788,9 @@ async function walmartRequest(spec, opts) {
       };
     }
   }
-  let json3;
+  let json4;
   try {
-    json3 = await res.json();
+    json4 = await res.json();
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     if (spec.mayChangeState && (res.ok || res.status >= 500)) {
@@ -98458,9 +98803,9 @@ async function walmartRequest(spec, opts) {
     }
     return statusOnlyFailure2(res.status);
   }
-  if (isServerFailureEnvelope2(json3)) return toWalmartFailure(json3, res.status);
-  if (!res.ok) return statusOnlyFailure2(res.status, safeJsonPreview2(json3));
-  return { ok: true, json: json3, httpStatus: res.status };
+  if (isServerFailureEnvelope2(json4)) return toWalmartFailure(json4, res.status);
+  if (!res.ok) return statusOnlyFailure2(res.status, safeJsonPreview2(json4));
+  return { ok: true, json: json4, httpStatus: res.status };
 }
 async function resolveBaseAndToken2(opts) {
   let apiBase = opts.apiBaseOverride;
@@ -98493,19 +98838,19 @@ var KNOWN_KINDS2 = /* @__PURE__ */ new Set([
   "upstream_unavailable",
   "unknown"
 ]);
-function isServerFailureEnvelope2(json3) {
-  return typeof json3 === "object" && json3 !== null && json3.ok === false;
+function isServerFailureEnvelope2(json4) {
+  return typeof json4 === "object" && json4 !== null && json4.ok === false;
 }
-function toWalmartFailure(json3, httpStatus) {
-  const rawKind = typeof json3.kind === "string" ? json3.kind : "";
+function toWalmartFailure(json4, httpStatus) {
+  const rawKind = typeof json4.kind === "string" ? json4.kind : "";
   const recognized = KNOWN_KINDS2.has(rawKind);
-  const source = cleanServerText(json3.source);
+  const source = cleanServerText(json4.source);
   const kind = recognized ? rawKind : kindForStatus(httpStatus, source);
-  const friendly = typeof json3.friendly === "string" && json3.friendly ? json3.friendly : defaultFriendly2(kind);
-  const issues = parseRouteIssues(json3.issues);
-  const message = typeof json3.message === "string" ? json3.message : issues?.detail;
-  const advertiserId = typeof json3.advertiserId === "string" || typeof json3.advertiserId === "number" ? String(json3.advertiserId) : void 0;
-  const fix = cleanServerText(json3.fix);
+  const friendly = typeof json4.friendly === "string" && json4.friendly ? json4.friendly : defaultFriendly2(kind);
+  const issues = parseRouteIssues(json4.issues);
+  const message = typeof json4.message === "string" ? json4.message : issues?.detail;
+  const advertiserId = typeof json4.advertiserId === "string" || typeof json4.advertiserId === "number" ? String(json4.advertiserId) : void 0;
+  const fix = cleanServerText(json4.fix);
   return {
     ok: false,
     kind,
@@ -98513,19 +98858,19 @@ function toWalmartFailure(json3, httpStatus) {
     httpStatus,
     ...message !== void 0 ? { message } : {},
     ...advertiserId !== void 0 ? { advertiserId } : {},
-    ...typeof json3.required === "string" ? { requiredScope: json3.required } : {},
+    ...typeof json4.required === "string" ? { requiredScope: json4.required } : {},
     // An UNCERTAIN write failure (the service could not confirm the outcome)
     // carries requestOutcome:'unknown', automaticRetry:false and the change-log
     // id of the write; a fail-closed refusal carries none of them.
-    ...json3.requestOutcome === "unknown" ? { requestOutcome: "unknown" } : {},
-    ...typeof json3.automaticRetry === "boolean" ? { automaticRetry: json3.automaticRetry } : {},
-    ...typeof json3.auditId === "string" && json3.auditId ? { auditId: json3.auditId } : {},
+    ...json4.requestOutcome === "unknown" ? { requestOutcome: "unknown" } : {},
+    ...typeof json4.automaticRetry === "boolean" ? { automaticRetry: json4.automaticRetry } : {},
+    ...typeof json4.auditId === "string" && json4.auditId ? { auditId: json4.auditId } : {},
     ...recognized ? {} : { unrecognizedKind: rawKind || "(absent)" },
     ...source !== void 0 ? { source } : {},
-    ...typeof json3.retryable === "boolean" ? { retryable: json3.retryable } : {},
+    ...typeof json4.retryable === "boolean" ? { retryable: json4.retryable } : {},
     ...fix !== void 0 ? { fix } : {},
     ...issues && issues.paths.length > 0 ? { invalidParams: issues.paths } : {},
-    ...json3.walmart !== void 0 ? { walmartResponse: json3.walmart } : {}
+    ...json4.walmart !== void 0 ? { walmartResponse: json4.walmart } : {}
   };
 }
 function kindForStatus(httpStatus, source) {
@@ -98594,12 +98939,12 @@ function sessionFailureFromError2(err) {
     message
   };
 }
-function safeJsonPreview2(json3) {
+function safeJsonPreview2(json4) {
   try {
-    const s = JSON.stringify(json3);
+    const s = JSON.stringify(json4);
     return s.length > 300 ? s.slice(0, 300) + "..." : s;
   } catch {
-    return String(json3);
+    return String(json4);
   }
 }
 
@@ -98684,13 +99029,13 @@ async function marketplaceCall(input, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? MARKETPLACE_CALL_TIMEOUT_MS }
   );
   if (!r.ok) return { ...r, operationKnown: known !== void 0 };
-  const json3 = r.json ?? {};
+  const json4 = r.json ?? {};
   return {
-    ...json3,
+    ...json4,
     ok: true,
-    operation: typeof json3.operation === "string" ? json3.operation : input.operation,
-    sellerId: String(json3.sellerId ?? input.sellerId),
-    environment: String(json3.environment ?? input.environment ?? "")
+    operation: typeof json4.operation === "string" ? json4.operation : input.operation,
+    sellerId: String(json4.sellerId ?? input.sellerId),
+    environment: String(json4.environment ?? input.environment ?? "")
   };
 }
 async function request(spec, opts) {
@@ -98750,17 +99095,17 @@ async function request(spec, opts) {
       };
     }
   }
-  let json3;
+  let json4;
   try {
-    json3 = await res.json();
+    json4 = await res.json();
   } catch {
     return statusOnlyFailure3(res.status);
   }
-  if (typeof json3 === "object" && json3 !== null && json3.ok === false) {
-    return toFailure(json3, res.status);
+  if (typeof json4 === "object" && json4 !== null && json4.ok === false) {
+    return toFailure(json4, res.status);
   }
-  if (!res.ok) return statusOnlyFailure3(res.status, safeJsonPreview3(json3));
-  return { ok: true, json: json3, httpStatus: res.status };
+  if (!res.ok) return statusOnlyFailure3(res.status, safeJsonPreview3(json4));
+  return { ok: true, json: json4, httpStatus: res.status };
 }
 async function resolveBaseAndToken3(opts) {
   let apiBase = opts.apiBaseOverride;
@@ -98792,27 +99137,27 @@ var KNOWN_KINDS3 = /* @__PURE__ */ new Set([
   "upstream_unavailable",
   "unknown"
 ]);
-function walmartStatusOf(json3) {
+function walmartStatusOf(json4) {
   for (const key of ["walmartStatus", "walmart_status", "upstreamStatus", "status"]) {
-    const v = json3[key];
+    const v = json4[key];
     if (typeof v === "number" && Number.isInteger(v) && v >= 100 && v <= 599) return v;
   }
   return void 0;
 }
-function toFailure(json3, httpStatus) {
-  const rawKind = typeof json3.kind === "string" ? json3.kind : "";
+function toFailure(json4, httpStatus) {
+  const rawKind = typeof json4.kind === "string" ? json4.kind : "";
   const recognized = KNOWN_KINDS3.has(rawKind);
-  const source = cleanServerText(json3.source);
+  const source = cleanServerText(json4.source);
   const kind = recognized ? rawKind : httpStatus === 429 ? "throttled" : httpStatus === 400 ? source === "request" ? "invalid_request" : "bad_request" : "unknown";
-  const walmartStatus = walmartStatusOf(json3);
-  const reason = cleanServerText(json3.reason);
-  const issues = parseRouteIssues(json3.issues);
-  const message = typeof json3.message === "string" ? json3.message : issues?.detail;
-  const sellerId = typeof json3.sellerId === "string" || typeof json3.sellerId === "number" ? String(json3.sellerId) : void 0;
-  const fix = cleanServerText(json3.fix);
-  const gatewayFriendly = typeof json3.friendly === "string" && json3.friendly ? json3.friendly : void 0;
-  const composed = kind === "upstream_auth" ? upstreamAuthFriendly(reason, walmartStatus, json3.walmart !== void 0) : void 0;
-  const friendly = composed ?? gatewayFriendly ?? defaultFriendly3(kind, walmartStatus, { reason, hasWalmartBody: json3.walmart !== void 0 });
+  const walmartStatus = walmartStatusOf(json4);
+  const reason = cleanServerText(json4.reason);
+  const issues = parseRouteIssues(json4.issues);
+  const message = typeof json4.message === "string" ? json4.message : issues?.detail;
+  const sellerId = typeof json4.sellerId === "string" || typeof json4.sellerId === "number" ? String(json4.sellerId) : void 0;
+  const fix = cleanServerText(json4.fix);
+  const gatewayFriendly = typeof json4.friendly === "string" && json4.friendly ? json4.friendly : void 0;
+  const composed = kind === "upstream_auth" ? upstreamAuthFriendly(reason, walmartStatus, json4.walmart !== void 0) : void 0;
+  const friendly = composed ?? gatewayFriendly ?? defaultFriendly3(kind, walmartStatus, { reason, hasWalmartBody: json4.walmart !== void 0 });
   const detailMessage = message ?? (composed && gatewayFriendly && gatewayFriendly !== composed ? gatewayFriendly : void 0);
   return {
     ok: false,
@@ -98823,13 +99168,13 @@ function toFailure(json3, httpStatus) {
     ...reason !== void 0 ? { reason } : {},
     ...detailMessage !== void 0 ? { message: detailMessage } : {},
     ...sellerId !== void 0 ? { sellerId } : {},
-    ...typeof json3.required === "string" ? { requiredScope: json3.required } : {},
+    ...typeof json4.required === "string" ? { requiredScope: json4.required } : {},
     ...recognized ? {} : { unrecognizedKind: rawKind || "(absent)" },
     ...source !== void 0 ? { source } : {},
-    ...typeof json3.retryable === "boolean" ? { retryable: json3.retryable } : {},
+    ...typeof json4.retryable === "boolean" ? { retryable: json4.retryable } : {},
     ...fix !== void 0 ? { fix } : {},
     ...issues && issues.paths.length > 0 ? { invalidParams: issues.paths } : {},
-    ...json3.walmart !== void 0 ? { walmartResponse: json3.walmart } : {}
+    ...json4.walmart !== void 0 ? { walmartResponse: json4.walmart } : {}
   };
 }
 function statusOnlyFailure3(httpStatus, detail) {
@@ -98887,12 +99232,12 @@ function sessionFailureFromError3(err) {
     message
   };
 }
-function safeJsonPreview3(json3) {
+function safeJsonPreview3(json4) {
   try {
-    const s = JSON.stringify(json3);
+    const s = JSON.stringify(json4);
     return s.length > 300 ? s.slice(0, 300) + "..." : s;
   } catch {
-    return String(json3);
+    return String(json4);
   }
 }
 
@@ -99065,51 +99410,51 @@ async function trackMp(eventName, outcome, startedAt, dataDir, payload) {
     dataDir
   );
 }
-function writeJson5(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson5(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
 }
-function emitFailure7(failure3, json3) {
-  if (json3) {
+function emitFailure7(failure4, json4) {
+  if (json4) {
     writeJson5({
       status: "error",
-      failure_kind: failure3.kind,
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
-      walmart_status: failure3.walmartStatus,
-      reason: failure3.reason,
-      seller_id: failure3.sellerId,
-      required_scope: failure3.requiredScope,
-      unrecognized_kind: failure3.unrecognizedKind,
-      source: failure3.source,
-      retryable: failure3.retryable,
-      fix: failure3.fix,
-      invalid_params: failure3.invalidParams,
-      walmart_response: failure3.walmartResponse
+      failure_kind: failure4.kind,
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
+      walmart_status: failure4.walmartStatus,
+      reason: failure4.reason,
+      seller_id: failure4.sellerId,
+      required_scope: failure4.requiredScope,
+      unrecognized_kind: failure4.unrecognizedKind,
+      source: failure4.source,
+      retryable: failure4.retryable,
+      fix: failure4.fix,
+      invalid_params: failure4.invalidParams,
+      walmart_response: failure4.walmartResponse
     });
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    if (failure3.message && failure3.message !== failure3.friendly) process.stderr.write(`  ${failure3.message}
+    if (failure4.message && failure4.message !== failure4.friendly) process.stderr.write(`  ${failure4.message}
 `);
-    if (failure3.fix) process.stderr.write(`  fix: ${failure3.fix}
+    if (failure4.fix) process.stderr.write(`  fix: ${failure4.fix}
 `);
-    if (failure3.walmartStatus) process.stderr.write(`  Walmart's HTTP status: ${failure3.walmartStatus}
+    if (failure4.walmartStatus) process.stderr.write(`  Walmart's HTTP status: ${failure4.walmartStatus}
 `);
-    if (failure3.walmartResponse !== void 0) {
+    if (failure4.walmartResponse !== void 0) {
       const said = cleanServerText(
-        typeof failure3.walmartResponse === "string" ? failure3.walmartResponse : JSON.stringify(failure3.walmartResponse)
+        typeof failure4.walmartResponse === "string" ? failure4.walmartResponse : JSON.stringify(failure4.walmartResponse)
       );
       if (said) process.stderr.write(`  Walmart said: ${said.length > 500 ? `${said.slice(0, 500)}...` : said}
 `);
     }
   }
-  process.exitCode = exitCodeForMarketplaceKind(failure3.kind);
+  process.exitCode = exitCodeForMarketplaceKind(failure4.kind);
 }
-function emitError12(err, json3) {
+function emitError12(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     writeJson5({ status: "error", message });
   } else {
     process.stderr.write(`error: ${message}
@@ -99273,9 +99618,9 @@ function registerCall4(ads) {
       }
       let body;
       if (opts.bodyFile) {
-        body = JSON.parse(await readFile46(opts.bodyFile, "utf8"));
+        body = parseJsonLossless(await readFile47(opts.bodyFile, "utf8"));
       } else if (opts.body) {
-        body = JSON.parse(opts.body);
+        body = parseJsonLossless(opts.body);
       }
       const input = {
         operation,
@@ -99370,57 +99715,57 @@ async function trackWalmart(eventName, outcome, startedAt, dataDir, payload) {
 function safeAuditId(value) {
   return typeof value === "string" && /^[0-9a-fA-F-]{8,64}$/.test(value);
 }
-function writeJson6(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson6(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
 }
-function emitFailure8(failure3, json3) {
-  if (json3) {
+function emitFailure8(failure4, json4) {
+  if (json4) {
     writeJson6({
       status: "error",
-      failure_kind: failure3.kind,
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
-      advertiser_id: failure3.advertiserId,
-      required_scope: failure3.requiredScope,
-      request_outcome: failure3.requestOutcome,
-      automatic_retry: failure3.automaticRetry,
-      audit_id: failure3.auditId,
-      unrecognized_kind: failure3.unrecognizedKind,
+      failure_kind: failure4.kind,
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
+      advertiser_id: failure4.advertiserId,
+      required_scope: failure4.requiredScope,
+      request_outcome: failure4.requestOutcome,
+      automatic_retry: failure4.automaticRetry,
+      audit_id: failure4.auditId,
+      unrecognized_kind: failure4.unrecognizedKind,
       // Gateway contract (mx-ops#144 P5).
-      source: failure3.source,
-      retryable: failure3.retryable,
-      fix: failure3.fix,
-      invalid_params: failure3.invalidParams,
+      source: failure4.source,
+      retryable: failure4.retryable,
+      fix: failure4.fix,
+      invalid_params: failure4.invalidParams,
       // Walmart's own answer on a Walmart rejection (the gateway's `walmart`).
-      walmart_response: failure3.walmartResponse
+      walmart_response: failure4.walmartResponse
     });
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    if (failure3.message && failure3.message !== failure3.friendly) process.stderr.write(`  ${failure3.message}
+    if (failure4.message && failure4.message !== failure4.friendly) process.stderr.write(`  ${failure4.message}
 `);
-    if (failure3.fix) process.stderr.write(`  fix: ${failure3.fix}
+    if (failure4.fix) process.stderr.write(`  fix: ${failure4.fix}
 `);
-    if (failure3.walmartResponse !== void 0) {
+    if (failure4.walmartResponse !== void 0) {
       const said = cleanServerText(
-        typeof failure3.walmartResponse === "string" ? failure3.walmartResponse : JSON.stringify(failure3.walmartResponse)
+        typeof failure4.walmartResponse === "string" ? failure4.walmartResponse : JSON.stringify(failure4.walmartResponse)
       );
       if (said) process.stderr.write(`  Walmart said: ${said.length > 500 ? `${said.slice(0, 500)}...` : said}
 `);
     }
-    if (failure3.retryable === false && failure3.source === "request") {
+    if (failure4.retryable === false && failure4.source === "request") {
       process.stderr.write("  Not retryable as sent: change the request before calling again.\n");
     }
-    if (safeAuditId(failure3.auditId)) process.stderr.write(`  change id: ${failure3.auditId} (MixShift change log)
+    if (safeAuditId(failure4.auditId)) process.stderr.write(`  change id: ${failure4.auditId} (MixShift change log)
 `);
   }
-  process.exitCode = exitCodeForWalmartKind(failure3.kind);
+  process.exitCode = exitCodeForWalmartKind(failure4.kind);
 }
-function emitError13(err, json3) {
+function emitError13(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     writeJson6({ status: "error", message });
   } else {
     process.stderr.write(`error: ${message}
@@ -99435,8 +99780,8 @@ function renderAdvertisers(advertisers) {
   const lines = ["| advertiser | id | ads | environment | access |", "|---|---|---|---|---|"];
   for (const a of advertisers) {
     const api = a.api === "sponsored_search" ? "Sponsored Search" : a.api === "display" ? "Display" : a.api;
-    const access3 = a.access === "read" ? "read only" : a.access;
-    lines.push(`| ${a.label} | ${a.advertiserId} | ${api} | ${a.environment} | ${access3} |`);
+    const access4 = a.access === "read" ? "read only" : a.access;
+    lines.push(`| ${a.label} | ${a.advertiserId} | ${api} | ${a.environment} | ${access4} |`);
   }
   return lines.join("\n");
 }
@@ -99688,15 +100033,15 @@ async function shelfRequest(spec, opts) {
       };
     }
   }
-  let json3;
+  let json4;
   try {
-    json3 = await res.json();
+    json4 = await res.json();
   } catch {
     return statusOnlyFailure4(res.status);
   }
-  if (isServerFailureEnvelope3(json3)) return toShelfFailure(json3, res.status);
-  if (!res.ok) return statusOnlyFailure4(res.status, safeJsonPreview4(json3));
-  return { ok: true, json: json3, httpStatus: res.status };
+  if (isServerFailureEnvelope3(json4)) return toShelfFailure(json4, res.status);
+  if (!res.ok) return statusOnlyFailure4(res.status, safeJsonPreview4(json4));
+  return { ok: true, json: json4, httpStatus: res.status };
 }
 async function resolveBaseAndToken4(opts) {
   let apiBase = opts.apiBaseOverride;
@@ -99733,41 +100078,41 @@ var KNOWN_KINDS4 = /* @__PURE__ */ new Set([
   "tracking_over_allowance",
   "unknown"
 ]);
-function isServerFailureEnvelope3(json3) {
-  return typeof json3 === "object" && json3 !== null && json3.ok === false;
+function isServerFailureEnvelope3(json4) {
+  return typeof json4 === "object" && json4 !== null && json4.ok === false;
 }
 var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
 var str4 = (v) => typeof v === "string" && v ? v : void 0;
-function toShelfFailure(json3, httpStatus) {
-  const rawKind = typeof json3.kind === "string" ? json3.kind : "";
+function toShelfFailure(json4, httpStatus) {
+  const rawKind = typeof json4.kind === "string" ? json4.kind : "";
   const recognized = KNOWN_KINDS4.has(rawKind);
-  const source = cleanServerText(json3.source);
+  const source = cleanServerText(json4.source);
   const kind = recognized ? rawKind : kindForStatus2(httpStatus, source);
-  const friendly = typeof json3.friendly === "string" && json3.friendly ? json3.friendly : defaultFriendly4(kind);
-  const issues = parseRouteIssues(json3.issues);
-  const message = typeof json3.message === "string" ? json3.message : issues?.detail;
+  const friendly = typeof json4.friendly === "string" && json4.friendly ? json4.friendly : defaultFriendly4(kind);
+  const issues = parseRouteIssues(json4.issues);
+  const message = typeof json4.message === "string" ? json4.message : issues?.detail;
   return {
     ok: false,
     kind,
     friendly,
     httpStatus,
     ...message !== void 0 ? { message } : {},
-    ...str4(json3.period) !== void 0 ? { period: str4(json3.period) } : {},
-    ...num(json3.allowance) !== void 0 ? { allowance: num(json3.allowance) } : {},
-    ...num(json3.used) !== void 0 ? { used: num(json3.used) } : {},
-    ...str4(json3.resets_at) !== void 0 ? { resetsAt: str4(json3.resets_at) } : {},
-    ...str4(json3.request_more) !== void 0 ? { requestMore: str4(json3.request_more) } : {},
-    ...str4(json3.reason) !== void 0 ? { reason: str4(json3.reason) } : {},
-    ...num(json3.projected_calls_per_month) !== void 0 ? { projectedCallsPerMonth: num(json3.projected_calls_per_month) } : {},
-    ...num(json3.calls_per_day) !== void 0 ? { callsPerDay: num(json3.calls_per_day) } : {},
-    ...num(json3.max_calls_per_day_per_set) !== void 0 ? { maxCallsPerDayPerSet: num(json3.max_calls_per_day_per_set) } : {},
-    ...num(json3.available_count) !== void 0 ? { availableCount: num(json3.available_count) } : {},
-    ...Array.isArray(json3.unavailable) && json3.unavailable.length > 0 ? { unavailableZips: json3.unavailable.map(String) } : {},
-    ...num(json3.retryAfterMs) !== void 0 ? { retryAfterMs: num(json3.retryAfterMs) } : {},
-    ...typeof json3.required === "string" ? { requiredScope: json3.required } : {},
+    ...str4(json4.period) !== void 0 ? { period: str4(json4.period) } : {},
+    ...num(json4.allowance) !== void 0 ? { allowance: num(json4.allowance) } : {},
+    ...num(json4.used) !== void 0 ? { used: num(json4.used) } : {},
+    ...str4(json4.resets_at) !== void 0 ? { resetsAt: str4(json4.resets_at) } : {},
+    ...str4(json4.request_more) !== void 0 ? { requestMore: str4(json4.request_more) } : {},
+    ...str4(json4.reason) !== void 0 ? { reason: str4(json4.reason) } : {},
+    ...num(json4.projected_calls_per_month) !== void 0 ? { projectedCallsPerMonth: num(json4.projected_calls_per_month) } : {},
+    ...num(json4.calls_per_day) !== void 0 ? { callsPerDay: num(json4.calls_per_day) } : {},
+    ...num(json4.max_calls_per_day_per_set) !== void 0 ? { maxCallsPerDayPerSet: num(json4.max_calls_per_day_per_set) } : {},
+    ...num(json4.available_count) !== void 0 ? { availableCount: num(json4.available_count) } : {},
+    ...Array.isArray(json4.unavailable) && json4.unavailable.length > 0 ? { unavailableZips: json4.unavailable.map(String) } : {},
+    ...num(json4.retryAfterMs) !== void 0 ? { retryAfterMs: num(json4.retryAfterMs) } : {},
+    ...typeof json4.required === "string" ? { requiredScope: json4.required } : {},
     ...recognized ? {} : { unrecognizedKind: rawKind || "(absent)" },
     ...source !== void 0 ? { source } : {},
-    ...typeof json3.retryable === "boolean" ? { retryable: json3.retryable } : {},
+    ...typeof json4.retryable === "boolean" ? { retryable: json4.retryable } : {},
     ...issues && issues.paths.length > 0 ? { invalidParams: issues.paths } : {}
   };
 }
@@ -99841,12 +100186,12 @@ function sessionFailureFromError4(err) {
     message
   };
 }
-function safeJsonPreview4(json3) {
+function safeJsonPreview4(json4) {
   try {
-    const s = JSON.stringify(json3);
+    const s = JSON.stringify(json4);
     return s.length > 300 ? s.slice(0, 300) + "..." : s;
   } catch {
-    return String(json3);
+    return String(json4);
   }
 }
 
@@ -99901,7 +100246,7 @@ var SHELF_CATALOG = [
     tool: "shelf_list_tracking",
     what: "Your organization's rank tracking: the keywords, zips, views and ASINs MixShift searches once a day for rank-history.",
     explain: "A tracking set is a list of keywords, shopper locations (zips), views (desktop, mobile), how many results pages to read, and the ASINs whose rank you want back. Once a day MixShift takes the results page for every keyword at every zip on every view of each running set, and `shelf rank-history` reads that back. Anyone in the organization can list and show the sets; an owner, admin, manager or builder, signed in as a person, can create one, add or remove keywords and ASINs, pause, resume or delete it (a machine credential never can). Pausing stops the daily cost and keeps the history readable; deleting a set, or removing a keyword, stops rank-history answering for it unless another set lists it. Reading and changing the sets is free, but each running set uses keywords x zips x views x pages of the monthly allowance every day: 10 keywords at 3 zips on both views is 60 a day, about 1,860 a month (the projection counts 31 days). A change that would take the projected monthly use past the allowance is refused; removing and pausing always go through.",
-    inputs: "list | show <set> | create <set> --keyword K --zip Z [--view desktop|mobile] [--asin A] [--pages N] [--note T] | add <set> / remove <set> [--keyword K] [--asin A] | pause <set> | resume <set> | delete <set> --yes (flags repeat)",
+    inputs: "list | show <set> | create <set> --keyword K --zip Z [--view desktop|mobile] [--asin A] [--pages 1..7] [--note T] | add <set> / remove <set> [--keyword K] [--asin A] | pause <set> | resume <set> | delete <set> --yes (flags repeat)",
     returns: "sets[] (id, note, keywords, zips, surfaces, asins, pages, enabled, calls_per_day, last_run_at, last_run_summary), projected_calls_per_month, allowance, can_edit, limits",
     cost: "free",
     say: "show my tracked keywords",
@@ -100090,6 +100435,12 @@ function planShelfCalls(summaries, opts) {
   return { calls, skippedZips };
 }
 var money = (n) => typeof n === "number" ? `$${n.toFixed(2)}` : "n/a";
+var days = (n) => n === null ? "n/a" : `${n} d`;
+function promiseDays(p) {
+  if (!p) return null;
+  const known = [p.promise_days_fastest, p.promise_days_free].filter((d) => typeof d === "number" && Number.isFinite(d));
+  return known.length > 0 ? Math.min(...known) : null;
+}
 function diagnose(summary, buyboxes, offers, ourSellerId) {
   const zips = buyboxes.map((b) => ({
     zip: b.zip,
@@ -100098,7 +100449,7 @@ function diagnose(summary, buyboxes, offers, ourSellerId) {
     winnerId: b.data.seller_id,
     ours: b.data.seller_id === ourSellerId,
     price: b.data.price,
-    promiseDays: b.data.promise_days_fastest,
+    promiseDays: promiseDays(b.data),
     observedAt: b.observedAt
   }));
   const offerList = offers?.data.offers ?? [];
@@ -100132,10 +100483,19 @@ function diagnose(summary, buyboxes, offers, ourSellerId) {
     return { ...base2, reason: "price_undercut", detail: `${w.winner} wins at ${w.zip} at ${money(w.price)} against our ${money(ourPrice)}${undercutters.length > 0 ? `; ${undercutters.length} offer(s) on the listing are below our price` : ""}.` };
   }
   if (won.length > 0) {
+    const offersZip = offers?.zip ?? null;
+    const sameZip = offersZip !== null ? won.find((z2) => z2.zip === offersZip) ?? null : null;
+    const ourDays = promiseDays(ourOffer);
+    if (sameZip) {
+      const theirDays = sameZip.promiseDays ?? promiseDays(offerList.find((o) => o.seller_id !== null && o.seller_id === sameZip.winnerId));
+      if (theirDays !== null && ourDays !== null && theirDays < ourDays) {
+        return { ...base2, reason: "promise_loss", detail: `${sameZip.winner} wins at ${sameZip.zip} at ${money(sameZip.price)} with a faster delivery promise (${theirDays} d vs our ${ourDays} d); our price is ${money(ourPrice)}.` };
+      }
+      return { ...base2, reason: "lost_unexplained", detail: `${sameZip.winner} wins at ${sameZip.zip} at ${money(sameZip.price)} against our ${money(ourPrice)}, and is not faster there (${days(theirDays)} vs our ${days(ourDays)}): lost, not explained by price or delivery.` };
+    }
     const w = won[0];
-    const ourDays = ourOffer?.promise_days_fastest ?? null;
-    const gap = w.promiseDays !== null && ourDays !== null ? ` (${w.promiseDays} d vs our ${ourDays} d)` : w.promiseDays !== null ? ` (${w.promiseDays} d)` : "";
-    return { ...base2, reason: "promise_loss", detail: `${w.winner} wins at ${w.zip} at ${money(w.price)} with a faster delivery promise${gap}; our price is ${money(ourPrice)}.` };
+    const ourWhere = offersZip !== null ? `our promise at ${offersZip} is ${days(ourDays)}` : "our promise was not read";
+    return { ...base2, reason: "lost_unexplained", detail: `${w.winner} wins at ${w.zip} at ${money(w.price)} against our ${money(ourPrice)} (${days(w.promiseDays)} there; ${ourWhere}). Delivery was not read for both sellers at the same zip, so it is not compared: lost, not explained by price or delivery.` };
   }
   return { ...base2, reason: "unresolved", detail: summary.status === "no_featured_offer" ? "Amazon reports no featured offer for this ASIN and the shelf could not be observed." : "Amazon reports a loss; the shelf had no answer for this ASIN." };
 }
@@ -100156,6 +100516,7 @@ var REASON_LABEL = {
   held: "held",
   promise_loss: "lost on delivery promise",
   price_undercut: "lost on price",
+  lost_unexplained: "lost, not explained by price or delivery",
   no_featured_offer: "no featured offer",
   not_on_listing: "our offer missing",
   lost_elsewhere: "lost in unobserved segments",
@@ -100181,11 +100542,11 @@ function renderReportMarkdown(report) {
     L.push("Amazon segments:", "", "| segment | views | featured seller | price | sample zip |", "|---|---|---|---|---|");
     for (const seg of s.segments) L.push(`| ${seg.membership} | ${pct(s.totalWeight > 0 ? seg.weight / s.totalWeight : 0)} | ${seg.sellerId === report.merchant.amazonSellerId ? "us" : seg.sellerId ?? "none"} | ${money(seg.price)} | ${seg.zip ?? "-"} |`);
     if (d.zips.length > 0) {
-      L.push("", "Shelf, Buy Box by location:", "", "| zip | why | winner | price | fastest promise | observed |", "|---|---|---|---|---|---|");
+      L.push("", "Shelf, Buy Box by location:", "", "| zip | why | winner | price | delivery promise | observed |", "|---|---|---|---|---|---|");
       for (const z2 of d.zips) L.push(`| ${z2.zip} | ${z2.why} | ${z2.ours ? "us" : z2.winner ?? "no featured offer"} | ${money(z2.price)} | ${z2.promiseDays ?? "-"} d | ${z2.observedAt} |`);
     }
     if (d.offerCount !== null) {
-      L.push("", `Offers (${d.offerCount}): ours ${d.ourOffer ? `${d.ourOffer.price ?? money(d.ourOffer.price_num)} (${d.ourOffer.promise_days_fastest ?? "-"} d)` : "not on the listing"}; lowest other ${d.lowestOther ? `${d.lowestOther.price ?? money(d.lowestOther.price_num)} by ${d.lowestOther.sold_by} (${d.lowestOther.seller_id ?? "-"})` : "none"}; ${d.undercutters.length} below our price.`);
+      L.push("", `Offers (${d.offerCount}): ours ${d.ourOffer ? `${d.ourOffer.price ?? money(d.ourOffer.price_num)} (${promiseDays(d.ourOffer) ?? "-"} d)` : "not on the listing"}; lowest other ${d.lowestOther ? `${d.lowestOther.price ?? money(d.lowestOther.price_num)} by ${d.lowestOther.sold_by} (${d.lowestOther.seller_id ?? "-"})` : "none"}; ${d.undercutters.length} below our price.`);
     }
     const skipped = report.skippedZips[s.asin];
     if (skipped?.length) L.push("", `Sample zips not observable: ${skipped.join(", ")}.`);
@@ -100206,11 +100567,11 @@ function renderReportHtml(report) {
     const d = a.diagnosis;
     const segs = s.segments.map((seg) => `<tr><td>${esc2(seg.membership)}</td><td class="num">${pct(s.totalWeight > 0 ? seg.weight / s.totalWeight : 0)}</td><td>${seg.sellerId === report.merchant.amazonSellerId ? "us" : esc2(seg.sellerId ?? "none")}</td><td class="num">${esc2(money(seg.price))}</td><td>${esc2(seg.zip ?? "-")}</td></tr>`).join("");
     const zips = d.zips.map((z2) => `<tr class="${z2.ours ? "ours" : "theirs"}"><td>${esc2(z2.zip)}</td><td>${esc2(z2.why)}</td><td>${z2.ours ? "us" : esc2(z2.winner ?? "no featured offer")}</td><td class="num">${esc2(money(z2.price))}</td><td class="num">${z2.promiseDays ?? "-"} d</td><td class="muted">${esc2(z2.observedAt)}</td></tr>`).join("");
-    const offers = d.offerCount === null ? "" : `<p><strong>Offers (${d.offerCount}).</strong> Ours: ${d.ourOffer ? `${esc2(d.ourOffer.price ?? money(d.ourOffer.price_num))} (${d.ourOffer.promise_days_fastest ?? "-"} d)` : "not on the listing"}. Lowest other: ${d.lowestOther ? `${esc2(d.lowestOther.price ?? money(d.lowestOther.price_num))} by ${esc2(d.lowestOther.sold_by)} (${esc2(d.lowestOther.seller_id ?? "-")})` : "none"}. ${d.undercutters.length} below our price.</p>`;
+    const offers = d.offerCount === null ? "" : `<p><strong>Offers (${d.offerCount}).</strong> Ours: ${d.ourOffer ? `${esc2(d.ourOffer.price ?? money(d.ourOffer.price_num))} (${promiseDays(d.ourOffer) ?? "-"} d)` : "not on the listing"}. Lowest other: ${d.lowestOther ? `${esc2(d.lowestOther.price ?? money(d.lowestOther.price_num))} by ${esc2(d.lowestOther.sold_by)} (${esc2(d.lowestOther.seller_id ?? "-")})` : "none"}. ${d.undercutters.length} below our price.</p>`;
     const skipped = report.skippedZips[s.asin];
     return `<section id="${esc2(s.asin)}"><h2>${esc2(s.asin)} <span class="tag ${esc2(d.reason)}">${esc2(REASON_LABEL[d.reason])}</span></h2><p>${esc2(d.detail)}</p>
 <h3>Amazon: featured offer by shopper segment</h3><div class="tbl"><table><tr><th>segment</th><th>views</th><th>featured seller</th><th>price</th><th>sample zip</th></tr>${segs}</table></div>
-${d.zips.length ? `<h3>Shelf: the Buy Box by location</h3><div class="tbl"><table><tr><th>zip</th><th>why</th><th>winner</th><th>price</th><th>fastest promise</th><th>observed</th></tr>${zips}</table></div>` : ""}
+${d.zips.length ? `<h3>Shelf: the Buy Box by location</h3><div class="tbl"><table><tr><th>zip</th><th>why</th><th>winner</th><th>price</th><th>delivery promise</th><th>observed</th></tr>${zips}</table></div>` : ""}
 ${offers}${skipped?.length ? `<p class="muted">Sample zips not observable: ${esc2(skipped.join(", "))}.</p>` : ""}</section>`;
   }).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Featured offer check ${esc2(report.merchant.name ?? report.merchant.amazonSellerId)}</title>
@@ -100220,8 +100581,8 @@ body{margin:0;padding:24px max(16px,4vw);background:var(--bg);color:var(--fg);fo
 h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.2rem;margin:28px 0 6px}h3{font-size:.95rem;margin:16px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .lead{color:var(--muted);margin:0 0 18px}.kpis{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 20px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:120px}.kpi b{display:block;font-size:1.4rem}
 .tbl{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--card)}th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line);font-size:.92rem}th{color:var(--muted);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}.num{text-align:right;font-variant-numeric:tabular-nums}.muted{color:var(--muted)}
-tr.held td:first-child{border-left:3px solid var(--accent)}tr.promise_loss td:first-child,tr.lost_elsewhere td:first-child{border-left:3px solid var(--warn)}tr.price_undercut td:first-child,tr.no_featured_offer td:first-child,tr.not_on_listing td:first-child{border-left:3px solid var(--bad)}
-.tag{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:999px;background:#e9efec;color:var(--muted);vertical-align:middle}.tag.held{background:#dff5e8;color:#0b7a3b}.tag.promise_loss,.tag.lost_elsewhere{background:#fdebd3;color:var(--warn)}.tag.price_undercut,.tag.no_featured_offer,.tag.not_on_listing{background:#fde2e2;color:var(--bad)}
+tr.held td:first-child{border-left:3px solid var(--accent)}tr.promise_loss td:first-child,tr.lost_unexplained td:first-child,tr.lost_elsewhere td:first-child{border-left:3px solid var(--warn)}tr.price_undercut td:first-child,tr.no_featured_offer td:first-child,tr.not_on_listing td:first-child{border-left:3px solid var(--bad)}
+.tag{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:999px;background:#e9efec;color:var(--muted);vertical-align:middle}.tag.held{background:#dff5e8;color:#0b7a3b}.tag.promise_loss,.tag.lost_unexplained,.tag.lost_elsewhere{background:#fdebd3;color:var(--warn)}.tag.price_undercut,.tag.no_featured_offer,.tag.not_on_listing{background:#fde2e2;color:var(--bad)}
 tr.ours td{background:#f2fbf6}section{max-width:1100px}footer{margin-top:28px;color:var(--muted);font-size:.85rem}
 </style></head><body>
 <h1>Featured offer check: ${esc2(report.merchant.name ?? report.merchant.amazonSellerId)} <span class="muted">(${esc2(report.merchant.marketplace.toUpperCase())})</span></h1>
@@ -100275,13 +100636,13 @@ function registerFeaturedOfferCheck(shelf) {
   });
 }
 async function start(opts, root, startedAt) {
-  const json3 = !!root.json;
+  const json4 = !!root.json;
   const asins = await readAsins(opts);
   if (asins.length === 0) throw new Error("Give the ASINs to check: --asins B0...,B0... or --asins-file <file>.");
   if (asins.length > 100) throw new Error(`${asins.length} ASINs is more than one check takes (100). Split the list.`);
   if (!opts.legacySellerId && !opts.amazonSellerId) throw new Error("Name the merchant: --legacy-seller-id <id> (from `mixshift amazon merchants`) or --amazon-seller-id <id>.");
   const merchants = await listMerchants({ dataDirOverride: root.dataDir });
-  if (isReportFailure(merchants)) return emitReportFailure(merchants, json3);
+  if (isReportFailure(merchants)) return emitReportFailure(merchants, json4);
   const merchant = pickMerchant(merchants.merchants, opts);
   if (!merchant) throw new Error("No merchant you can act for matches that id. Run `mixshift amazon merchants --json` and pass its legacySellerId.");
   const country = COUNTRY_TO_SHELF[(merchant.countryCode ?? "US").toUpperCase()];
@@ -100315,11 +100676,11 @@ async function start(opts, root, startedAt) {
   const selection = state.merchant.legacySellerId ? { legacySellerId: state.merchant.legacySellerId, marketplace: state.merchant.marketplace } : { sellerId: state.merchant.amazonSellerId, marketplace: state.merchant.marketplace };
   if (asins.length <= SYNC_ASIN_CAP) {
     const r = await getCompetitiveSummaryBatch({ ...selection, asins, includedData: ["featuredBuyingOptions"] }, { dataDirOverride: root.dataDir });
-    if (isReportFailure(r)) return emitReportFailure(r, json3);
+    if (isReportFailure(r)) return emitReportFailure(r, json4);
     await applySummary(state, r.responses, root);
   } else {
     const r = await startCompetitiveSummaryBatch({ ...selection, asins, includedData: ["featuredBuyingOptions"] }, { dataDirOverride: root.dataDir });
-    if (isReportFailure(r)) return emitReportFailure(r, json3);
+    if (isReportFailure(r)) return emitReportFailure(r, json4);
     state.runId = r.runId;
   }
   await writeState(dir, state);
@@ -100365,21 +100726,21 @@ async function applySummary(state, responses, root) {
   state.phase = "shelf";
 }
 async function advance(state, dir, budget, root, startedAt) {
-  const json3 = !!root.json;
+  const json4 = !!root.json;
   if (state.phase === "summary_pending" && state.runId && !state.summaries) {
     const status = await pollPricingRun(state.runId, { dataDirOverride: root.dataDir });
-    if (isReportFailure(status)) return emitReportFailure(status, json3);
+    if (isReportFailure(status)) return emitReportFailure(status, json4);
     if (status.status === "FATAL" || status.status === "CANCELLED") {
       throw new Error(`The Competitive Summary run ended ${status.status}${status.errorDetail ? `: ${status.errorDetail}` : ""}.`);
     }
     if (status.status !== "DONE") {
       await writeState(dir, state);
       await trackCheck("summary_pending", state, startedAt, root.dataDir);
-      emitState(state, dir, json3, { run: status });
+      emitState(state, dir, json4, { run: status });
       return;
     }
     const result = await getPricingRunResult(state.runId, { dataDirOverride: root.dataDir });
-    if (isReportFailure(result)) return emitReportFailure(result, json3);
+    if (isReportFailure(result)) return emitReportFailure(result, json4);
     await applySummary(state, result.responses, root);
     await writeState(dir, state);
   }
@@ -100396,7 +100757,7 @@ async function advance(state, dir, budget, root, startedAt) {
           state.blocked = { kind: r.kind, friendly: r.friendly, ...r.requestMore ? { requestMore: r.requestMore } : {} };
           await writeState(dir, state);
           await trackCheck("shelf", state, startedAt, root.dataDir, { blocked: r.kind });
-          emitState(state, dir, json3);
+          emitState(state, dir, json4);
           process.exitCode = exitCodeForShelfKind(r.kind);
           return;
         }
@@ -100409,7 +100770,7 @@ async function advance(state, dir, budget, root, startedAt) {
     if (state.results.length < state.plan.length) {
       await writeState(dir, state);
       await trackCheck("shelf", state, startedAt, root.dataDir);
-      emitState(state, dir, json3);
+      emitState(state, dir, json4);
       return;
     }
     const report = buildReport(state);
@@ -100423,11 +100784,11 @@ async function advance(state, dir, budget, root, startedAt) {
     state.phase = "done";
     await writeState(dir, state);
     await trackCheck("done", state, startedAt, root.dataDir, { reasons: reportCounts(report) });
-    emitState(state, dir, json3);
+    emitState(state, dir, json4);
     return;
   }
   if (state.phase === "done") {
-    emitState(state, dir, json3);
+    emitState(state, dir, json4);
   }
 }
 function buildReport(state) {
@@ -100506,11 +100867,11 @@ function nextOf(state) {
   if (state.blocked && state.blocked.kind !== "zip_unavailable") return null;
   return "resume";
 }
-function emitState(state, dir, json3, extra = {}) {
+function emitState(state, dir, json4, extra = {}) {
   const progress = progressOf(state);
   const next = nextOf(state);
   const counts = state.report ? reportCounts(JSON.parse(JSON.stringify(buildReport(state)))) : void 0;
-  if (json3) {
+  if (json4) {
     process.stdout.write(
       JSON.stringify(
         {
@@ -100561,21 +100922,21 @@ async function trackCheck(phase, state, startedAt, dataDir, extra = {}) {
     dataDir
   );
 }
-function emitReportFailure(failure3, json3) {
-  if (json3) {
-    process.stdout.write(JSON.stringify({ status: "error", failure_kind: failure3.kind, message: failure3.friendly, detail: failure3.message, http_status: failure3.httpStatus }, null, 2) + "\n");
+function emitReportFailure(failure4, json4) {
+  if (json4) {
+    process.stdout.write(JSON.stringify({ status: "error", failure_kind: failure4.kind, message: failure4.friendly, detail: failure4.message, http_status: failure4.httpStatus }, null, 2) + "\n");
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    if (failure3.message && failure3.message !== failure3.friendly) process.stderr.write(`  ${failure3.message}
+    if (failure4.message && failure4.message !== failure4.friendly) process.stderr.write(`  ${failure4.message}
 `);
   }
-  process.exitCode = exitCodeForKind(failure3.kind);
+  process.exitCode = exitCodeForKind(failure4.kind);
 }
-function emitError14(err, json3) {
+function emitError14(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
+  if (json4) process.stdout.write(JSON.stringify({ status: "error", message }, null, 2) + "\n");
   else process.stderr.write(`error: ${message}
 `);
   process.exitCode = 1;
@@ -100585,7 +100946,7 @@ function emitError14(err, json3) {
 var TRACKING_ID_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 var TRACKING_MAX_KEYWORDS = 50;
 var TRACKING_MAX_ZIPS = 10;
-var TRACKING_MAX_PAGES = 5;
+var TRACKING_MAX_PAGES = 7;
 var TIMEOUT_MS = 3e4;
 function normalizeKeyword(k) {
   return k.trim().toLowerCase().replace(/\s+/g, " ");
@@ -100718,16 +101079,16 @@ function parseSet(raw) {
 
 // src/commands/_shelf-output.ts
 init_telemetry();
-function failurePayload(failure3, base2) {
+function failurePayload(failure4, base2) {
   return {
     ...base2,
-    kind_failed: failure3.kind,
-    ...failure3.httpStatus ? { http_status: failure3.httpStatus } : {},
-    ...failure3.unrecognizedKind ? { unrecognized_kind: failure3.unrecognizedKind } : {},
+    kind_failed: failure4.kind,
+    ...failure4.httpStatus ? { http_status: failure4.httpStatus } : {},
+    ...failure4.unrecognizedKind ? { unrecognized_kind: failure4.unrecognizedKind } : {},
     // The service's error contract: enums and a flag; never the friendly text.
-    ...failure3.source !== void 0 && CONTRACT_WORD.test(failure3.source) ? { source: failure3.source } : {},
-    ...failure3.retryable !== void 0 ? { retryable: failure3.retryable } : {},
-    ...failure3.reason !== void 0 && CONTRACT_WORD.test(failure3.reason) ? { reason: failure3.reason } : {}
+    ...failure4.source !== void 0 && CONTRACT_WORD.test(failure4.source) ? { source: failure4.source } : {},
+    ...failure4.retryable !== void 0 ? { retryable: failure4.retryable } : {},
+    ...failure4.reason !== void 0 && CONTRACT_WORD.test(failure4.reason) ? { reason: failure4.reason } : {}
   };
 }
 async function trackShelf(eventName, outcome, startedAt, dataDir, payload) {
@@ -100742,91 +101103,91 @@ async function trackShelf(eventName, outcome, startedAt, dataDir, payload) {
     dataDir
   );
 }
-function writeJson7(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson7(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
 }
-function emitFailure9(failure3, json3) {
-  if (json3) {
+function emitFailure9(failure4, json4) {
+  if (json4) {
     writeJson7({
       status: "error",
-      failure_kind: failure3.kind,
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
-      period: failure3.period,
-      allowance: failure3.allowance,
-      used: failure3.used,
-      resets_at: failure3.resetsAt,
-      request_more: failure3.requestMore,
-      reason: failure3.reason,
-      projected_calls_per_month: failure3.projectedCallsPerMonth,
-      calls_per_day: failure3.callsPerDay,
-      max_calls_per_day_per_set: failure3.maxCallsPerDayPerSet,
-      available_count: failure3.availableCount,
-      unavailable: failure3.unavailableZips,
-      retry_after_ms: failure3.retryAfterMs,
-      required_scope: failure3.requiredScope,
-      unrecognized_kind: failure3.unrecognizedKind,
-      source: failure3.source,
-      retryable: failure3.retryable,
-      invalid_params: failure3.invalidParams
+      failure_kind: failure4.kind,
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
+      period: failure4.period,
+      allowance: failure4.allowance,
+      used: failure4.used,
+      resets_at: failure4.resetsAt,
+      request_more: failure4.requestMore,
+      reason: failure4.reason,
+      projected_calls_per_month: failure4.projectedCallsPerMonth,
+      calls_per_day: failure4.callsPerDay,
+      max_calls_per_day_per_set: failure4.maxCallsPerDayPerSet,
+      available_count: failure4.availableCount,
+      unavailable: failure4.unavailableZips,
+      retry_after_ms: failure4.retryAfterMs,
+      required_scope: failure4.requiredScope,
+      unrecognized_kind: failure4.unrecognizedKind,
+      source: failure4.source,
+      retryable: failure4.retryable,
+      invalid_params: failure4.invalidParams
     });
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    if (failure3.message && failure3.message !== failure3.friendly) process.stderr.write(`  ${failure3.message}
+    if (failure4.message && failure4.message !== failure4.friendly) process.stderr.write(`  ${failure4.message}
 `);
-    if (failure3.projectedCallsPerMonth !== void 0) {
-      process.stderr.write(`  projected monthly use: ${failure3.projectedCallsPerMonth} shelf requests; allowance: ${failure3.allowance ?? "?"} a month
+    if (failure4.projectedCallsPerMonth !== void 0) {
+      process.stderr.write(`  projected monthly use: ${failure4.projectedCallsPerMonth} shelf requests; allowance: ${failure4.allowance ?? "?"} a month
 `);
     }
-    if (failure3.callsPerDay !== void 0 || failure3.maxCallsPerDayPerSet !== void 0) {
+    if (failure4.callsPerDay !== void 0 || failure4.maxCallsPerDayPerSet !== void 0) {
       process.stderr.write(
-        `  calls a day for this set: ${failure3.callsPerDay ?? "?"}; the most one set may make: ${failure3.maxCallsPerDayPerSet ?? "?"} (keywords x zips x views x pages). Trim it, or split it into more sets.
+        `  calls a day for this set: ${failure4.callsPerDay ?? "?"}; the most one set may make: ${failure4.maxCallsPerDayPerSet ?? "?"} (keywords x zips x views x pages). Trim it, or split it into more sets.
 `
       );
     }
-    if (failure3.unavailableZips) {
-      process.stderr.write(`  not available: ${failure3.unavailableZips.join(", ")} (\`mixshift shelf zips\` lists the ones that are)
+    if (failure4.unavailableZips) {
+      process.stderr.write(`  not available: ${failure4.unavailableZips.join(", ")} (\`mixshift shelf zips\` lists the ones that are)
 `);
     }
-    if (failure3.kind === "shelf_allowance_exhausted") {
-      if (failure3.resetsAt) process.stderr.write(`  used ${failure3.used ?? "?"} of ${failure3.allowance ?? "?"} for ${failure3.period ?? "this month"}; resets ${failure3.resetsAt}
+    if (failure4.kind === "shelf_allowance_exhausted") {
+      if (failure4.resetsAt) process.stderr.write(`  used ${failure4.used ?? "?"} of ${failure4.allowance ?? "?"} for ${failure4.period ?? "this month"}; resets ${failure4.resetsAt}
 `);
       process.stderr.write('  To ask MixShift for more now: say "request more shelf requests" (the skill sends feedback with your organization and period).\n');
     }
-    if (failure3.kind === "tracking_over_allowance") {
+    if (failure4.kind === "tracking_over_allowance") {
       process.stderr.write(
         '  To make room: `mixshift shelf tracking remove <set> --keyword "<keyword>"` or `mixshift shelf tracking pause <set>`; for a larger allowance, say "request more shelf requests".\n'
       );
     }
-    if (failure3.kind === "forbidden" && failure3.reason === "identity_not_verified") {
+    if (failure4.kind === "forbidden" && failure4.reason === "identity_not_verified") {
       process.stderr.write(
         "  Sign in to MixShift as yourself, with your own Google or Microsoft work account (`mixshift auth login`), not a shared team login, then run it again. A machine credential, such as one a scheduled task uses, can never change tracking: make the change in a conversation, signed in as yourself.\n"
       );
-    } else if (failure3.kind === "forbidden") {
+    } else if (failure4.kind === "forbidden") {
       process.stderr.write('  To have it changed: ask an owner, admin, manager or builder in your organization, or say "track these keywords" to ask MixShift.\n');
     }
-    if (failure3.kind === "tracking_unavailable") {
+    if (failure4.kind === "tracking_unavailable") {
       process.stderr.write(
         '  Meanwhile, to have MixShift track keywords for you, say "track these keywords" (the skill sends the request as feedback); `mixshift shelf rank-history` keeps answering for what is already tracked.\n'
       );
     }
-    if (failure3.kind === "not_tracked") {
+    if (failure4.kind === "not_tracked") {
       process.stderr.write(
         '  To track it: an owner, admin, manager or builder can add the keyword to a set that already lists that zip and view (`mixshift shelf tracking list` shows them) with `mixshift shelf tracking add <set> --keyword "<keyword>"`, or create a set for it; anyone can say "track these keywords" to ask MixShift.\n'
       );
     }
-    if (failure3.retryable === false && failure3.source === "request") {
+    if (failure4.retryable === false && failure4.source === "request") {
       process.stderr.write("  Not retryable as sent: change the request before calling again.\n");
     }
   }
-  process.exitCode = exitCodeForShelfKind(failure3.kind);
+  process.exitCode = exitCodeForShelfKind(failure4.kind);
 }
-function emitError15(err, json3) {
+function emitError15(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) writeJson7({ status: "error", message });
+  if (json4) writeJson7({ status: "error", message });
   else process.stderr.write(`error: ${message}
 `);
   process.exitCode = 1;
@@ -101519,7 +101880,7 @@ function ageSeconds(observedAt, now) {
   return Number.isFinite(t) ? Math.max(0, Math.round((now - t) / 1e3)) : null;
 }
 var money2 = (n) => typeof n === "number" ? n.toFixed(2) : "-";
-var days = (n) => typeof n === "number" ? `${n} d` : "-";
+var days2 = (n) => typeof n === "number" ? `${n} d` : "-";
 var yes = (b) => b === true ? "yes" : b === false ? "no" : "-";
 var cell3 = (s) => s ? s.replace(/\|/g, "/") : "-";
 function renderUsage(u) {
@@ -101560,8 +101921,8 @@ function renderBuybox(b) {
     `| ships from | ${cell3(b.ships_from)} |`,
     `| Prime | ${yes(b.prime)} |`,
     `| in stock | ${yes(b.in_stock)}${typeof b.stock === "number" ? ` (${b.stock})` : ""} |`,
-    `| free delivery | ${cell3(b.free_delivery)} (${days(b.promise_days_free)}) |`,
-    `| fastest delivery | ${cell3(b.fastest_delivery)} (${days(b.promise_days_fastest)}) |`,
+    `| free delivery | ${cell3(b.free_delivery)} (${days2(b.promise_days_free)}) |`,
+    `| fastest delivery | ${cell3(b.fastest_delivery)} (${days2(b.promise_days_fastest)}) |`,
     `| order within | ${cell3(b.order_within)} |`,
     `| delivering to | ${cell3(b.delivery_to)} |`
   ].join("\n");
@@ -101569,7 +101930,7 @@ function renderBuybox(b) {
 function renderOffers(o) {
   const L = [];
   if (o.product) {
-    L.push(`**Featured offer:** ${cell3(o.product.sold_by)} at ${cell3(o.product.price)}${o.product.fba ? ", FBA" : ""}; fastest ${cell3(o.product.fastest_delivery)} (${days(o.product.promise_days_fastest)})`);
+    L.push(`**Featured offer:** ${cell3(o.product.sold_by)} at ${cell3(o.product.price)}${o.product.fba ? ", FBA" : ""}; fastest ${cell3(o.product.fastest_delivery)} (${days2(o.product.promise_days_fastest)})`);
     if (o.product.title) L.push(`_${o.product.title}_${typeof o.product.rating === "number" ? ` (${o.product.rating} stars, ${o.product.reviews ?? "-"} reviews)` : ""}`);
     L.push("");
   }
@@ -101579,7 +101940,7 @@ function renderOffers(o) {
   }
   L.push(`**${o.offer_count} offer(s)**`, "", "| # | price | sold by | seller id | FBA | condition | fastest delivery |", "|---|---|---|---|---|---|---|");
   o.offers.forEach((x, i) => {
-    L.push(`| ${i + 1} | ${cell3(x.price)} | ${cell3(x.sold_by)} | ${cell3(x.seller_id)} | ${yes(x.fba)} | ${cell3(x.conditions)} | ${cell3(x.fastest_delivery)} (${days(x.promise_days_fastest)}) |`);
+    L.push(`| ${i + 1} | ${cell3(x.price)} | ${cell3(x.sold_by)} | ${cell3(x.seller_id)} | ${yes(x.fba)} | ${cell3(x.conditions)} | ${cell3(x.fastest_delivery)} (${days2(x.promise_days_fastest)}) |`);
   });
   return L.join("\n");
 }
@@ -101658,8 +102019,8 @@ function renderRankHistory(h) {
     if (!first.has(p.asin)) first.set(p.asin, p);
     latest.set(p.asin, p);
   }
-  const days2 = new Set(points.map((p) => day2(p.observed_at))).size;
-  L.push("", `${points.length} point(s) over ${days2} day(s). Organic and sponsored rank count positions of that kind only; "-" means no position of that kind on the pages tracked.`);
+  const days3 = new Set(points.map((p) => day2(p.observed_at))).size;
+  L.push("", `${points.length} point(s) over ${days3} day(s). Organic and sponsored rank count positions of that kind only; "-" means no position of that kind on the pages tracked.`);
   const rankedDays = /* @__PURE__ */ new Map();
   for (const p of points) {
     if (!rankedDays.has(p.asin)) rankedDays.set(p.asin, /* @__PURE__ */ new Set());
@@ -101702,7 +102063,7 @@ function renderProduct(p) {
   L.push("");
   L.push(`- rating: ${p.rating ?? "-"} (${p.reviews ?? "-"} reviews); bought in past month: ${p.monthly_sales ?? "-"}${p.badge_text ? `; badge: ${p.badge_text}` : ""}`);
   if (p.bsr.length > 0) L.push(`- best-seller rank: ${p.bsr.map((b) => `#${b.rank} in ${b.category}`).join("; ")}`);
-  if (p.buybox) L.push(`- Buy Box: ${cell3(p.buybox.sold_by)} at ${cell3(p.buybox.currency)}${money2(p.buybox.price)}, in stock ${yes(p.buybox.in_stock)}, fastest ${cell3(p.buybox.fastest_delivery)} (${days(p.buybox.promise_days_fastest)})`);
+  if (p.buybox) L.push(`- Buy Box: ${cell3(p.buybox.sold_by)} at ${cell3(p.buybox.currency)}${money2(p.buybox.price)}, in stock ${yes(p.buybox.in_stock)}, fastest ${cell3(p.buybox.fastest_delivery)} (${days2(p.buybox.promise_days_fastest)})`);
   L.push(`- images: ${p.media.images.length}${p.media.primary_image ? ` (primary ${p.media.primary_image})` : ""}; videos: ${p.media.videos.length}`);
   if (p.bullet_points.length > 0) {
     L.push("", "**Bullet points**");
@@ -101729,7 +102090,7 @@ function renderSeller(s) {
 }
 
 // src/commands/labels.ts
-import { readFile as readFile47 } from "node:fs/promises";
+import { readFile as readFile48 } from "node:fs/promises";
 
 // src/lib/labels/client.ts
 init_credentials();
@@ -101843,14 +102204,14 @@ async function labelsList(input, opts = {}) {
   };
 }
 async function labelsLookup(input, opts = {}) {
-  const ids = [...new Set(input.ids)];
+  const ids2 = [...new Set(input.ids)];
   const path2 = input.entity === "item" ? "/api/labels/items/lookup" : "/api/labels/campaigns/lookup";
   let first;
   const results = [];
   const unseen = [];
   let batches = 0;
-  for (let i = 0; i < ids.length || batches === 0; i += LOOKUP_MAX) {
-    const batch = ids.slice(i, i + LOOKUP_MAX);
+  for (let i = 0; i < ids2.length || batches === 0; i += LOOKUP_MAX) {
+    const batch = ids2.slice(i, i + LOOKUP_MAX);
     const r = await labelsRequest({ method: "POST", path: path2, body: { account: Number(input.account), ids: batch } }, opts);
     if (!r.ok) return r;
     const j = r.json;
@@ -102006,15 +102367,15 @@ async function labelsRequest(spec, opts) {
       return { ok: false, kind: "session_expired", friendly: defaultFriendly5("session_expired"), httpStatus: 401 };
     }
   }
-  let json3;
+  let json4;
   try {
-    json3 = await res.json();
+    json4 = await res.json();
   } catch {
     return statusOnlyFailure5(res.status);
   }
-  if (isServerFailureEnvelope4(json3)) return toLabelsFailure(json3, res.status);
-  if (!res.ok) return statusOnlyFailure5(res.status, safeJsonPreview5(json3));
-  return { ok: true, json: json3, httpStatus: res.status };
+  if (isServerFailureEnvelope4(json4)) return toLabelsFailure(json4, res.status);
+  if (!res.ok) return statusOnlyFailure5(res.status, safeJsonPreview5(json4));
+  return { ok: true, json: json4, httpStatus: res.status };
 }
 async function resolveBaseAndToken5(opts) {
   let apiBase = opts.apiBaseOverride;
@@ -102060,21 +102421,21 @@ var KNOWN_KINDS5 = /* @__PURE__ */ new Set([
   "failed",
   "unknown"
 ]);
-function isServerFailureEnvelope4(json3) {
-  return typeof json3 === "object" && json3 !== null && json3.ok === false;
+function isServerFailureEnvelope4(json4) {
+  return typeof json4 === "object" && json4 !== null && json4.ok === false;
 }
-function toLabelsFailure(json3, httpStatus) {
-  const rawKind = typeof json3.kind === "string" ? json3.kind : "";
+function toLabelsFailure(json4, httpStatus) {
+  const rawKind = typeof json4.kind === "string" ? json4.kind : "";
   const recognized = KNOWN_KINDS5.has(rawKind);
   const kind = recognized ? rawKind : kindForStatus3(httpStatus);
-  const sentence = typeof json3.friendly === "string" && json3.friendly.includes(" ") ? cleanServerText(json3.friendly) : void 0;
-  const reasonFriendly = kind === "not_enabled" && json3.reason === "writes_off" ? "Label changes are turned off on MixShift right now. Reading labels still works. Nothing was changed." : kind === "not_enabled" && json3.reason === "tenant_not_on" ? "Label changes are not turned on for this account yet. You can preview a change, but it cannot be committed yet. Nothing was changed." : void 0;
+  const sentence = typeof json4.friendly === "string" && json4.friendly.includes(" ") ? cleanServerText(json4.friendly) : void 0;
+  const reasonFriendly = kind === "not_enabled" && json4.reason === "writes_off" ? "Label changes are turned off on MixShift right now. Reading labels still works. Nothing was changed." : kind === "not_enabled" && json4.reason === "tenant_not_on" ? "Label changes are not turned on for this account yet. You can preview a change, but it cannot be committed yet. Nothing was changed." : void 0;
   const friendly = sentence ?? reasonFriendly ?? (httpStatus === 404 && kind === "unknown" ? defaultFriendly5("route_missing") : defaultFriendly5(kind));
-  const issues = parseRouteIssues(json3.issues);
-  const message = typeof json3.message === "string" ? cleanServerText(json3.message) : issues?.detail;
+  const issues = parseRouteIssues(json4.issues);
+  const message = typeof json4.message === "string" ? cleanServerText(json4.message) : issues?.detail;
   const token = (v) => typeof v === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(v) ? v : void 0;
-  const reason = token(json3.reason);
-  const cause = token(json3.cause);
+  const reason = token(json4.reason);
+  const cause = token(json4.cause);
   return {
     ok: false,
     kind,
@@ -102083,10 +102444,10 @@ function toLabelsFailure(json3, httpStatus) {
     ...message !== void 0 ? { message } : {},
     ...reason !== void 0 ? { reason } : {},
     ...cause !== void 0 ? { cause } : {},
-    ...json3.retryable === true ? { retryable: true } : {},
+    ...json4.retryable === true ? { retryable: true } : {},
     ...recognized ? {} : { unrecognizedKind: rawKind || "(absent)" },
     ...issues && issues.paths.length > 0 ? { invalidParams: issues.paths } : {},
-    body: json3
+    body: json4
   };
 }
 function kindForStatus3(httpStatus) {
@@ -102168,12 +102529,12 @@ function sessionFailureFromError5(err) {
     message
   };
 }
-function safeJsonPreview5(json3) {
+function safeJsonPreview5(json4) {
   try {
-    const s = JSON.stringify(json3);
+    const s = JSON.stringify(json4);
     return s.length > 300 ? s.slice(0, 300) + "..." : s;
   } catch {
-    return String(json3);
+    return String(json4);
   }
 }
 
@@ -102251,7 +102612,7 @@ function registerLabelsCommands(program3) {
     else {
       let bytes2;
       try {
-        bytes2 = await readFile47(opts.idsFile);
+        bytes2 = await readFile48(opts.idsFile);
       } catch (err) {
         return badInput(`Cannot read --ids-file: ${err instanceof Error ? err.message : String(err)}`, root);
       }
@@ -102259,19 +102620,19 @@ function registerLabelsCommands(program3) {
       if (text === null) return badInput(UTF16_MESSAGE, root);
       raw = text;
     }
-    const ids = normalizeIds(raw, entity);
-    if (ids.length === 0) return badInput("No ids given.", root);
-    if (ids.length > MAX_IDS) return badInput(`That is ${ids.length} ids; one run takes at most ${MAX_IDS}. Split the list and run it in parts.`, root);
+    const ids2 = normalizeIds(raw, entity);
+    if (ids2.length === 0) return badInput("No ids given.", root);
+    if (ids2.length > MAX_IDS) return badInput(`That is ${ids2.length} ids; one run takes at most ${MAX_IDS}. Split the list and run it in parts.`, root);
     if (entity === "campaign") {
-      const bad = ids.find((id) => !/^[0-9]{1,20}$/.test(id));
+      const bad = ids2.find((id) => !/^[0-9]{1,20}$/.test(id));
       if (bad !== void 0) return badInput("A campaign id is the Amazon campaign id: 1 to 20 digits. Check --ids.", root);
     }
-    const result = await labelsLookup({ account, entity, ids }, { dataDirOverride: root.dataDir });
+    const result = await labelsLookup({ account, entity, ids: ids2 }, { dataDirOverride: root.dataDir });
     const base2 = { account: Number(account), entity };
-    if (isLabelsFailure(result)) return fail3(result, "get", startedAt, root, { ...base2, requested: ids.length, batches: Math.ceil(ids.length / LOOKUP_MAX) });
+    if (isLabelsFailure(result)) return fail3(result, "get", startedAt, root, { ...base2, requested: ids2.length, batches: Math.ceil(ids2.length / LOOKUP_MAX) });
     const rows = result.results.map(describeRow);
     const counts = countStates(rows);
-    await trackLabels("get", "ok", startedAt, root.dataDir, { ...base2, service_state: result.state, requested: ids.length, batches: result.batches, unseen: counts.never_seen, blank: counts.blank, labeled: counts.labeled });
+    await trackLabels("get", "ok", startedAt, root.dataDir, { ...base2, service_state: result.state, requested: ids2.length, batches: result.batches, unseen: counts.never_seen, blank: counts.blank, labeled: counts.labeled });
     if (root.json) {
       return writeJson8({
         status: "ok",
@@ -102280,7 +102641,7 @@ function registerLabelsCommands(program3) {
         state: result.state,
         merchant_type: result.merchant_type,
         fields: result.fields,
-        requested: ids.length,
+        requested: ids2.length,
         batches: result.batches,
         counts,
         unseen: result.unseen,
@@ -102288,7 +102649,7 @@ function registerLabelsCommands(program3) {
       });
     }
     process.stderr.write(`
-\u2713 ${ids.length} ${entity === "item" ? "item" : "campaign"} id(s): ${counts.labeled} labeled, ${counts.blank} blank, ${counts.never_seen} never seen
+\u2713 ${ids2.length} ${entity === "item" ? "item" : "campaign"} id(s): ${counts.labeled} labeled, ${counts.blank} blank, ${counts.never_seen} never seen
 `);
     noteFreshness(result.state);
     process.stdout.write(renderRows(rows, result.fields) + "\n");
@@ -102485,8 +102846,8 @@ function countStates(rows) {
   for (const r of rows) c[r.label_state] += 1;
   return c;
 }
-function writeJson8(obj2) {
-  process.stdout.write(JSON.stringify(obj2) + "\n");
+function writeJson8(obj3) {
+  process.stdout.write(JSON.stringify(obj3) + "\n");
 }
 function withoutOk(a) {
   const { ok: _ok, ...rest } = a;
@@ -102512,48 +102873,48 @@ async function refuseNoNextPage(cursor, kind, startedAt, root, base2) {
   return true;
 }
 var cursorHint = (kind) => kind === "changes" ? CURSOR_HINT_CHANGES : CURSOR_HINT;
-async function fail3(failure3, kind, startedAt, root, base2) {
-  const cursorRefused = failure3.reason === CURSOR_INVALID;
+async function fail3(failure4, kind, startedAt, root, base2) {
+  const cursorRefused = failure4.reason === CURSOR_INVALID;
   await trackLabels(kind, "failed", startedAt, root.dataDir, {
     ...base2,
-    kind_failed: failure3.kind,
+    kind_failed: failure4.kind,
     // The service's stable reason token, and for a refused cursor its fixed sentence (it never carries the cursor,
     // a label or an id). Other failures keep their text out of telemetry: it can name a field or a value.
-    ...failure3.reason ? { reason: failure3.reason } : {},
-    ...failure3.cause ? { cause: failure3.cause } : {},
-    ...cursorRefused ? { message: failure3.friendly.slice(0, 300) } : {},
-    ...failure3.httpStatus ? { http_status: failure3.httpStatus } : {},
-    ...failure3.unrecognizedKind ? { unrecognized_kind: failure3.unrecognizedKind } : {},
-    ...failure3.retryable !== void 0 ? { retryable: failure3.retryable } : {}
+    ...failure4.reason ? { reason: failure4.reason } : {},
+    ...failure4.cause ? { cause: failure4.cause } : {},
+    ...cursorRefused ? { message: failure4.friendly.slice(0, 300) } : {},
+    ...failure4.httpStatus ? { http_status: failure4.httpStatus } : {},
+    ...failure4.unrecognizedKind ? { unrecognized_kind: failure4.unrecognizedKind } : {},
+    ...failure4.retryable !== void 0 ? { retryable: failure4.retryable } : {}
   });
   if (root.json) {
     writeJson8({
       status: "error",
-      failure_kind: failure3.kind,
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
-      ...cursorRefused ? {} : { retryable: failure3.retryable },
-      invalid_params: failure3.invalidParams,
-      unrecognized_kind: failure3.unrecognizedKind,
-      reason: failure3.reason,
-      cause: failure3.cause,
+      failure_kind: failure4.kind,
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
+      ...cursorRefused ? {} : { retryable: failure4.retryable },
+      invalid_params: failure4.invalidParams,
+      unrecognized_kind: failure4.unrecognizedKind,
+      reason: failure4.reason,
+      cause: failure4.cause,
       ...cursorRefused ? { retryable: false, hint: cursorHint(kind) } : {}
     });
-  } else if (failure3.kind === "not_enabled") {
-    process.stderr.write(`${failure3.friendly}
+  } else if (failure4.kind === "not_enabled") {
+    process.stderr.write(`${failure4.friendly}
 `);
   } else {
     process.stderr.write(`
-\u2717 ${failure3.friendly}
+\u2717 ${failure4.friendly}
 `);
-    if (failure3.message && failure3.message !== failure3.friendly) process.stderr.write(`  ${failure3.message}
+    if (failure4.message && failure4.message !== failure4.friendly) process.stderr.write(`  ${failure4.message}
 `);
     if (cursorRefused) process.stderr.write(`  ${cursorHint(kind)}
 `);
-    if (failure3.kind === "not_found") process.stderr.write("  Run `mixshift amazon merchants` for the account ids you can use (the legacySellerId).\n");
+    if (failure4.kind === "not_found") process.stderr.write("  Run `mixshift amazon merchants` for the account ids you can use (the legacySellerId).\n");
   }
-  process.exitCode = exitCodeForLabelsKind(failure3.kind);
+  process.exitCode = exitCodeForLabelsKind(failure4.kind);
 }
 async function trackLabels(kind, outcome, startedAt, dataDir, payload) {
   await track(
@@ -102659,7 +103020,7 @@ function renderChanges(rows) {
 }
 
 // src/commands/labels-write.ts
-import { readFile as readFile49 } from "node:fs/promises";
+import { readFile as readFile50 } from "node:fs/promises";
 
 // src/lib/labels/write-client.ts
 var LABEL_SCOPES = ["marketplace", "region", "all"];
@@ -102674,8 +103035,8 @@ function attestation(env = process.env) {
     ...model && model.length <= 255 ? { model_id: model } : {}
   };
 }
-function toView(json3, httpStatus, what) {
-  const j = json3;
+function toView(json4, httpStatus, what) {
+  const j = json4;
   if (!isState(j?.state) || typeof j.change_set_id !== "string" || typeof j.status !== "string") return unrecognizedShape2(httpStatus, what);
   return {
     ...j,
@@ -102754,8 +103115,8 @@ async function labelsRemoveFieldName(input, opts = {}) {
   if (!r.ok) return r;
   return toName(r.json, r.httpStatus);
 }
-function toName(json3, httpStatus) {
-  const j = json3;
+function toName(json4, httpStatus) {
+  const j = json4;
   if (!isState(j?.state) || typeof j.field !== "string") return unrecognizedShape2(httpStatus, "field name");
   return {
     ok: true,
@@ -102921,7 +103282,7 @@ var ERROR_LIST_MAX = 20;
 var identityHeader = (entity) => entity === "item" ? ["asin", "id"] : ["campaign_id", "id"];
 function parseChangeCsv(text, entity) {
   const errors = [];
-  const fail9 = () => ({ ok: false, errors: errors.slice(0, ERROR_LIST_MAX), more: Math.max(0, errors.length - ERROR_LIST_MAX) });
+  const fail10 = () => ({ ok: false, errors: errors.slice(0, ERROR_LIST_MAX), more: Math.max(0, errors.length - ERROR_LIST_MAX) });
   const parsed = parseCsv(text);
   if (!parsed.ok) return { ok: false, errors: [parsed.message], more: 0 };
   const [header, ...rows] = parsed.records;
@@ -102949,7 +103310,7 @@ function parseChangeCsv(text, entity) {
       `The file has ${rows.length} rows, and one change set holds at most ${CHANGE_SET_MAX} items or campaigns. Split it into files of at most ${CHANGE_SET_MAX} rows and preview each one.`
     );
   }
-  if (errors.length > 0) return fail9();
+  if (errors.length > 0) return fail10();
   const idLine = /* @__PURE__ */ new Map();
   const groups = /* @__PURE__ */ new Map();
   for (const rec of rows) {
@@ -102999,19 +103360,19 @@ function parseChangeCsv(text, entity) {
     group.lines.push(rec.line);
     groups.set(key, group);
   }
-  if (errors.length > 0) return fail9();
+  if (errors.length > 0) return fail10();
   if (groups.size > FILE_GROUPS_MAX) {
     errors.push(
       `This file makes ${groups.size} different combinations of values, and each combination is its own change set; one file may make at most ${FILE_GROUPS_MAX} (an organization may hold 25 uncommitted previews in all, and one file should not use them up). Files work best when many rows share the same values. Give more rows the same values, or split the file.`
     );
-    return fail9();
+    return fail10();
   }
   return { ok: true, rows: rows.length, fields, groups: [...groups.values()] };
 }
 
 // src/lib/labels/pending.ts
 init_resolve();
-import { chmod as chmod8, mkdir as mkdir34, readdir as readdir6, readFile as readFile48, rename as rename25, rm, writeFile as writeFile31 } from "node:fs/promises";
+import { chmod as chmod8, mkdir as mkdir34, readdir as readdir6, readFile as readFile49, rename as rename25, rm, writeFile as writeFile31 } from "node:fs/promises";
 import { dirname as dirname40, join as join31 } from "node:path";
 var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var HASH_RE = /^[0-9a-f]{64}$/i;
@@ -103035,7 +103396,7 @@ async function savePending(rec, dataDirOverride) {
 async function loadPending(id, dataDirOverride) {
   if (!UUID_RE.test(id)) return null;
   try {
-    const j = JSON.parse(await readFile48(fileFor(id, dataDirOverride), "utf8"));
+    const j = JSON.parse(await readFile49(fileFor(id, dataDirOverride), "utf8"));
     if (typeof j.change_set_id !== "string" || j.change_set_id.toLowerCase() !== id.toLowerCase()) return null;
     if (typeof j.approval_hash !== "string" || !HASH_RE.test(j.approval_hash)) return null;
     return {
@@ -103066,7 +103427,7 @@ async function sweepExpired(dataDirOverride, now = Date.now()) {
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
     try {
-      const j = JSON.parse(await readFile48(join31(dir, name), "utf8"));
+      const j = JSON.parse(await readFile49(join31(dir, name), "utf8"));
       const at = Date.parse(String(j.expires_at ?? ""));
       if (!Number.isFinite(at) || now - at > 24 * 3600 * 1e3) await rm(join31(dir, name), { force: true });
     } catch {
@@ -103166,7 +103527,7 @@ async function runPreview(opts, root) {
   } else {
     let bytes2;
     try {
-      bytes2 = await readFile49(opts.file);
+      bytes2 = await readFile50(opts.file);
     } catch (err) {
       return badInput(`Cannot read --file: ${err instanceof Error ? err.message : String(err)}`, root);
     }
@@ -103239,7 +103600,7 @@ async function readIds(opts, entity) {
   else {
     let bytes2;
     try {
-      bytes2 = await readFile49(opts.idsFile);
+      bytes2 = await readFile50(opts.idsFile);
     } catch (err) {
       return { ok: false, message: `Cannot read --ids-file: ${err instanceof Error ? err.message : String(err)}` };
     }
@@ -103247,16 +103608,16 @@ async function readIds(opts, entity) {
     if (text === null) return { ok: false, message: UTF16_MESSAGE };
     raw = text;
   }
-  const ids = normalizeIds(raw, entity);
-  if (ids.length === 0) return { ok: false, message: "No ids given." };
-  if (ids.length > CHANGE_SET_MAX) {
-    return { ok: false, message: `That is ${ids.length} ids, and one change set holds at most ${CHANGE_SET_MAX}. Split the list and preview each part.` };
+  const ids2 = normalizeIds(raw, entity);
+  if (ids2.length === 0) return { ok: false, message: "No ids given." };
+  if (ids2.length > CHANGE_SET_MAX) {
+    return { ok: false, message: `That is ${ids2.length} ids, and one change set holds at most ${CHANGE_SET_MAX}. Split the list and preview each part.` };
   }
-  for (const id of ids) {
+  for (const id of ids2) {
     const checked = checkEntityId(entity, id);
     if (!checked.ok) return { ok: false, message: `${checked.message}. Check --ids.` };
   }
-  return { ok: true, ids };
+  return { ok: true, ids: ids2 };
 }
 async function rememberApproval(view, account, dataDir) {
   if (!view.approval_hash) return false;
@@ -103457,23 +103818,23 @@ function settledStatus(v) {
       return { exit: 16, kind: "not_open", message: `Nothing sent: this change set is ${v.status}, not an open preview.` };
   }
 }
-async function failedCommit(failure3, setId, startedAt, root, source) {
-  const b = failure3.body ?? {};
+async function failedCommit(failure4, setId, startedAt, root, source) {
+  const b = failure4.body ?? {};
   const counts = b.counts;
   await trackLabels("commit", "failed", startedAt, root.dataDir, {
     committed: true,
     change_set_id: setId,
     approval_source: source,
-    kind_failed: failure3.kind,
-    ...failure3.httpStatus ? { http_status: failure3.httpStatus } : {},
+    kind_failed: failure4.kind,
+    ...failure4.httpStatus ? { http_status: failure4.httpStatus } : {},
     ...counts ? countsPayload(counts) : {}
   });
   if (root.json) {
     const { ok: _ok, kind: _kind, friendly: _friendly, ...rest } = b;
-    writeJson8({ status: "error", failure_kind: failure3.kind, message: failure3.friendly, http_status: failure3.httpStatus, ...stripBody(rest) });
+    writeJson8({ status: "error", failure_kind: failure4.kind, message: failure4.friendly, http_status: failure4.httpStatus, ...stripBody(rest) });
   } else {
     process.stderr.write(`
-\u2717 ${failure3.kind === "stale" ? "NOTHING COMMITTED (all stale)" : failure3.kind === "failed" ? "NOTHING COMMITTED" : "PARTLY COMMITTED"} ${setId}: ${failure3.friendly}
+\u2717 ${failure4.kind === "stale" ? "NOTHING COMMITTED (all stale)" : failure4.kind === "failed" ? "NOTHING COMMITTED" : "PARTLY COMMITTED"} ${setId}: ${failure4.friendly}
 `);
     if (counts) process.stdout.write(renderCommitBody(b) + "\n");
     process.stderr.write(`
@@ -103638,9 +103999,9 @@ NOT SENT (no --commit): nothing has been changed. This would ${what} on account 
 \u2713 ${result.friendly ?? "Done."}
 `);
 }
-function nextStep(failure3, kind, extra, base2 = {}) {
+function nextStep(failure4, kind, extra, base2 = {}) {
   const id = typeof extra.change_set_id === "string" ? extra.change_set_id : "<id>";
-  switch (failure3.kind) {
+  switch (failure4.kind) {
     case "approval_mismatch":
     case "change_set_expired":
     case "change_set_cancelled":
@@ -103662,56 +104023,56 @@ function nextStep(failure3, kind, extra, base2 = {}) {
       return void 0;
   }
 }
-async function fail4(failure3, kind, startedAt, root, base2, extra = {}) {
-  const reason = typeof failure3.body?.reason === "string" ? failure3.body.reason : void 0;
-  const serviceState = typeof failure3.body?.state === "string" ? failure3.body.state : void 0;
+async function fail4(failure4, kind, startedAt, root, base2, extra = {}) {
+  const reason = typeof failure4.body?.reason === "string" ? failure4.body.reason : void 0;
+  const serviceState = typeof failure4.body?.state === "string" ? failure4.body.state : void 0;
   await trackLabels(kind, "failed", startedAt, root.dataDir, {
     ...base2,
     ...typeof extra.change_set_id === "string" ? { change_set_id: extra.change_set_id } : {},
-    kind_failed: failure3.kind,
-    ...failure3.httpStatus ? { http_status: failure3.httpStatus } : {},
-    ...failure3.unrecognizedKind ? { unrecognized_kind: failure3.unrecognizedKind } : {},
-    ...failure3.retryable !== void 0 ? { retryable: failure3.retryable } : {},
+    kind_failed: failure4.kind,
+    ...failure4.httpStatus ? { http_status: failure4.httpStatus } : {},
+    ...failure4.unrecognizedKind ? { unrecognized_kind: failure4.unrecognizedKind } : {},
+    ...failure4.retryable !== void 0 ? { retryable: failure4.retryable } : {},
     ...reason ? { reason } : {},
     ...serviceState ? { service_state: serviceState } : {}
   });
-  const serviceSentence = typeof failure3.body?.friendly === "string" && failure3.body.friendly.includes(" ");
-  const friendly = failure3.kind === "insufficient_scope" && !serviceSentence ? "This sign-in cannot change labels. Ask your organization admin for label-editing permission." : failure3.friendly;
-  const issues = Array.isArray(failure3.body?.issues) ? failure3.body?.issues : void 0;
+  const serviceSentence = typeof failure4.body?.friendly === "string" && failure4.body.friendly.includes(" ");
+  const friendly = failure4.kind === "insufficient_scope" && !serviceSentence ? "This sign-in cannot change labels. Ask your organization admin for label-editing permission." : failure4.friendly;
+  const issues = Array.isArray(failure4.body?.issues) ? failure4.body?.issues : void 0;
   const issueLines = (issues ?? []).flatMap((i) => isRecord2(i) && typeof i.field === "string" && typeof i.message === "string" ? [`  ${i.field}: ${i.message}`] : []);
-  const step = nextStep(failure3, kind, extra, base2);
+  const step = nextStep(failure4, kind, extra, base2);
   if (root.json) {
     writeJson8({
       status: "error",
-      failure_kind: failure3.kind,
+      failure_kind: failure4.kind,
       message: friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
-      retryable: failure3.retryable,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
+      retryable: failure4.retryable,
       reason,
       state: serviceState,
       issues,
-      invalid_params: failure3.invalidParams,
-      unrecognized_kind: failure3.unrecognizedKind,
+      invalid_params: failure4.invalidParams,
+      unrecognized_kind: failure4.unrecognizedKind,
       next_step: step,
       ...extra
     });
-  } else if (failure3.kind === "not_enabled") {
+  } else if (failure4.kind === "not_enabled") {
     process.stderr.write(`${friendly}
 `);
   } else {
     process.stderr.write(`
 \u2717 ${friendly}
 `);
-    if (failure3.message && failure3.message !== friendly) process.stderr.write(`  ${failure3.message}
+    if (failure4.message && failure4.message !== friendly) process.stderr.write(`  ${failure4.message}
 `);
     for (const l of issueLines) process.stderr.write(`${l}
 `);
-    if (failure3.kind === "not_found") process.stderr.write("  Run `mixshift amazon merchants` for the account ids you can use (the legacySellerId).\n");
+    if (failure4.kind === "not_found") process.stderr.write("  Run `mixshift amazon merchants` for the account ids you can use (the legacySellerId).\n");
     if (step) process.stderr.write(`  ${step}
 `);
   }
-  process.exitCode = exitCodeForLabelsKind(failure3.kind);
+  process.exitCode = exitCodeForLabelsKind(failure4.kind);
 }
 var isRecord2 = (v) => typeof v === "object" && v !== null;
 var thing = (entity, n) => entity === "item" ? n === 1 ? "item" : "items" : entity === "campaign" ? n === 1 ? "campaign" : "campaigns" : n === 1 ? "item or campaign" : "items or campaigns";
@@ -103808,7 +104169,7 @@ function renderSets(rows) {
 }
 
 // src/commands/intelligence.ts
-import { readFile as readFile51, mkdir as mkdir36, writeFile as writeFile33 } from "node:fs/promises";
+import { readFile as readFile52, mkdir as mkdir36, writeFile as writeFile33 } from "node:fs/promises";
 import { resolve as resolvePath4, dirname as dirname42 } from "node:path";
 
 // src/lib/intelligence/client.ts
@@ -103882,13 +104243,13 @@ async function run(input, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? 6e4 }
   );
   if (!r.ok) return r;
-  const json3 = r.json;
-  if (json3.accepted === true && typeof json3.runId === "string") {
+  const json4 = r.json;
+  if (json4.accepted === true && typeof json4.runId === "string") {
     return {
       ok: true,
       accepted: true,
-      runId: json3.runId,
-      status: typeof json3.status === "string" ? json3.status : "PENDING"
+      runId: json4.runId,
+      status: typeof json4.status === "string" ? json4.status : "PENDING"
     };
   }
   return r.json;
@@ -103899,8 +104260,8 @@ async function pollRun(runId, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? 3e4 }
   );
   if (!r.ok) return r;
-  const json3 = r.json;
-  const status = typeof json3.status === "string" ? json3.status : "DONE";
+  const json4 = r.json;
+  const status = typeof json4.status === "string" ? json4.status : "DONE";
   return { ok: true, ready: status === "DONE", status };
 }
 async function getRunResult(runId, opts = {}) {
@@ -103909,8 +104270,8 @@ async function getRunResult(runId, opts = {}) {
     { ...opts, timeoutMs: opts.timeoutMs ?? 3e4 }
   );
   if (!r.ok) return r;
-  const json3 = r.json;
-  const status = typeof json3.status === "string" ? json3.status : "UNKNOWN";
+  const json4 = r.json;
+  const status = typeof json4.status === "string" ? json4.status : "UNKNOWN";
   if (status !== "DONE") {
     return {
       ok: false,
@@ -103919,7 +104280,7 @@ async function getRunResult(runId, opts = {}) {
       runId
     };
   }
-  const rawResult = json3.result;
+  const rawResult = json4.result;
   const resultObj = rawResult && typeof rawResult === "object" && !Array.isArray(rawResult) ? rawResult : {};
   if (resultObj.ok === false) {
     return toIntelligenceFailure(resultObj, r.httpStatus);
@@ -103979,19 +104340,19 @@ async function intelligenceRequest(spec, opts) {
       };
     }
   }
-  let json3;
+  let json4;
   try {
-    json3 = await res.json();
+    json4 = await res.json();
   } catch {
     return statusOnlyFailure6(res.status);
   }
-  if (isServerFailureEnvelope5(json3)) {
-    return toIntelligenceFailure(json3, res.status);
+  if (isServerFailureEnvelope5(json4)) {
+    return toIntelligenceFailure(json4, res.status);
   }
   if (!res.ok) {
-    return statusOnlyFailure6(res.status, safeJsonPreview6(json3));
+    return statusOnlyFailure6(res.status, safeJsonPreview6(json4));
   }
-  return { ok: true, json: json3, httpStatus: res.status };
+  return { ok: true, json: json4, httpStatus: res.status };
 }
 async function resolveBaseAndToken6(opts) {
   let apiBase = opts.apiBaseOverride;
@@ -104031,15 +104392,15 @@ var KNOWN_KINDS6 = /* @__PURE__ */ new Set([
   "host_unreachable",
   "unknown"
 ]);
-function isServerFailureEnvelope5(json3) {
-  return typeof json3 === "object" && json3 !== null && json3.ok === false;
+function isServerFailureEnvelope5(json4) {
+  return typeof json4 === "object" && json4 !== null && json4.ok === false;
 }
-function toIntelligenceFailure(json3, httpStatus) {
-  const rawKind = typeof json3.kind === "string" ? json3.kind : "";
+function toIntelligenceFailure(json4, httpStatus) {
+  const rawKind = typeof json4.kind === "string" ? json4.kind : "";
   const recognized = KNOWN_KINDS6.has(rawKind);
   const kind = recognized ? rawKind : safeKindForStatus2(httpStatus);
-  const serverFriendly = typeof json3.friendly === "string" ? json3.friendly : void 0;
-  const message = typeof json3.message === "string" ? json3.message : void 0;
+  const serverFriendly = typeof json4.friendly === "string" ? json4.friendly : void 0;
+  const message = typeof json4.message === "string" ? json4.message : void 0;
   return {
     ok: false,
     kind,
@@ -104047,9 +104408,9 @@ function toIntelligenceFailure(json3, httpStatus) {
     ...recognized ? {} : { unrecognizedKind: rawKind || "(absent)" },
     message,
     httpStatus,
-    runId: strOrUndef2(json3.runId),
-    insightId: strOrUndef2(json3.insightId),
-    reason: strOrUndef2(json3.reason)
+    runId: strOrUndef2(json4.runId),
+    insightId: strOrUndef2(json4.insightId),
+    reason: strOrUndef2(json4.reason)
   };
 }
 function statusOnlyFailure6(httpStatus, detail) {
@@ -104145,23 +104506,23 @@ function defaultFriendly6(kind) {
 function strOrUndef2(v) {
   return typeof v === "string" ? v : void 0;
 }
-function safeJsonPreview6(json3) {
+function safeJsonPreview6(json4) {
   try {
-    const s = JSON.stringify(json3);
+    const s = JSON.stringify(json4);
     return s.length > 300 ? s.slice(0, 300) + "..." : s;
   } catch {
-    return String(json3);
+    return String(json4);
   }
 }
 
 // src/lib/intelligence/ledger.ts
 init_resolve();
-import { mkdir as mkdir35, open as open2, readFile as readFile50, rename as rename26, stat as stat5, unlink as unlink9, writeFile as writeFile32 } from "node:fs/promises";
+import { mkdir as mkdir35, open as open2, readFile as readFile51, rename as rename26, stat as stat6, unlink as unlink9, writeFile as writeFile32 } from "node:fs/promises";
 import { dirname as dirname41 } from "node:path";
 var MAX_HANDLES2 = 50;
 async function loadLedger2(path2) {
   try {
-    const raw = await readFile50(path2, "utf8");
+    const raw = await readFile51(path2, "utf8");
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
@@ -104188,7 +104549,7 @@ function sleep2(ms) {
 }
 async function isLockStale2(lockPath) {
   try {
-    const st = await stat5(lockPath);
+    const st = await stat6(lockPath);
     return Date.now() - st.mtimeMs > LOCK_STALE_MS;
   } catch {
     return false;
@@ -104349,8 +104710,8 @@ function vintagePhrase(s) {
   if (s.vintage === void 0) return "";
   let phrase = `, vintage ${s.vintage}`;
   if (s.vintageAgeDays !== void 0) {
-    const days2 = Math.floor(s.vintageAgeDays);
-    phrase += days2 === 0 ? ", under a day old" : `, ${days2} day${days2 === 1 ? "" : "s"} old`;
+    const days3 = Math.floor(s.vintageAgeDays);
+    phrase += days3 === 0 ? ", under a day old" : `, ${days3} day${days3 === 1 ? "" : "s"} old`;
   }
   return phrase;
 }
@@ -104413,8 +104774,8 @@ var CANDIDATE_TOTALS = [
     ]
   }
 ];
-function getPath(obj2, path2) {
-  let cur = obj2;
+function getPath(obj3, path2) {
+  let cur = obj3;
   for (const key of path2) {
     if (typeof cur !== "object" || cur === null) return void 0;
     cur = cur[key];
@@ -104719,7 +105080,7 @@ async function loadParams(file2, inline) {
   }
   let raw;
   if (file2) {
-    raw = await readFile51(file2, "utf8");
+    raw = await readFile52(file2, "utf8");
   } else if (inline) {
     raw = inline;
   } else {
@@ -104778,19 +105139,19 @@ ${renderCatalog([lookup3.entry])}
     );
     return;
   }
-  const failure3 = "failure" in lookup3 ? lookup3.failure : { ok: false, kind: "unknown_insight", friendly: `${id} is not in the catalog this account can see.` };
-  const hint = "failure" in lookup3 ? hintForKind(failure3.kind) : "Ids: mixshift intelligence catalog";
+  const failure4 = "failure" in lookup3 ? lookup3.failure : { ok: false, kind: "unknown_insight", friendly: `${id} is not in the catalog this account can see.` };
+  const hint = "failure" in lookup3 ? hintForKind(failure4.kind) : "Ids: mixshift intelligence catalog";
   if (root.json) {
-    writeJson9({ ok: false, id, kind: failure3.kind, message: failure3.friendly, detail: failure3.message, ...hint ? { hint } : {} });
+    writeJson9({ ok: false, id, kind: failure4.kind, message: failure4.friendly, detail: failure4.message, ...hint ? { hint } : {} });
   } else {
     process.stdout.write(cmd.helpInformation());
     process.stderr.write(`
-\u2717 (${failure3.kind}) ${failure3.friendly}
+\u2717 (${failure4.kind}) ${failure4.friendly}
 `);
     if (hint) process.stderr.write(`  hint: ${hint}
 `);
   }
-  process.exitCode = exitCodeForKind2(failure3.kind);
+  process.exitCode = exitCodeForKind2(failure4.kind);
 }
 function merchantEcho(params) {
   const merchant = params.merchant;
@@ -104887,54 +105248,54 @@ function hintForKind(kind) {
       return void 0;
   }
 }
-async function trackFailure3(op, insightId, failure3, startedAt, dataDir, runId) {
+async function trackFailure3(op, insightId, failure4, startedAt, dataDir, runId) {
   await track(
     {
       event_name: EventName.IntelligenceRunFailed,
       outcome: "failed",
       duration_ms: Date.now() - startedAt,
-      error_class: failure3.kind,
+      error_class: failure4.kind,
       payload: {
         op,
         ...insightId ? { insight_id: insightId } : {},
         ...runId ? { run_id: runId } : {},
-        failure_kind: failure3.kind,
-        ...failure3.httpStatus ? { http_status: failure3.httpStatus } : {},
+        failure_kind: failure4.kind,
+        ...failure4.httpStatus ? { http_status: failure4.httpStatus } : {},
         // Contract drift: the service sent a `kind` this build does not know,
         // so the class came from the status, not the wire (mx-ops#43).
-        ...failure3.unrecognizedKind ? { unrecognized_kind: failure3.unrecognizedKind } : {}
+        ...failure4.unrecognizedKind ? { unrecognized_kind: failure4.unrecognizedKind } : {}
       }
     },
     dataDir
   );
 }
-function emitFailure10(failure3, json3, hintOverride) {
-  const hint = hintOverride ?? hintForKind(failure3.kind);
-  if (json3) {
+function emitFailure10(failure4, json4, hintOverride) {
+  const hint = hintOverride ?? hintForKind(failure4.kind);
+  if (json4) {
     writeJson9({
       ok: false,
-      kind: failure3.kind,
-      ...failure3.reason ? { reason: failure3.reason } : {},
-      message: failure3.friendly,
-      detail: failure3.message,
-      http_status: failure3.httpStatus,
-      unrecognized_kind: failure3.unrecognizedKind,
+      kind: failure4.kind,
+      ...failure4.reason ? { reason: failure4.reason } : {},
+      message: failure4.friendly,
+      detail: failure4.message,
+      http_status: failure4.httpStatus,
+      unrecognized_kind: failure4.unrecognizedKind,
       ...hint ? { hint } : {}
     });
   } else {
     process.stderr.write(`
-\u2717 (${failure3.kind}${failure3.reason ? `: ${failure3.reason}` : ""}) ${failure3.friendly}
+\u2717 (${failure4.kind}${failure4.reason ? `: ${failure4.reason}` : ""}) ${failure4.friendly}
 `);
-    if (failure3.message) process.stderr.write(`  detail: ${failure3.message}
+    if (failure4.message) process.stderr.write(`  detail: ${failure4.message}
 `);
     if (hint) process.stderr.write(`  hint: ${hint}
 `);
   }
-  process.exitCode = exitCodeForKind2(failure3.kind);
+  process.exitCode = exitCodeForKind2(failure4.kind);
 }
-function emitError16(err, json3) {
+function emitError16(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) {
+  if (json4) {
     writeJson9({ ok: false, kind: "unknown", message });
   } else {
     process.stderr.write(`error: ${message}
@@ -104942,8 +105303,8 @@ function emitError16(err, json3) {
   }
   process.exitCode = 1;
 }
-function writeJson9(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson9(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
 }
 function wrapIndented(text, width, indent) {
   const lines = [];
@@ -105212,7 +105573,7 @@ async function request2(method, path2, body, opts) {
   const tokenProvider = opts.tokenProvider ?? ((force) => getValidAccessToken(opts.dataDirOverride, force));
   const fetchImpl = opts.fetchImpl ?? fetch;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS2;
-  const send = async (bearer) => {
+  const send2 = async (bearer) => {
     try {
       const res = await fetchImpl(`${apiBase}${path2}`, {
         method,
@@ -105235,7 +105596,7 @@ async function request2(method, path2, body, opts) {
   } catch (err) {
     return failure(/expired|refresh/i.test(err instanceof Error ? err.message : String(err)) ? "session_expired" : "not_authenticated");
   }
-  let sent = await send(token);
+  let sent = await send2(token);
   if ("fail" in sent) return sent.fail;
   let response = sent.res;
   if (response.status === 401) {
@@ -105244,23 +105605,23 @@ async function request2(method, path2, body, opts) {
     } catch {
       return failure("session_expired");
     }
-    sent = await send(token);
+    sent = await send2(token);
     if ("fail" in sent) return sent.fail;
     response = sent.res;
     if (response.status === 401) return failure("session_expired", { httpStatus: 401 });
   }
-  let json3;
+  let json4;
   try {
-    json3 = await response.json();
+    json4 = await response.json();
   } catch {
     return failure(response.status === 429 ? "throttled" : "unknown", { httpStatus: response.status });
   }
-  const obj2 = json3 && typeof json3 === "object" ? json3 : {};
-  if (obj2.ok === false || !response.ok) {
-    const raw = typeof obj2.kind === "string" ? obj2.kind : "";
+  const obj3 = json4 && typeof json4 === "object" ? json4 : {};
+  if (obj3.ok === false || !response.ok) {
+    const raw = typeof obj3.kind === "string" ? obj3.kind : "";
     const known = KNOWN.has(raw);
     const kind = known ? raw : response.status === 429 ? "throttled" : "unknown";
-    const serverFriendly = typeof obj2.friendly === "string" ? obj2.friendly : void 0;
+    const serverFriendly = typeof obj3.friendly === "string" ? obj3.friendly : void 0;
     return {
       ok: false,
       kind,
@@ -105270,7 +105631,7 @@ async function request2(method, path2, body, opts) {
       ...known ? {} : { unrecognizedKind: raw || "(absent)" }
     };
   }
-  return { ok: true, json: obj2 };
+  return { ok: true, json: obj3 };
 }
 async function readMonthRows(scopeId, opts = {}) {
   const rows = /* @__PURE__ */ new Map();
@@ -105427,8 +105788,8 @@ function scopeKeyOf(scopeId) {
   return SUB_BRAND_ID_RE.exec(scopeId)?.[3] ?? null;
 }
 var sameLabels = (a, b) => {
-  const norm2 = (xs) => [...new Set(xs.map((x) => x.trim().toLowerCase()))].sort().join("\0");
-  return norm2(a) === norm2(b);
+  const norm3 = (xs) => [...new Set(xs.map((x) => x.trim().toLowerCase()))].sort().join("\0");
+  return norm3(a) === norm3(b);
 };
 function findMatching(subBrands, want) {
   return subBrands.find((s) => s.kind === want.kind && sameLabels(s.itemValues, want.itemValues) && sameLabels(s.campaignValues, want.campaignValues)) ?? null;
@@ -105684,14 +106045,14 @@ Would clear for ${scopeId} (nothing cleared): ${clearing.map((c) => `${c.month} 
     );
   });
 }
-function scopeOrFail(raw, json3) {
+function scopeOrFail(raw, json4) {
   const scopeId = canonicalScopeId(raw);
   if (scopeId) return scopeId;
   badInput2(
     new Error(
       isSubBrandScope(raw) ? `"${raw}" is not a sub-brand scope this service keeps: the key after :scope: is 4 to 32 lowercase letters and digits. Use the scope_id from the forecast answer or from \`mixshift forecast sub-brand list\`.` : `"${raw}" is not a forecast scope. Use the scope_id from the forecast answer, e.g. src:<database>:<seller id> (or ...:scope:<key> for a sub-brand).`
     ),
-    json3
+    json4
   );
   return null;
 }
@@ -105939,10 +106300,10 @@ function describeLabels(s) {
   const what = s.kind === "item_group" ? "item group" : "brand";
   return `products with ${what} label ${s.itemValues.map((v) => `"${v}"`).join(" or ") || "(none)"}; campaigns with ${what} label ${s.campaignValues.map((v) => `"${v}"`).join(" or ") || "(none)"}`;
 }
-function sellerOrFail(raw, json3) {
+function sellerOrFail(raw, json4) {
   const n = Number(raw);
   if (Number.isInteger(n) && n > 0 && /^\d+$/.test(raw.trim())) return n;
-  badInput2(new Error(`--seller: "${raw}" is not a seller id (the account's legacy seller id, a whole number).`), json3);
+  badInput2(new Error(`--seller: "${raw}" is not a seller id (the account's legacy seller id, a whole number).`), json4);
   return void 0;
 }
 async function subBrandFail(op, scopeId, seller, f, startedAt, root) {
@@ -105964,9 +106325,9 @@ async function subBrandFail(op, scopeId, seller, f, startedAt, root) {
 function formatAmount(n) {
   return n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
-function badInput2(err, json3) {
+function badInput2(err, json4) {
   const message = err instanceof Error ? err.message : String(err);
-  if (json3) writeJson10({ ok: false, kind: "bad_input", message });
+  if (json4) writeJson10({ ok: false, kind: "bad_input", message });
   else process.stderr.write(`
 \u2717 ${message}
 `);
@@ -106019,13 +106380,702 @@ async function fail5(op, scopeId, f, startedAt, root, months) {
 `);
   process.exitCode = exitCodeFor4(f);
 }
-function writeJson10(obj2) {
-  process.stdout.write(JSON.stringify(obj2, null, 2) + "\n");
+function writeJson10(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
+}
+
+// src/commands/amc.ts
+import { mkdir as mkdir37, writeFile as writeFile34 } from "node:fs/promises";
+import { dirname as dirname43, join as join32, resolve as resolvePath5 } from "node:path";
+
+// src/lib/amc-reports/client.ts
+init_credentials();
+init_intent();
+init_classify();
+init_api_base();
+var DEFAULT_TIMEOUT_MS3 = 75e3;
+var AMC_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+var WINDOW_TYPES = ["EXPLICIT", "MOST_RECENT_DAY", "MOST_RECENT_WEEK", "CURRENT_MONTH", "PREVIOUS_MONTH"];
+var APP_TIME_ZONE = "America/New_York";
+var NOT_STARTED_503 = /* @__PURE__ */ new Set(["access_unverified", "amc_assertion_unavailable", "amc_reports_not_configured", "gateway_unavailable"]);
+function friendlyFor2(kind) {
+  switch (kind) {
+    case "not_authenticated":
+      return "You're not signed in to MixShift. Run `mixshift auth login` first.";
+    case "session_expired":
+      return "Your MixShift session expired. Run `mixshift auth login` to sign in again.";
+    case "host_unreachable":
+      return "The MixShift service is unreachable. Check your network or try again in a minute.";
+    case "insufficient_scope":
+      return "This sign-in cannot use AMC app reports. Sign in again (`mixshift auth login`) to pick up the permission; a service credential needs amc:read (and amc:run to start runs) granted when it is created.";
+    case "not_allowed":
+      return "Your MixShift account cannot do this in the AMC app.";
+    case "bad_request":
+      return "The AMC app refused the request.";
+    case "not_found":
+      return "The AMC app has no such report or run for your organization.";
+    case "not_ready":
+      return "The run has not finished yet.";
+    case "throttled":
+      return "The MixShift service is rate limiting requests; try again in a minute.";
+    case "unavailable":
+      return "The AMC app is not available right now; nothing was started. Try again in a minute.";
+    case "outcome_unknown":
+      return "The run may have started: the answer was lost on the way back. Do not run it again until you check the Reports list in the AMC app.";
+    case "write_failed":
+      return "The file could not be saved.";
+    default:
+      return "The MixShift service answered with an error.";
+  }
+}
+function failure2(kind, extra = {}) {
+  return { ok: false, kind, friendly: friendlyFor2(kind), ...extra };
+}
+function neverSent(err) {
+  const cause = err?.cause;
+  const code = typeof cause?.code === "string" ? cause.code : "";
+  return /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|CERT_|UNABLE_TO_VERIFY|DEPTH_ZERO|SELF_SIGNED|ERR_TLS)/.test(code);
+}
+function retryAfterOf(res) {
+  const raw = res.headers.get("retry-after");
+  if (!raw) return void 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : void 0;
+}
+function classify3(status, code, start2) {
+  if (status === 403 && code === "insufficient_scope") return "insufficient_scope";
+  if (status === 403) return "not_allowed";
+  if (status === 404) return "not_found";
+  if (status === 409) return "not_ready";
+  if (status === 429) return "throttled";
+  if (status === 400 || status === 405 || status === 408 || status === 413 || status === 422) return "bad_request";
+  if (status >= 500) {
+    if (status === 503 && code && NOT_STARTED_503.has(code)) return "unavailable";
+    if (start2 && code !== "amc_assertion_rejected") return "outcome_unknown";
+    return status === 503 ? "unavailable" : "service_error";
+  }
+  return "service_error";
+}
+async function send(method, path2, body, accept, opts) {
+  let apiBase = opts.apiBaseOverride;
+  if (!apiBase) {
+    const { credentials } = await loadCredentials(opts.dataDirOverride);
+    apiBase = credentials?.datahub?.api_base ?? credentials?.service?.api_base;
+    if (!apiBase) return { fail: failure2("not_authenticated") };
+  }
+  const tokenProvider = opts.tokenProvider ?? ((force) => getValidAccessToken(opts.dataDirOverride, force));
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS3;
+  const start2 = method === "POST";
+  const once = async (bearer) => {
+    try {
+      const res = await fetchImpl(`${apiBase}${path2}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${bearer}`,
+          Accept: accept,
+          ...body ? { "Content-Type": "application/json" } : {},
+          ...intentHeader()
+        },
+        body: body ? JSON.stringify(body) : void 0,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      return { res };
+    } catch (err) {
+      const friendly = networkErrorMessage(err, resolveApiBaseHost(apiBase));
+      if (start2 && !neverSent(err)) return { fail: failure2("outcome_unknown", { requestOutcome: "unknown" }) };
+      return { fail: failure2("host_unreachable", { friendly }) };
+    }
+  };
+  let token;
+  try {
+    token = await tokenProvider(false);
+  } catch (err) {
+    return { fail: failure2(/expired|refresh/i.test(err instanceof Error ? err.message : String(err)) ? "session_expired" : "not_authenticated") };
+  }
+  let sent = await once(token);
+  if ("fail" in sent) return sent;
+  if (sent.res.status === 401) {
+    try {
+      token = await tokenProvider(true);
+    } catch {
+      return { fail: failure2("session_expired", { httpStatus: 401 }) };
+    }
+    sent = await once(token);
+    if ("fail" in sent) return sent;
+    if (sent.res.status === 401) return { fail: failure2("session_expired", { httpStatus: 401 }) };
+  }
+  return sent;
+}
+async function refusal(res, start2) {
+  let obj3 = {};
+  try {
+    const parsed = await res.json();
+    if (parsed && typeof parsed === "object") obj3 = parsed;
+  } catch {
+  }
+  const code = typeof obj3.code === "string" ? obj3.code : typeof obj3.kind === "string" ? obj3.kind : void 0;
+  const kind = classify3(res.status, code, start2);
+  const sentence = typeof obj3.error === "string" && obj3.error.trim() ? obj3.error.trim() : void 0;
+  const friendly = kind === "outcome_unknown" ? friendlyFor2(kind) : sentence ?? friendlyFor2(kind);
+  return {
+    ok: false,
+    kind,
+    friendly,
+    ...code ? { code } : {},
+    httpStatus: res.status,
+    ...retryAfterOf(res) !== void 0 ? { retryAfter: retryAfterOf(res) } : {},
+    ...kind === "outcome_unknown" ? { requestOutcome: "unknown" } : {}
+  };
+}
+async function json3(res, start2) {
+  if (!res.ok) return refusal(res, start2);
+  try {
+    const parsed = await res.json();
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return { ok: true, body: parsed };
+  } catch {
+  }
+  return start2 ? failure2("outcome_unknown", { httpStatus: res.status, requestOutcome: "unknown" }) : failure2("service_error", { httpStatus: res.status });
+}
+function badId(what, id) {
+  return failure2("bad_request", { friendly: `"${id}" is not a valid ${what} (letters, digits, _ and - only).` });
+}
+async function getCatalog(opts = {}) {
+  const sent = await send("GET", "/api/amc/reports", void 0, "application/json", opts);
+  if ("fail" in sent) return sent.fail;
+  const r = await json3(sent.res, false);
+  if (!r.ok) return r;
+  const reports = Array.isArray(r.body.reports) ? r.body.reports : [];
+  const advertisers = Array.isArray(r.body.advertisers) ? r.body.advertisers : [];
+  return { ok: true, reports, advertisers };
+}
+async function startRun(reportId, start2, opts = {}) {
+  if (!AMC_ID_RE.test(reportId)) return badId("report id", reportId);
+  const body = { advertiserId: start2.advertiserId };
+  if (start2.window) body.window = start2.window;
+  if (start2.options && Object.keys(start2.options).length > 0) body.options = start2.options;
+  const sent = await send("POST", `/api/amc/reports/${encodeURIComponent(reportId)}/runs`, body, "application/json", opts);
+  if ("fail" in sent) return sent.fail;
+  const r = await json3(sent.res, true);
+  if (!r.ok) return r;
+  const runId = typeof r.body.runId === "string" ? r.body.runId : "";
+  if (!runId) return failure2("outcome_unknown", { httpStatus: sent.res.status, requestOutcome: "unknown" });
+  return {
+    ok: true,
+    runId,
+    status: typeof r.body.status === "string" ? r.body.status : "running",
+    ...typeof r.body.link === "string" ? { link: r.body.link } : {}
+  };
+}
+async function getRun(runId, opts = {}) {
+  if (!AMC_ID_RE.test(runId)) return badId("run id", runId);
+  const sent = await send("GET", `/api/amc/runs/${encodeURIComponent(runId)}`, void 0, "application/json", opts);
+  if ("fail" in sent) return sent.fail;
+  const r = await json3(sent.res, false);
+  if (!r.ok) return r;
+  const run2 = r.body;
+  if (!Array.isArray(run2.kpis)) run2.kpis = [];
+  if (!Array.isArray(run2.sections)) run2.sections = [];
+  const retryAfter = retryAfterOf(sent.res);
+  return { ok: true, run: run2, ...retryAfter !== void 0 ? { retryAfter } : {} };
+}
+async function getRunCsv(runId, opts = {}) {
+  if (!AMC_ID_RE.test(runId)) return badId("run id", runId);
+  const sent = await send("GET", `/api/amc/runs/${encodeURIComponent(runId)}/csv`, void 0, "text/csv", opts);
+  if ("fail" in sent) return sent.fail;
+  if (!sent.res.ok) return refusal(sent.res, false);
+  let bytes2;
+  try {
+    bytes2 = Buffer.from(await sent.res.arrayBuffer());
+  } catch {
+    return failure2("service_error", { friendly: "The CSV download was cut off. Run the command again.", httpStatus: sent.res.status });
+  }
+  const filename = filenameFrom(sent.res.headers.get("content-disposition"));
+  return { ok: true, bytes: bytes2, ...filename ? { filename } : {} };
+}
+function filenameFrom(disposition) {
+  if (!disposition) return void 0;
+  const star = /(?:^|;)\s*filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(disposition);
+  const plain = /(?:^|;)\s*filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
+  let name = star?.[1] ?? plain?.[1];
+  if (!name) return void 0;
+  try {
+    name = decodeURIComponent(name.trim().replace(/^"|"$/g, ""));
+  } catch {
+  }
+  const base2 = name.replace(/^.*[\\/]/, "").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
+  if (/^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)/i.test(base2)) return void 0;
+  return base2 && base2 !== "." && base2 !== ".." && /\.csv$/i.test(base2) ? base2 : void 0;
+}
+
+// src/lib/amc-reports/args.ts
+var ALIASES = {
+  explicit: "EXPLICIT",
+  day: "MOST_RECENT_DAY",
+  "most-recent-day": "MOST_RECENT_DAY",
+  "last-day": "MOST_RECENT_DAY",
+  week: "MOST_RECENT_WEEK",
+  "most-recent-week": "MOST_RECENT_WEEK",
+  "last-week": "MOST_RECENT_WEEK",
+  "current-month": "CURRENT_MONTH",
+  "this-month": "CURRENT_MONTH",
+  "previous-month": "PREVIOUS_MONTH",
+  "last-month": "PREVIOUS_MONTH"
+};
+var MONTH_RE4 = /^(\d{4})-(\d{2})$/;
+var DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+function pad(n) {
+  return String(n).padStart(2, "0");
+}
+function normalizeDateTime(raw) {
+  const m = DATE_RE.exec(raw.trim());
+  if (!m) return null;
+  const [y, mo, d, h = "00", mi = "00", s = "00"] = [Number(m[1]), Number(m[2]), Number(m[3]), m[4], m[5], m[6]];
+  const probe = new Date(Date.UTC(y, mo - 1, d));
+  if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return null;
+  if (Number(h) > 23 || Number(mi) > 59 || Number(s) > 59) return null;
+  return `${m[1]}-${m[2]}-${m[3]}T${h}:${mi}:${s}`;
+}
+function monthWindow(month) {
+  const m = MONTH_RE4.exec(month.trim());
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  if (mo < 1 || mo > 12) return null;
+  const ny = mo === 12 ? y + 1 : y;
+  const nm = mo === 12 ? 1 : mo + 1;
+  return { start: `${m[1]}-${m[2]}-01T00:00:00`, end: `${ny}-${pad(nm)}-01T00:00:00` };
+}
+function parseWindow(flags) {
+  const timeZone = flags.timeZone?.trim() || APP_TIME_ZONE;
+  const raw = flags.window?.trim();
+  const hasDates = flags.start !== void 0 || flags.end !== void 0;
+  if (raw && MONTH_RE4.test(raw)) {
+    if (hasDates) return { ok: false, error: "Use --window YYYY-MM or --start/--end, not both." };
+    const w = monthWindow(raw);
+    if (!w) return { ok: false, error: `--window ${raw} is not a month (YYYY-MM).` };
+    return { ok: true, value: { type: "EXPLICIT", start: w.start, end: w.end, timeZone } };
+  }
+  let type;
+  if (raw) {
+    const key = raw.toLowerCase().replace(/_/g, "-");
+    type = ALIASES[key] ?? WINDOW_TYPES.find((t) => t === raw.toUpperCase());
+    if (!type) {
+      return {
+        ok: false,
+        error: `--window ${raw} is not a window. Use a month (2026-11), day, week, current-month, previous-month, or --start and --end.`
+      };
+    }
+  }
+  if (hasDates) {
+    if (type && type !== "EXPLICIT") return { ok: false, error: `--start and --end set an explicit window; drop --window ${raw}.` };
+    if (!flags.start || !flags.end) return { ok: false, error: "--start and --end go together (end exclusive: a whole month is the 1st to the 1st of the next)." };
+    const start2 = normalizeDateTime(flags.start);
+    const end = normalizeDateTime(flags.end);
+    if (!start2) return { ok: false, error: `--start ${flags.start} is not a date (YYYY-MM-DD).` };
+    if (!end) return { ok: false, error: `--end ${flags.end} is not a date (YYYY-MM-DD).` };
+    if (end <= start2) return { ok: false, error: "--end must be after --start (end exclusive)." };
+    return { ok: true, value: { type: "EXPLICIT", start: start2, end, timeZone } };
+  }
+  if (type === "EXPLICIT") return { ok: false, error: "--window explicit needs --start and --end." };
+  return { ok: true, value: { type: type ?? "MOST_RECENT_WEEK", timeZone } };
+}
+function parseOptions(pairs = [], jsonText) {
+  const out2 = {};
+  if (jsonText !== void 0) {
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      return { ok: false, error: "--options-json is not valid JSON." };
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ok: false, error: "--options-json must be a JSON object." };
+    for (const [k, v] of Object.entries(parsed)) {
+      if (k === "__proto__" || k === "constructor" || k === "prototype") return { ok: false, error: `--options-json: "${k}" is not an option key.` };
+      out2[k] = v;
+    }
+  }
+  for (const pair of pairs) {
+    const i = pair.indexOf("=");
+    if (i <= 0) return { ok: false, error: `--option ${pair}: write it as key=value.` };
+    const key = pair.slice(0, i).trim();
+    const value = pair.slice(i + 1).trim();
+    if (!/^[A-Za-z0-9_]{1,64}$/.test(key)) return { ok: false, error: `--option ${pair}: "${key}" is not an option key.` };
+    out2[key] = value;
+  }
+  return { ok: true, value: out2 };
+}
+function coerceOptions(values, options) {
+  const out2 = { ...values };
+  for (const o of options ?? []) {
+    const v = out2[o.key];
+    if (o.type !== "int" || typeof v !== "string") continue;
+    if (!/^-?\d{1,15}$/.test(v.trim())) return { ok: false, error: `--option ${o.key}=${v}: ${o.key} is a whole number.` };
+    out2[o.key] = Number(v.trim());
+  }
+  return { ok: true, value: out2 };
+}
+
+// src/commands/amc.ts
+init_resolve();
+init_telemetry();
+var ROWS_SHOWN = 10;
+var REPORTS_LIST = "amc.mixshift.ai/reports";
+function collect5(value, previous = []) {
+  return [...previous, value];
+}
+function registerAmcCommands(program3) {
+  const amc = program3.command("amc").description(
+    "The MixShift AMC app's tested reports: list them, run one for an advertiser, read the run's tiles and tables, and download its raw CSV. A run is recorded in the app's Reports list. Ad hoc AMC SQL is `mixshift ads call amc.*`."
+  );
+  amc.command("reports").description("List the AMC app reports: what each answers, its metrics, and which of your advertisers can run it.").option("--report <id>", "show one report in full: metric definitions, tables, options and window rule").option("--advertiser <id>", "only the reports this advertiser can run").action(async (opts, cmd) => {
+    const root = cmd.optsWithGlobals();
+    const startedAt = Date.now();
+    const cat = await getCatalog({ dataDirOverride: root.dataDir });
+    if (!cat.ok) return fail6("catalog", cat, startedAt, root, { reportId: opts.report });
+    let reports = cat.reports;
+    if (opts.advertiser) reports = reports.filter((r) => (r.advertiserIds ?? []).includes(opts.advertiser));
+    if (opts.report) {
+      const want = opts.report.toUpperCase();
+      const one = cat.reports.find((r) => r.id.toUpperCase() === want || (r.code ?? "").toUpperCase() === want);
+      if (!one) {
+        return fail6(
+          "catalog",
+          { ok: false, kind: "not_found", friendly: `No AMC app report "${opts.report}". \`mixshift amc reports\` lists them.` },
+          startedAt,
+          root,
+          { reportId: opts.report }
+        );
+      }
+      await track(
+        { event_name: EventName.AmcReportsListed, outcome: "ok", duration_ms: Date.now() - startedAt, payload: { report_id: one.id, reports: 1, advertisers: cat.advertisers.length } },
+        root.dataDir
+      );
+      if (root.json) return writeJson11({ ok: true, report: one, advertisers: advertisersFor(one, cat.advertisers) });
+      process.stdout.write(renderReport(one, advertisersFor(one, cat.advertisers)));
+      return;
+    }
+    await track(
+      { event_name: EventName.AmcReportsListed, outcome: "ok", duration_ms: Date.now() - startedAt, payload: { reports: reports.length, advertisers: cat.advertisers.length, filtered: !!opts.advertiser } },
+      root.dataDir
+    );
+    if (root.json) return writeJson11({ ok: true, reports, advertisers: cat.advertisers });
+    process.stdout.write(renderCatalog2(reports, cat.advertisers, opts.advertiser));
+  });
+  const report = amc.command("report").description("Run one AMC app report, read a run, or download its raw CSV.");
+  report.command("run <reportId>").description(
+    "Start one run of an AMC app report for one advertiser: the app's own SQL, country scope and definitions. Sent once, never retried: if the answer is lost, check the Reports list before running it again."
+  ).requiredOption("--advertiser <id>", "the advertiser id from `mixshift amc reports`").option("--window <window>", "a month (2026-11), day, week (the default), current-month or previous-month").option("--start <date>", "explicit window start, YYYY-MM-DD (with --end)").option("--end <date>", "explicit window end, EXCLUSIVE: a whole November is --start 2026-11-01 --end 2026-12-01").option("--time-zone <zone>", "IANA zone of the window (default America/New_York, as the app)").option("--option <key=value>", "one of the report's options (`amc reports --report <id>` lists them); repeat per option", collect5, []).option("--options-json <json>", "the report's options as one JSON object").action(
+    async (reportArg, opts, cmd) => {
+      const root = cmd.optsWithGlobals();
+      const startedAt = Date.now();
+      const reportId = /^r\d{1,3}$/i.test(reportArg) ? reportArg.toUpperCase() : reportArg;
+      const window = parseWindow({ window: opts.window, start: opts.start, end: opts.end, timeZone: opts.timeZone });
+      if (!window.ok) return fail6("run", { ok: false, kind: "bad_request", friendly: window.error }, startedAt, root, { reportId });
+      const options = parseOptions(opts.option, opts.optionsJson);
+      if (!options.ok) return fail6("run", { ok: false, kind: "bad_request", friendly: options.error }, startedAt, root, { reportId });
+      const advertiserId = opts.advertiser.trim();
+      if (!advertiserId) return fail6("run", { ok: false, kind: "bad_request", friendly: "--advertiser is empty." }, startedAt, root, { reportId });
+      let optionValues = options.value;
+      if (opts.option.length > 0) {
+        const cat = await getCatalog({ dataDirOverride: root.dataDir });
+        if (!cat.ok) return fail6("run", cat, startedAt, root, { reportId });
+        const typed = coerceOptions(optionValues, cat.reports.find((r) => r.id === reportId)?.options);
+        if (!typed.ok) return fail6("run", { ok: false, kind: "bad_request", friendly: typed.error }, startedAt, root, { reportId });
+        optionValues = typed.value;
+      }
+      const started = await startRun(reportId, { advertiserId, window: window.value, options: optionValues }, { dataDirOverride: root.dataDir });
+      if (!started.ok) return fail6("run", started, startedAt, root, { reportId, windowType: window.value.type });
+      await track(
+        {
+          event_name: EventName.AmcReportRunStarted,
+          outcome: "ok",
+          duration_ms: Date.now() - startedAt,
+          payload: { report_id: reportId, run_id: started.runId, window_type: window.value.type, options: Object.keys(optionValues).length }
+        },
+        root.dataDir
+      );
+      if (root.json) {
+        return writeJson11({ ok: true, run_id: started.runId, status: started.status, link: started.link, report_id: reportId, advertiser_id: advertiserId, window: window.value });
+      }
+      process.stdout.write(`
+\u2713 Started ${reportId} (run ${started.runId}), ${describeWindow(window.value)}.
+`);
+      if (started.link) process.stdout.write(`  In the app: ${started.link}
+`);
+      process.stdout.write(`  AMC takes a few minutes. Check it with: mixshift amc report get ${started.runId}
+`);
+      process.stdout.write("  It is in the app's Reports list now; do not start it again.\n");
+    }
+  );
+  report.command("get <runId>").description("A run's status; once complete, the app's tiles and tables for it (the whole run is saved as JSON).").option("--out <file>", "where to save the run JSON (default ~/.mixshift/reports/amc/<report>-<run>.json)").action(async (runId, opts, cmd) => {
+    const root = cmd.optsWithGlobals();
+    const startedAt = Date.now();
+    const got = await getRun(runId, { dataDirOverride: root.dataDir });
+    if (!got.ok) return fail6("get", got, startedAt, root, { runId });
+    const run2 = got.run;
+    const rows = run2.sections.reduce((n, s) => n + (Array.isArray(s.rows) ? s.rows.length : 0), 0);
+    await track(
+      {
+        event_name: EventName.AmcReportRunRead,
+        outcome: "ok",
+        duration_ms: Date.now() - startedAt,
+        payload: { report_id: run2.reportId, run_id: runId, status: run2.status, kpis: run2.kpis.length, sections: run2.sections.length, rows }
+      },
+      root.dataDir
+    );
+    let savedTo;
+    if (run2.status === "complete" && (!root.json || opts.out)) {
+      savedTo = opts.out ? resolvePath5(opts.out) : join32(reportsDir(root.dataDir), "amc", `${safeName(run2.reportId ?? "report")}-${safeName(runId)}.json`);
+      const saved = await saveFile(savedTo, JSON.stringify(run2, null, 2) + "\n");
+      if (saved) return fail6("get", saved, startedAt, root, { runId });
+    }
+    if (root.json) return writeJson11({ ok: true, ...run2, ...got.retryAfter !== void 0 ? { retry_after_s: got.retryAfter } : {}, ...savedTo ? { saved_to: savedTo } : {} });
+    process.stdout.write(renderRun(run2, got.retryAfter, savedTo));
+  });
+  report.command("csv <runId>").description("Download a finished run's raw AMC result, the same file as Export AMC result in the app.").option("--out <file>", "where to save it (default ~/.mixshift/reports/amc/<the app's file name>)").action(async (runId, opts, cmd) => {
+    const root = cmd.optsWithGlobals();
+    const startedAt = Date.now();
+    const got = await getRunCsv(runId, { dataDirOverride: root.dataDir });
+    if (!got.ok) return fail6("csv", got, startedAt, root, { runId });
+    const path2 = opts.out ? resolvePath5(opts.out) : join32(reportsDir(root.dataDir), "amc", got.filename ?? `run-${safeName(runId)}.csv`);
+    const saved = await saveFile(path2, got.bytes);
+    if (saved) return fail6("csv", saved, startedAt, root, { runId });
+    const lines = got.bytes.length === 0 ? 0 : got.bytes.toString("utf-8").split(/\r?\n/).filter((l) => l.length > 0).length;
+    await track(
+      { event_name: EventName.AmcReportCsvSaved, outcome: "ok", duration_ms: Date.now() - startedAt, payload: { run_id: runId, bytes: got.bytes.length, lines } },
+      root.dataDir
+    );
+    if (root.json) return writeJson11({ ok: true, run_id: runId, path: path2, bytes: got.bytes.length, lines });
+    process.stdout.write(`
+\u2713 Saved the raw AMC result of run ${runId}: ${path2} (${lines} lines, ${got.bytes.length} bytes)
+`);
+    process.stdout.write("  These are AMC's rows before the app computes its columns; quote the tiles and tables from `amc report get`.\n");
+  });
+}
+function exitCodeFor5(kind) {
+  switch (kind) {
+    case "not_authenticated":
+    case "session_expired":
+      return 2;
+    case "not_allowed":
+      return 3;
+    case "bad_request":
+      return 4;
+    case "not_found":
+      return 5;
+    case "not_ready":
+      return 6;
+    case "throttled":
+    case "unavailable":
+      return 8;
+    case "outcome_unknown":
+      return 9;
+    case "write_failed":
+      return 10;
+    case "insufficient_scope":
+      return 11;
+    default:
+      return 1;
+  }
+}
+async function saveFile(path2, data) {
+  try {
+    await mkdir37(dirname43(path2), { recursive: true });
+    await writeFile34(path2, data, typeof data === "string" ? "utf-8" : void 0);
+    return null;
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    return { ok: false, kind: "write_failed", friendly: `Could not save ${path2}: ${why}. Pass --out with a folder you can write to.` };
+  }
+}
+function nextStepFor(op, f) {
+  switch (f.kind) {
+    case "outcome_unknown":
+      return `Open the Reports list in the AMC app (${REPORTS_LIST}) and look for this report and advertiser before running it again: a second run is a second AMC query.`;
+    case "not_ready":
+      return "The CSV is there once the run is complete: check it with `mixshift amc report get <runId>`.";
+    case "unavailable":
+    case "throttled":
+      return f.retryAfter !== void 0 ? `Try again in ${f.retryAfter} s.` : "Try again in a minute.";
+    case "not_found":
+      return op === "run" ? "`mixshift amc reports` lists the reports and your advertiser ids." : void 0;
+    default:
+      return void 0;
+  }
+}
+async function fail6(op, f, startedAt, root, ctx) {
+  await track(
+    {
+      event_name: EventName.AmcReportFailed,
+      outcome: "failed",
+      duration_ms: Date.now() - startedAt,
+      error_class: f.kind,
+      payload: {
+        op,
+        failure_kind: f.kind,
+        ...f.code ? { code: f.code.slice(0, 64) } : {},
+        ...f.httpStatus ? { http_status: f.httpStatus } : {},
+        ...f.requestOutcome ? { request_outcome: f.requestOutcome } : {},
+        ...ctx.reportId && AMC_ID_RE.test(ctx.reportId) ? { report_id: ctx.reportId } : {},
+        ...ctx.runId && AMC_ID_RE.test(ctx.runId) ? { run_id: ctx.runId } : {},
+        ...ctx.windowType ? { window_type: ctx.windowType } : {}
+      }
+    },
+    root.dataDir
+  );
+  const next = nextStepFor(op, f);
+  if (root.json) {
+    writeJson11({
+      ok: false,
+      status: "error",
+      failure_kind: f.kind,
+      message: f.friendly,
+      ...f.code ? { code: f.code } : {},
+      ...f.httpStatus ? { http_status: f.httpStatus } : {},
+      ...f.retryAfter !== void 0 ? { retry_after_s: f.retryAfter } : {},
+      ...f.requestOutcome ? { request_outcome: f.requestOutcome } : {},
+      ...next ? { next_step: next } : {}
+    });
+  } else {
+    process.stderr.write(`
+\u2717 ${f.friendly}${f.code ? ` (${f.code})` : ""}
+`);
+    if (next) process.stderr.write(`  ${next}
+`);
+  }
+  process.exitCode = exitCodeFor5(f.kind);
+}
+function writeJson11(obj3) {
+  process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
+}
+function safeName(s) {
+  return s.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "x";
+}
+function advertisersFor(r, all) {
+  const ids2 = new Set(r.advertiserIds ?? []);
+  return all.filter((a) => ids2.has(a.id));
+}
+function describeWindow(w) {
+  if (w.type === "EXPLICIT" && w.start && w.end) return `window ${w.start.slice(0, 10)} to ${w.end.slice(0, 10)} (end exclusive, ${w.timeZone})`;
+  return `window ${w.type}${w.timeZone ? ` (${w.timeZone})` : ""}`;
+}
+function advertiserLine(a) {
+  const where2 = [a.marketplaceCode, a.status].filter(Boolean).join(", ");
+  return `  ${a.id}  ${a.name}${where2 ? `  (${where2})` : ""}`;
+}
+function renderCatalog2(reports, advertisers, advertiserFilter) {
+  const out2 = [""];
+  out2.push(`Your advertisers in the AMC app (${advertisers.length}):`);
+  if (advertisers.length === 0) out2.push("  (none: this organization has no advertiser set up in the AMC app)");
+  for (const a of advertisers) out2.push(advertiserLine(a));
+  out2.push("");
+  out2.push(`${reports.length} report(s)${advertiserFilter ? ` that ${advertiserFilter} can run` : ""}:`);
+  for (const r of reports) {
+    const can = (r.advertiserIds ?? []).length;
+    out2.push(`  ${r.id}  ${r.name}${can === 0 ? "  (none of your advertisers can run it yet)" : ""}`);
+    if (r.question) out2.push(`      ${r.question}`);
+  }
+  out2.push("");
+  out2.push("One report in full: mixshift amc reports --report <id>");
+  return out2.join("\n") + "\n";
+}
+function renderReport(r, advertisers) {
+  const out2 = ["", `${r.id}  ${r.name}`];
+  if (r.question) out2.push(`  Answers: ${r.question}`);
+  if (r.scope) out2.push(`  Scope: ${r.scope}`);
+  if (r.metrics?.length) {
+    out2.push("", "  Metrics:");
+    for (const m of r.metrics) out2.push(`    ${m.label}${m.format ? ` (${m.format})` : ""}${m.definition ? `: ${m.definition}` : ""}`);
+  }
+  if (r.sections?.length) {
+    out2.push("", "  Tables:");
+    for (const s of r.sections) out2.push(`    ${s.title}: ${(s.columns ?? []).map((c) => c.label).join(", ")}`);
+  }
+  out2.push("", "  Options:");
+  if (!r.options?.length) out2.push("    (none)");
+  for (const o of r.options ?? []) {
+    const bits = [o.type, o.required ? "required" : o.default !== void 0 ? `default ${JSON.stringify(o.default)}` : void 0];
+    const choices = (o.choices ?? []).map((c) => c && typeof c === "object" && "value" in c ? String(c.value) : String(c));
+    out2.push(`    --option ${o.key}=...  ${o.label ?? ""} (${bits.filter(Boolean).join(", ")})${choices.length ? ` one of: ${choices.join(", ")}` : ""}`);
+  }
+  if (r.window) {
+    out2.push("", `  Window: ${(r.window.types ?? []).join(", ")}`);
+    if (r.window.rule) out2.push(`    ${r.window.rule}`);
+  }
+  out2.push("", `  Your advertisers that can run it (${advertisers.length}):`);
+  for (const a of advertisers) out2.push(`  ${advertiserLine(a)}`);
+  out2.push("", `  Run it: mixshift amc report run ${r.id} --advertiser <id> --window 2026-11`);
+  return out2.join("\n") + "\n";
+}
+function formatValue2(value, format) {
+  if (value === null || value === void 0) return "n/a";
+  if (typeof value !== "number") return String(value);
+  switch (format) {
+    case "money":
+      return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    case "pct":
+      return `${value.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
+    case "ratio":
+      return `${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}x`;
+    case "days":
+      return `${value.toLocaleString("en-US", { maximumFractionDigits: 1 })} days`;
+    default:
+      return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  }
+}
+function renderRun(run2, retryAfter, savedTo) {
+  const out2 = [""];
+  const name = run2.reportName ?? run2.reportId ?? "AMC report";
+  const who = run2.advertiser?.name ? ` for ${run2.advertiser.name}` : "";
+  if (run2.status !== "complete") {
+    if (run2.status === "failed") {
+      out2.push(`\u2717 ${name}${who}: run ${run2.runId} failed.`);
+      if (run2.error) out2.push(`  ${run2.error}`);
+      if (run2.link) out2.push(`  In the app: ${run2.link}`);
+      return out2.join("\n") + "\n";
+    }
+    out2.push(`\u2026 ${name}${who}: run ${run2.runId} is ${run2.status}.`);
+    if (run2.pollError || run2.downloadPending) out2.push("  AMC was not ready on this check; the next check tries again.");
+    out2.push(`  Check again ${retryAfter !== void 0 ? `in ${retryAfter} s` : "in a minute"}: mixshift amc report get ${run2.runId}`);
+    if (run2.link) out2.push(`  In the app: ${run2.link}`);
+    return out2.join("\n") + "\n";
+  }
+  out2.push(`\u2713 ${name}${who}`);
+  const facts = [
+    run2.window?.label ? `window ${run2.window.label}` : void 0,
+    run2.window?.timeZone ? run2.window.timeZone : void 0,
+    run2.country ? `country ${run2.country}` : void 0,
+    run2.tier?.label ? `data ${run2.tier.label}` : void 0
+  ].filter(Boolean);
+  if (facts.length) out2.push(`  ${facts.join(" \xB7 ")}`);
+  if (run2.amcWorkflowExecutionId) out2.push(`  AMC execution ${run2.amcWorkflowExecutionId}`);
+  if (run2.link) out2.push(`  In the app: ${run2.link}`);
+  if (run2.kpis.length) {
+    out2.push("", "  Tiles:");
+    for (const k of run2.kpis) out2.push(`    ${k.label}: ${k.display ?? formatValue2(k.value, k.format)}`);
+  }
+  for (const s of run2.sections) {
+    const rows = Array.isArray(s.rows) ? s.rows : [];
+    out2.push("", `  ${s.title} (${rows.length} row${rows.length === 1 ? "" : "s"}${rows.length > ROWS_SHOWN ? `, first ${ROWS_SHOWN} shown` : ""}):`);
+    const cols = s.columns ?? [];
+    if (cols.length === 0 || rows.length === 0) continue;
+    out2.push(`    | ${cols.map((c) => c.label).join(" | ")} |`);
+    out2.push(`    |${cols.map(() => "---").join("|")}|`);
+    for (const row of rows.slice(0, ROWS_SHOWN)) out2.push(`    | ${cols.map((c) => formatValue2(row[c.key], c.format)).join(" | ")} |`);
+  }
+  const notices = (Array.isArray(run2.notices) ? run2.notices : []).filter((n) => typeof n === "string" && n.trim() !== "");
+  if (notices.length) {
+    out2.push("", "  Notes:");
+    for (const n of notices) out2.push(`    ${n}`);
+  }
+  if (savedTo) out2.push("", `  The whole run (every row, with the column definitions): ${savedTo}`);
+  return out2.join("\n") + "\n";
 }
 
 // src/commands/report.ts
-import { readFile as readFile53, writeFile as writeFile35, mkdir as mkdir39, readdir as readdir8 } from "node:fs/promises";
-import { dirname as dirname45, join as join35, resolve as resolve4 } from "node:path";
+import { readFile as readFile54, writeFile as writeFile36, mkdir as mkdir40, readdir as readdir8 } from "node:fs/promises";
+import { dirname as dirname46, join as join36, resolve as resolve4 } from "node:path";
 
 // src/lib/report-contract/validate.ts
 var BLOCKING = "blocking";
@@ -107346,9 +108396,9 @@ function checkFigures(out2) {
   for (const f of out2.figures) {
     if (f.id.includes(".bridge.") && f.footing_ok) {
       const stem = f.id.slice(0, f.id.lastIndexOf("."));
-      const arr = legs.get(stem) ?? [];
-      arr.push(f);
-      legs.set(stem, arr);
+      const arr2 = legs.get(stem) ?? [];
+      arr2.push(f);
+      legs.set(stem, arr2);
     }
   }
   const figById = new Map(out2.figures.map((fig2) => [fig2.id, fig2]));
@@ -107834,7 +108884,7 @@ init_telemetry();
 
 // src/lib/report-contract/render-report.ts
 import { readFileSync as readFileSync3 } from "node:fs";
-import { join as join32 } from "node:path";
+import { join as join33 } from "node:path";
 var MINUS = "\u2212";
 var MIDDOT = "\xB7";
 var MISSING_VALUE = "\u2014";
@@ -108004,22 +109054,22 @@ function buildFigureIndex(doc) {
 }
 function quotedFigureIds(section, claims) {
   const seen = /* @__PURE__ */ new Set();
-  const ids = [];
+  const ids2 = [];
   const add = (id) => {
     if (!seen.has(id)) {
       seen.add(id);
-      ids.push(id);
+      ids2.push(id);
     }
   };
   for (const id of section.figure_refs ?? []) add(id);
   for (const cid of section.claim_refs ?? []) {
     for (const id of claims.get(cid)?.figure_refs ?? []) add(id);
   }
-  return ids;
+  return ids2;
 }
-function renderFigureStrip(ids, figureIdx, currencyCode) {
+function renderFigureStrip(ids2, figureIdx, currencyCode) {
   const chips = [];
-  for (const id of ids) {
+  for (const id of ids2) {
     const fig2 = figureIdx.get(id);
     if (!fig2) continue;
     const accentCls = figureAccentClass(fig2);
@@ -108052,15 +109102,15 @@ function renderSectionBody(block, figureIdx, claims, registry2, currencyCode) {
 ` : "";
   const prose = block.display_text ? `<p class="rr-prose">${block.display_text}</p>
 ` : "";
-  const ids = quotedFigureIds(block, claims);
-  const figures2 = renderFigureStrip(ids, figureIdx, currencyCode);
+  const ids2 = quotedFigureIds(block, claims);
+  const figures2 = renderFigureStrip(ids2, figureIdx, currencyCode);
   const caveats = renderCaveats(block.caveats_rendered ?? [], registry2);
   return `${title}${prose}${figures2}${caveats}`;
 }
 var LOCAL_FONT_FACE = /^@font-face\s*\{[^}]*url\(['"]?fonts\/[^}]*\}[ \t]*$/gm;
 function loadReportCss() {
   const dsDir = designSystemDir();
-  const raw = readFileSync3(join32(dsDir, "colors_and_type.css"), "utf-8");
+  const raw = readFileSync3(join33(dsDir, "colors_and_type.css"), "utf-8");
   const withoutLocalFonts = raw.replace(LOCAL_FONT_FACE, "").replace(/\n{3,}/g, "\n\n");
   return `${withoutLocalFonts}
 ${REPORT_CSS}`;
@@ -108359,14 +109409,14 @@ function createRunLedgerClient(options = {}) {
       try {
         const params = new URLSearchParams({ brand: brandSlug, skill: skillId });
         const { res, tenant } = await authedRequest("GET", `/api/run-ledger?${params.toString()}`, void 0);
-        const json3 = await parseJson(res);
-        if (res.ok && json3.ok === true && "ledger" in json3) {
-          const ledger = json3.ledger;
+        const json4 = await parseJson(res);
+        if (res.ok && json4.ok === true && "ledger" in json4) {
+          const ledger = json4.ledger;
           if (ledger === null) return { ok: true, ledger: null, tenant };
           if (isWireLedger(ledger, brandSlug, skillId)) return { ok: true, ledger, tenant };
-          return failure2("unknown", "The MixShift service answered the run ledger read in a shape this plugin does not recognize.", res.status);
+          return failure3("unknown", "The MixShift service answered the run ledger read in a shape this plugin does not recognize.", res.status);
         }
-        return failureFrom(json3, res.status);
+        return failureFrom(json4, res.status);
       } catch (err) {
         return failureFromException3(err);
       }
@@ -108374,11 +109424,11 @@ function createRunLedgerClient(options = {}) {
     async put(body) {
       try {
         const { res, tenant } = await authedRequest("PUT", "/api/run-ledger", body);
-        const json3 = await parseJson(res);
-        if (res.ok && json3.ok === true && (json3.status === "created" || json3.status === "updated" || json3.status === "noop") && typeof json3.revision === "number") {
-          return { ok: true, status: json3.status, revision: json3.revision, tenant };
+        const json4 = await parseJson(res);
+        if (res.ok && json4.ok === true && (json4.status === "created" || json4.status === "updated" || json4.status === "noop") && typeof json4.revision === "number") {
+          return { ok: true, status: json4.status, revision: json4.revision, tenant };
         }
-        return failureFrom(json3, res.status);
+        return failureFrom(json4, res.status);
       } catch (err) {
         return failureFromException3(err);
       }
@@ -108400,32 +109450,32 @@ function isWireLedger(value, brandSlug, skillId) {
     (f) => f !== null && typeof f === "object" && typeof f.path === "string" && typeof f.content_hash === "string"
   );
 }
-function failure2(kind, friendly, httpStatus) {
+function failure3(kind, friendly, httpStatus) {
   return { ok: false, kind, friendly, ...httpStatus !== void 0 ? { http_status: httpStatus } : {} };
 }
-function failureFrom(json3, httpStatus) {
-  const friendly = typeof json3.friendly === "string" ? json3.friendly : `The run ledger service returned HTTP ${httpStatus}.`;
+function failureFrom(json4, httpStatus) {
+  const friendly = typeof json4.friendly === "string" ? json4.friendly : `The run ledger service returned HTTP ${httpStatus}.`;
   if (httpStatus === 404 || httpStatus === 405) {
-    return failure2(
+    return failure3(
       "unsupported",
       "This MixShift service does not have the run ledger yet, so the local ledger is used.",
       httpStatus
     );
   }
-  if (json3.kind === "ledger_unavailable") {
-    return failure2("unavailable", "The run ledger store is not available on this MixShift service yet, so the local ledger is used.", httpStatus);
+  if (json4.kind === "ledger_unavailable") {
+    return failure3("unavailable", "The run ledger store is not available on this MixShift service yet, so the local ledger is used.", httpStatus);
   }
   if (httpStatus === 503 || httpStatus === 502 || httpStatus === 504) {
-    return failure2(
+    return failure3(
       "host_unreachable",
       "The MixShift service did not answer the run ledger request (HTTP " + httpStatus + "). Try again in a minute.",
       httpStatus
     );
   }
-  if (httpStatus === 409 || json3.kind === "revision_conflict") {
-    const server = json3.server ?? {};
+  if (httpStatus === 409 || json4.kind === "revision_conflict") {
+    const server = json4.server ?? {};
     return {
-      ...failure2("revision_conflict", friendly, httpStatus),
+      ...failure3("revision_conflict", friendly, httpStatus),
       server: {
         revision: typeof server.revision === "number" ? server.revision : 0,
         updated_at: typeof server.updated_at === "string" ? server.updated_at : null,
@@ -108433,34 +109483,34 @@ function failureFrom(json3, httpStatus) {
       }
     };
   }
-  if (json3.kind === "insufficient_scope" || httpStatus === 403) {
-    const required2 = json3.required_scopes;
+  if (json4.kind === "insufficient_scope" || httpStatus === 403) {
+    const required2 = json4.required_scopes;
     if (httpStatus === 403 && Array.isArray(required2) && !required2.includes("run_ledger:read")) {
-      return failure2(
+      return failure3(
         "unsupported",
         "This MixShift service does not have the run ledger yet, so the local ledger is used.",
         httpStatus
       );
     }
-    return failure2("insufficient_scope", friendly, httpStatus);
+    return failure3("insufficient_scope", friendly, httpStatus);
   }
-  if (json3.kind === "too_large") return failure2("too_large", friendly, httpStatus);
-  if (json3.kind === "bad_params") return failure2("bad_params", friendly, httpStatus);
-  return failure2("unknown", friendly, httpStatus);
+  if (json4.kind === "too_large") return failure3("too_large", friendly, httpStatus);
+  if (json4.kind === "bad_params") return failure3("bad_params", friendly, httpStatus);
+  return failure3("unknown", friendly, httpStatus);
 }
 function failureFromException3(err) {
-  if (err instanceof LedgerNetworkError) return failure2("host_unreachable", err.friendly);
-  if (err instanceof NotSignedInError) return failure2("not_signed_in", err.message);
+  if (err instanceof LedgerNetworkError) return failure3("host_unreachable", err.friendly);
+  if (err instanceof NotSignedInError) return failure3("not_signed_in", err.message);
   const message = err instanceof Error ? err.message : String(err);
-  if (/auth login|sign in|signed in|credential/i.test(message)) return failure2("not_signed_in", message);
-  return failure2("unknown", message);
+  if (/auth login|sign in|signed in|credential/i.test(message)) return failure3("not_signed_in", message);
+  return failure3("unknown", message);
 }
 
 // src/lib/run-ledger/local.ts
 init_resolve();
 import { createHash as createHash7 } from "node:crypto";
-import { mkdir as mkdir37, readdir as readdir7, readFile as readFile52, rename as rename27, rm as rm2, writeFile as writeFile34 } from "node:fs/promises";
-import { dirname as dirname43, join as join33, sep } from "node:path";
+import { mkdir as mkdir38, readdir as readdir7, readFile as readFile53, rename as rename27, rm as rm2, writeFile as writeFile35 } from "node:fs/promises";
+import { dirname as dirname44, join as join34, sep } from "node:path";
 var SKILL_LEDGERS = {
   // The folder keeps the pre-rename id: it holds every brand's existing ledger.
   "mx-max-report": { folder: "mx-monthly-report-max" }
@@ -108485,13 +109535,13 @@ function hashContent2(content) {
 function ledgerDir(brandSlug, skillId, dataDirOverride) {
   const entry = SKILL_LEDGERS[skillId];
   if (!entry) throw new Error(`internal error: no run ledger is defined for skill ${JSON.stringify(skillId)}`);
-  return join33(brandDir(brandSlug, dataDirOverride), "runs", entry.folder);
+  return join34(brandDir(brandSlug, dataDirOverride), "runs", entry.folder);
 }
 function statePath(brandSlug, dataDirOverride) {
-  return join33(brandDir(brandSlug, dataDirOverride), ".run-ledger-state.json");
+  return join34(brandDir(brandSlug, dataDirOverride), ".run-ledger-state.json");
 }
 function conflictsDir(brandSlug, skillId, stamp, dataDirOverride) {
-  return join33(brandDir(brandSlug, dataDirOverride), "runs", ".run-ledger-conflicts", skillId, stamp);
+  return join34(brandDir(brandSlug, dataDirOverride), "runs", ".run-ledger-conflicts", skillId, stamp);
 }
 async function readLocalLedger(dir) {
   const files = /* @__PURE__ */ new Map();
@@ -108515,7 +109565,7 @@ async function readLocalLedger(dir) {
           skipped.push({ path: `${relPath}/`, reason: "too_deep" });
           continue;
         }
-        await walk2(join33(abs, e.name), [...rel, e.name], depth + 1);
+        await walk2(join34(abs, e.name), [...rel, e.name], depth + 1);
         continue;
       }
       if (!e.isFile()) continue;
@@ -108524,7 +109574,7 @@ async function readLocalLedger(dir) {
         skipped.push({ path: relPath, reason: "unsafe_path" });
         continue;
       }
-      const buf = await readFile52(join33(abs, e.name));
+      const buf = await readFile53(join34(abs, e.name));
       if (buf.length > MAX_FILE_BYTES) {
         skipped.push({ path: relPath, reason: "too_large" });
         continue;
@@ -108564,7 +109614,7 @@ function localPathFor(dir, path2) {
   if (!isSafeLedgerPath(path2)) {
     throw new Error(`unsafe run ledger path ${JSON.stringify(path2)}: refusing to resolve a local path`);
   }
-  const abs = join33(dir, ...path2.split("/"));
+  const abs = join34(dir, ...path2.split("/"));
   if (!abs.startsWith(dir + sep)) {
     throw new Error(`run ledger path ${JSON.stringify(path2)} resolves outside the ledger folder`);
   }
@@ -108572,9 +109622,9 @@ function localPathFor(dir, path2) {
 }
 async function writeLedgerFile(dir, path2, content) {
   const abs = localPathFor(dir, path2);
-  await mkdir37(dirname43(abs), { recursive: true });
+  await mkdir38(dirname44(abs), { recursive: true });
   const tmp = `${abs}.tmp-${process.pid}`;
-  await writeFile34(tmp, content, "utf8");
+  await writeFile35(tmp, content, "utf8");
   await rename27(tmp, abs);
 }
 async function deleteLedgerFile(dir, path2) {
@@ -108595,14 +109645,14 @@ async function writeSyncState(brandSlug, skillId, state, dataDirOverride) {
   const path2 = statePath(brandSlug, dataDirOverride);
   const all = await readStateFile(brandSlug, dataDirOverride);
   all[skillId] = state;
-  await mkdir37(dirname43(path2), { recursive: true });
+  await mkdir38(dirname44(path2), { recursive: true });
   const tmp = `${path2}.tmp-${process.pid}`;
-  await writeFile34(tmp, JSON.stringify(all, null, 2) + "\n", "utf8");
+  await writeFile35(tmp, JSON.stringify(all, null, 2) + "\n", "utf8");
   await rename27(tmp, path2);
 }
 async function readStateFile(brandSlug, dataDirOverride) {
   try {
-    const parsed = JSON.parse(await readFile52(statePath(brandSlug, dataDirOverride), "utf8"));
+    const parsed = JSON.parse(await readFile53(statePath(brandSlug, dataDirOverride), "utf8"));
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch (err) {
     if (isNotFound2(err)) return {};
@@ -108614,8 +109664,8 @@ function isNotFound2(err) {
 }
 
 // src/lib/run-ledger/sync.ts
-import { copyFile, mkdir as mkdir38 } from "node:fs/promises";
-import { dirname as dirname44, join as join34 } from "node:path";
+import { copyFile, mkdir as mkdir39 } from "node:fs/promises";
+import { dirname as dirname45, join as join35 } from "node:path";
 var UNAVAILABLE = /* @__PURE__ */ new Set(["unsupported", "unavailable", "host_unreachable"]);
 function base(opts, dir, state, message) {
   return {
@@ -108864,9 +109914,9 @@ async function applyServer(opts, dir, local, ledger, state, tenant) {
     const stamp = (opts.now ?? (() => /* @__PURE__ */ new Date()))().toISOString().replace(/[:.]/g, "-");
     keptAside = conflictsDir(opts.brand, opts.skill, stamp, opts.dataDirOverride);
     for (const path2 of diverged) {
-      const aside = join34(keptAside, ...path2.split("/"));
+      const aside = join35(keptAside, ...path2.split("/"));
       if (local.files.has(path2) || unreadable.has(path2)) {
-        await mkdir38(dirname44(aside), { recursive: true });
+        await mkdir39(dirname45(aside), { recursive: true });
         await copyFile(localPathFor(dir, path2), aside);
       }
       const s = server.get(path2);
@@ -109118,8 +110168,8 @@ function checkLedgerArgs(opts) {
   }
   return null;
 }
-function printResult(result, json3, proceed) {
-  if (json3) {
+function printResult(result, json4, proceed) {
+  if (json4) {
     console.log(JSON.stringify({ ok: proceed, ...result }, null, 2));
     return;
   }
@@ -109153,17 +110203,17 @@ async function emit(action, result, skill, ok, t0, dataDir) {
     dataDir
   );
 }
-function badArgs(message, json3) {
-  if (json3) console.log(JSON.stringify({ ok: false, state: "error", error_class: "bad_params", message }, null, 2));
+function badArgs(message, json4) {
+  if (json4) console.log(JSON.stringify({ ok: false, state: "error", error_class: "bad_params", message }, null, 2));
   else console.error(message);
   process.exitCode = 2;
 }
-async function guarded(json3, fn) {
+async function guarded(json4, fn) {
   try {
     await fn();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (json3) console.log(JSON.stringify({ ok: false, state: "error", error_class: "local_io", message }, null, 2));
+    if (json4) console.log(JSON.stringify({ ok: false, state: "error", error_class: "local_io", message }, null, 2));
     else console.error(message);
     process.exitCode = 1;
   }
@@ -109266,7 +110316,7 @@ async function trackForecast(build, dataDir) {
 }
 async function readJson(file2) {
   try {
-    return JSON.parse(await readFile53(file2, "utf8"));
+    return JSON.parse(await readFile54(file2, "utf8"));
   } catch (err) {
     throw new UserFacingError(
       `Could not read ${file2} as JSON: ${err instanceof Error ? err.message : String(err)}`,
@@ -109282,7 +110332,7 @@ async function assertFiguresReadable(explicit) {
   for (const path2 of [...new Set(explicit.map((p) => resolve4(p)))]) {
     let raw;
     try {
-      raw = await readFile53(path2, "utf8");
+      raw = await readFile54(path2, "utf8");
     } catch (err) {
       throw new UserFacingError(
         `--figures ${path2} could not be read: ${err instanceof Error ? err.message : String(err)}`,
@@ -109313,10 +110363,10 @@ async function loadServedContract(docPath, explicit, noFigures) {
   if (explicit && explicit.length > 0) {
     candidates = [...new Set(explicit.map((p) => resolve4(p)))];
   } else {
-    const dir = dirname45(resolve4(docPath));
+    const dir = dirname46(resolve4(docPath));
     try {
       const entries = await readdir8(dir);
-      candidates = entries.filter((e) => /^figures.*\.json$/i.test(e)).sort().map((e) => join35(dir, e));
+      candidates = entries.filter((e) => /^figures.*\.json$/i.test(e)).sort().map((e) => join36(dir, e));
     } catch {
       return none;
     }
@@ -109328,7 +110378,7 @@ async function loadServedContract(docPath, explicit, noFigures) {
   for (const path2 of candidates) {
     let raw;
     try {
-      raw = await readFile53(path2, "utf8");
+      raw = await readFile54(path2, "utf8");
     } catch (err) {
       throw new UserFacingError(
         `${path2} could not be read: ${err instanceof Error ? err.message : String(err)}. Fix its permissions, delete the file, or pass --no-figures.`,
@@ -109392,8 +110442,8 @@ function notesPayload(notes) {
 }
 async function writeReportOutput(out2, body) {
   try {
-    await mkdir39(dirname45(out2), { recursive: true });
-    await writeFile35(out2, body, "utf8");
+    await mkdir40(dirname46(out2), { recursive: true });
+    await writeFile36(out2, body, "utf8");
   } catch (err) {
     throw new UserFacingError(
       `Could not write ${out2}: ${err instanceof Error ? err.message : String(err)}`,
@@ -109401,11 +110451,11 @@ async function writeReportOutput(out2, body) {
     );
   }
 }
-async function withReportErrorHandling(json3, fn) {
+async function withReportErrorHandling(json4, fn) {
   try {
     await fn();
   } catch (err) {
-    if (!json3) throw err;
+    if (!json4) throw err;
     const isUserFacing = err instanceof UserFacingError;
     console.log(
       JSON.stringify(
@@ -109858,18 +110908,18 @@ function localToday() {
   const t = /* @__PURE__ */ new Date();
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
 }
-function checkIds(ids, source) {
-  if (ids.length === 0) {
+function checkIds(ids2, source) {
+  if (ids2.length === 0) {
     throw new UserFacingError(`${source} yielded no account.`, "report_battery_bad_flag");
   }
-  if (ids.length > BATTERY_MAX_ACCOUNTS) {
+  if (ids2.length > BATTERY_MAX_ACCOUNTS) {
     throw new UserFacingError(
-      `${source} yielded ${ids.length} accounts (${ids.join(", ")}); at most ${BATTERY_MAX_ACCOUNTS} per call. Split the run with explicit --seller-id lists of up to ${BATTERY_MAX_ACCOUNTS}.`,
+      `${source} yielded ${ids2.length} accounts (${ids2.join(", ")}); at most ${BATTERY_MAX_ACCOUNTS} per call. Split the run with explicit --seller-id lists of up to ${BATTERY_MAX_ACCOUNTS}.`,
       "report_battery_bad_flag"
     );
   }
-  if (new Set(ids).size !== ids.length) {
-    throw new UserFacingError(`${source} yielded duplicate seller ids (${ids.join(", ")}).`, "report_battery_bad_flag");
+  if (new Set(ids2).size !== ids2.length) {
+    throw new UserFacingError(`${source} yielded duplicate seller ids (${ids2.join(", ")}).`, "report_battery_bad_flag");
   }
 }
 async function resolveBatterySellerIds(opts, dataDir) {
@@ -109881,9 +110931,9 @@ async function resolveBatterySellerIds(opts, dataDir) {
     if (explicit.length === 0) {
       throw new UserFacingError("Pass --seller-id <id> (repeatable) or --brand <slug>.", "report_battery_bad_flag");
     }
-    const ids2 = explicit.map((s) => batteryInt(s, "--seller-id", 1));
-    checkIds(ids2, "--seller-id");
-    return { ids: ids2 };
+    const ids3 = explicit.map((s) => batteryInt(s, "--seller-id", 1));
+    checkIds(ids3, "--seller-id");
+    return { ids: ids3 };
   }
   const input = opts.brand.trim();
   if (input.length === 0) {
@@ -109898,18 +110948,18 @@ ${result.errors.map((e) => `  - ${e}`).join("\n")}`,
       "report_battery_bad_brand"
     );
   }
-  const ids = result.context.accounts.filter((a) => a.status !== "inactive").map((a) => a.seller_id);
-  if (ids.length === 0) {
+  const ids2 = result.context.accounts.filter((a) => a.status !== "inactive").map((a) => a.seller_id);
+  if (ids2.length === 0) {
     throw new UserFacingError(
       `Brand context "${slug}" has no active or wind-down accounts; pass --seller-id explicitly.`,
       "report_battery_bad_brand"
     );
   }
-  checkIds(ids, `--brand ${slug}`);
+  checkIds(ids2, `--brand ${slug}`);
   const reporting = result.context.reporting;
   const basis = reporting && typeof reporting === "object" ? reporting.vc_revenue_basis : void 0;
   return {
-    ids,
+    ids: ids2,
     brand: slug,
     ...typeof basis === "string" && REVENUE_BASES.includes(basis) ? { contextRevenueBasis: basis } : {}
   };
@@ -109934,8 +110984,8 @@ ${candidates}`, "report_battery_bad_brand");
     "report_battery_bad_brand"
   );
 }
-function batteryParams(opts, ids, contextRevenueBasis) {
-  checkIds(ids, "the account list");
+function batteryParams(opts, ids2, contextRevenueBasis) {
+  checkIds(ids2, "the account list");
   const revenueBasis = opts.revenueBasis ?? contextRevenueBasis ?? "ordered";
   if (!REVENUE_BASES.includes(revenueBasis)) {
     throw new UserFacingError(`--revenue-basis must be one of ${REVENUE_BASES.join(", ")}, got "${revenueBasis}".`, "report_battery_bad_flag");
@@ -109944,7 +110994,7 @@ function batteryParams(opts, ids, contextRevenueBasis) {
     throw new UserFacingError(`--attribution must be one of ${ATTRIBUTIONS.join(", ")}, got "${opts.attribution}".`, "report_battery_bad_flag");
   }
   const params = {
-    seller_ids: ids,
+    seller_ids: ids2,
     as_of: opts.asOf ?? localToday(),
     brands: (opts.brands ?? "").split(",").map((b) => b.trim()).filter((b) => b.length > 0),
     buybox_floor: batteryNumber(opts.buyboxFloor, "--buybox-floor"),
@@ -109966,22 +111016,22 @@ function batteryParams(opts, ids, contextRevenueBasis) {
   if (opts.attribution !== void 0) params.attribution = opts.attribution;
   return params;
 }
-function batteryFailure(failure3) {
-  if (failure3.raw_code === CLIENT_BUDGET_DOWNLOAD_RAW_CODE) {
+function batteryFailure(failure4) {
+  if (failure4.raw_code === CLIENT_BUDGET_DOWNLOAD_RAW_CODE) {
     return new UserFacingError(
       `The figure battery answered, but its document did not finish downloading in time. Check your connection and retry once, or retry with fewer accounts; if it repeats, report it with \`mixshift feedback\` and label the gap in the method notes. (${BATTERY_QUERY_ID}: timeout)`,
       "report_battery_timeout"
     );
   }
-  const budgetExpired = failure3.raw_code === CLIENT_BUDGET_RAW_CODE || failure3.kind === "host_unreachable" && (failure3.durationMs ?? 0) >= BATTERY_HTTP_TIMEOUT_MS - 5e3;
+  const budgetExpired = failure4.raw_code === CLIENT_BUDGET_RAW_CODE || failure4.kind === "host_unreachable" && (failure4.durationMs ?? 0) >= BATTERY_HTTP_TIMEOUT_MS - 5e3;
   if (budgetExpired) {
     return new UserFacingError(
       `The figure battery did not answer within ${Math.round(BATTERY_HTTP_TIMEOUT_MS / 1e3)}s. Retry once, or with fewer accounts; if it repeats, report it with \`mixshift feedback\` and label the gap in the method notes. (${BATTERY_QUERY_ID}: client_timeout)`,
       "report_battery_timeout"
     );
   }
-  const kind = KNOWN_FAILURE_KINDS3.has(failure3.kind) ? failure3.kind : "unknown";
-  return new UserFacingError(`${failure3.friendly} (${BATTERY_QUERY_ID}: ${failure3.kind})`, `report_battery_${kind}`);
+  const kind = KNOWN_FAILURE_KINDS3.has(failure4.kind) ? failure4.kind : "unknown";
+  return new UserFacingError(`${failure4.friendly} (${BATTERY_QUERY_ID}: ${failure4.kind})`, `report_battery_${kind}`);
 }
 function badDocument(why) {
   return new UserFacingError(
@@ -110034,7 +111084,7 @@ function missingAccounts(requested, doc) {
   return requested.filter((id) => !returned.has(id));
 }
 function batterySummary(out2, doc, requested = []) {
-  const money3 = (v) => {
+  const money4 = (v) => {
     if (v === null || v === void 0 || v === "") return "n/a";
     const n = typeof v === "number" ? v : Number(v);
     return Number.isFinite(n) ? `$${Math.round(n).toLocaleString("en-US")}` : "n/a";
@@ -110063,7 +111113,7 @@ function batterySummary(out2, doc, requested = []) {
     if (!a.document) continue;
     const rec = a.document.reconciliation ?? {};
     lines.push(
-      `account ${a.seller_id}: reconciliation account ${money3(rec.account_ops)} vs SKU sum ${money3(rec.sku_sum)} (${rec.gap_pct ?? "n/a"}%)`
+      `account ${a.seller_id}: reconciliation account ${money4(rec.account_ops)} vs SKU sum ${money4(rec.sku_sum)} (${rec.gap_pct ?? "n/a"}%)`
     );
     const failed3 = a.document.sections_failed ?? {};
     for (const [name, why] of Object.entries(failed3)) {
@@ -110073,12 +111123,12 @@ function batterySummary(out2, doc, requested = []) {
     const dayCount = dayCountOf(a);
     for (const [k, v] of Object.entries(dark)) {
       if (!v || !Array.isArray(v.zero_spend_days) || v.zero_spend_days.length === 0) continue;
-      const days2 = v.zero_spend_days;
-      if (dayCount !== null && days2.length >= dayCount) {
+      const days3 = v.zero_spend_days;
+      if (dayCount !== null && days3.length >= dayCount) {
         lines.push(`no ad spend in ${a.seller_id}/${k}: every day of the window is dark, so nothing to normalize; the brief treats this account as not advertising in the window`);
         continue;
       }
-      const shown = days2.length > 8 ? `${days2.slice(0, 8).join(", ")} and ${days2.length - 8} more` : days2.join(", ");
+      const shown = days3.length > 8 ? `${days3.slice(0, 8).join(", ")} and ${days3.length - 8} more` : days3.join(", ");
       lines.push(`dark ad days in ${a.seller_id}/${k}: ${shown} (normalize by ${v.normalization_factor ?? "n/a"})`);
     }
   }
@@ -110220,7 +111270,7 @@ init_plugin_root();
 // src/lib/cli-shim.ts
 import { lstatSync, readlinkSync, realpathSync as realpathSync2, statSync as statSync3 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
-import { delimiter, dirname as dirname46, isAbsolute, join as join36, resolve as resolve5 } from "node:path";
+import { delimiter, dirname as dirname47, isAbsolute, join as join37, resolve as resolve5 } from "node:path";
 function lstatSafe(p) {
   try {
     return lstatSync(p);
@@ -110241,17 +111291,17 @@ function launcherNames() {
   return process.platform === "win32" ? ["mixshift", "mixshift.cmd", "mixshift.ps1"] : ["mixshift"];
 }
 function pluginRootOfLauncher(realPath) {
-  const norm2 = realPath.replace(/\\/g, "/");
-  if (!/\/harness\/(bin\/mixshift|dist\/cli\.js)$/.test(norm2)) return null;
-  return resolve5(dirname46(realPath), "..", "..");
+  const norm3 = realPath.replace(/\\/g, "/");
+  if (!/\/harness\/(bin\/mixshift|dist\/cli\.js)$/.test(norm3)) return null;
+  return resolve5(dirname47(realPath), "..", "..");
 }
 function scanShims(opts = {}) {
   const home = opts.home ?? homedir6();
   const pathEnv = opts.pathEnv ?? process.env.PATH ?? "";
   const dirs = [
     ...pathEnv.split(delimiter).filter((d) => d && isAbsolute(d)),
-    join36(home, ".local", "bin"),
-    join36(home, "bin"),
+    join37(home, ".local", "bin"),
+    join37(home, "bin"),
     "/usr/local/bin",
     ...opts.extraDirs ?? []
   ];
@@ -110259,7 +111309,7 @@ function scanShims(opts = {}) {
   const seen = /* @__PURE__ */ new Set();
   for (const dir of dirs) {
     for (const name of launcherNames()) {
-      const p = join36(dir, name);
+      const p = join37(dir, name);
       if (seen.has(p)) continue;
       seen.add(p);
       const st = lstatSafe(p);
@@ -110324,16 +111374,16 @@ function describeShimProblems(findings, newestLauncher, newestVersion = null) {
 }
 
 // src/commands/doctor.ts
-import { join as join37 } from "node:path";
+import { join as join38 } from "node:path";
 
 // src/lib/data/named-pack-check.ts
 init_intent();
-var DEFAULT_TIMEOUT_MS3 = 1e4;
+var DEFAULT_TIMEOUT_MS4 = 1e4;
 var PUBLIC_PACK_PATH = "/.well-known/mixshift-query-pack";
 var LEGACY_PACK_PATH = "/api/named-query/ids";
 async function checkNamedPackCompat(opts) {
   const doFetch = opts.fetchImpl ?? fetch;
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS3;
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS4;
   let namedIds;
   try {
     const catalog2 = await loadCatalog();
@@ -110668,7 +111718,7 @@ function renderCliCopiesSection(c, runningVersion, truncated = false) {
 }
 function renderLauncherSection(problems, newestCliPath, newestVersion = null) {
   if (problems.length === 0) return [];
-  const newestLauncher = newestCliPath ? join37(newestCliPath, "..", "..", "bin", "mixshift") : null;
+  const newestLauncher = newestCliPath ? join38(newestCliPath, "..", "..", "bin", "mixshift") : null;
   return ["Launcher (`mixshift` on PATH):", ...describeShimProblems(problems, newestLauncher, newestVersion).map((l) => `  ${l}`)];
 }
 function renderFull(r) {
@@ -110813,12 +111863,12 @@ init_credentials();
 init_telemetry();
 import { promises as fs3 } from "node:fs";
 import { fileURLToPath as fileURLToPath8 } from "node:url";
-import { dirname as dirname47, join as join39 } from "node:path";
+import { dirname as dirname48, join as join40 } from "node:path";
 
 // src/lib/demos.ts
-var import_yaml25 = __toESM(require_dist(), 1);
+var import_yaml26 = __toESM(require_dist(), 1);
 import { promises as fs2 } from "node:fs";
-import { join as join38 } from "node:path";
+import { join as join39 } from "node:path";
 async function loadDemos(skillsDir) {
   if (!skillsDir) return [];
   let entries;
@@ -110831,11 +111881,11 @@ async function loadDemos(skillsDir) {
   for (const skillId of entries) {
     let raw;
     try {
-      raw = await fs2.readFile(join38(skillsDir, skillId, "skill.manifest.yaml"), "utf-8");
+      raw = await fs2.readFile(join39(skillsDir, skillId, "skill.manifest.yaml"), "utf-8");
     } catch {
       continue;
     }
-    const parsed = skillManifestSchema.safeParse((0, import_yaml25.parse)(raw));
+    const parsed = skillManifestSchema.safeParse((0, import_yaml26.parse)(raw));
     if (!parsed.success || !parsed.data.demo) continue;
     const demo = parsed.data.demo;
     demos.push({ ...demo, skillId, title: demo.say.replace(/^demo\s+/, "") });
@@ -110910,6 +111960,7 @@ var CATALOG = [
       { id: "mx-brand-context", say: "find the sub-brands in my account", what: "discover the brands hiding under one seller account" },
       { id: "mx-brand-context", say: "build a promotion plan", what: "plan which sub-brand labels become real brands" },
       { id: "mx-brand-context", say: "retire <brand>", what: "stop showing a brand your team no longer works on (undo any time)" },
+      { id: "mx-meeting-intake", say: "process my meetings", what: "turn recorded meetings into follow-ups and brand context you approve" },
       { id: "mx-update", say: "update the plugin", what: "guide the update and walk post-update catch-up actions" }
     ]
   },
@@ -110919,13 +111970,14 @@ var CATALOG = [
       { id: "mx-data-explore", say: "explore my data", what: "query, sample, and export the warehouse to CSV" },
       { id: "mx-labels", say: "what item label fields do we have", what: "item and campaign labels: see, set, clear and undo them (not sub-brands)" },
       { id: "mx-amazon-report", say: "pull a Brand Analytics report", what: "fetch SP-API reports on demand, any window" },
-      { id: "mx-amazon-retail", say: "look up this ASIN", what: "live catalog, inventory, orders, pricing lookups" }
+      { id: "mx-amazon-retail", say: "look up this ASIN", what: "live catalog, inventory, orders and pricing lookups, plus listing edits you approve after a preview" }
     ]
   },
   {
     title: "Daily & weekly account health",
     skills: [
       { id: "mx-portfolio-quick-scan", say: "run a portfolio quick scan", what: "one green/yellow/red card per brand" },
+      { id: "mx-portfolio-dashboard", say: "set up the portfolio dashboard", what: "a shared page of every brand, refreshed daily: what needs attention today" },
       { id: "mx-daily-health-check", say: "run a daily health check on <brand>", what: "what needs attention today" },
       { id: "mx-runaway-spend-check", say: "check for runaway spend on <brand>", what: "acute keyword overspend" },
       { id: "mx-featured-offer-check", say: "check my featured offer", what: "who holds your Buy Box per shopper segment, and why you lose it, from the shelf (beta)" },
@@ -110948,7 +112000,7 @@ var CATALOG = [
     title: "Live Amazon surfaces",
     skills: [
       { id: "mx-amazon-ads", say: "show my campaigns", what: "read live Ads state, or make audited changes" },
-      { id: "mx-amazon-amc", say: "run an AMC query", what: "Marketing Cloud SQL analytics" },
+      { id: "mx-amazon-amc", say: "run an AMC query", what: "Marketing Cloud: the AMC app's tested reports, or your own SQL" },
       { id: "mx-amazon-dsp", say: "pull a DSP report", what: "Demand-Side Platform reporting" },
       { id: "mx-amazon-inbound", say: "create an inbound shipment", what: "FBA inbound: look up status and tracking, or build a shipment with every fee confirmed first" },
       { id: "mx-amazon-shelf", say: "what does the shelf look like for <asin>", what: "the shopper's view at a zip: Buy Box, offers, keyword rank and its history for tracked keywords, product page (beta)" }
@@ -110967,6 +112019,7 @@ var CATALOG = [
       { id: "mx-monthly-report", say: "write the monthly report for <brand>", what: "MoM and YoY performance narrative" },
       { id: "mx-max-report", say: "prep my call with <brand>", what: "client brief plus private call notes, any cadence" },
       { id: "mx-max-forecast", say: "what should I expect from <brand> next quarter", what: "a forecast explained, with its measured accuracy" },
+      { id: "mx-dsp-plan", say: "plan DSP for <brand> next month", what: "a DSP plan by customer stage and persona, with the AMC audiences and a holdout that shows what DSP added" },
       // Deliberately a SECOND row for mx-amazon-amc, which is also listed under
       // the Amazon surfaces above as "run an AMC query". That row only finds
       // someone who already knows what AMC is. The questions this answers get
@@ -111059,17 +112112,17 @@ async function collectUncatalogued() {
 }
 async function findSkillsDir() {
   if (process.env.CLAUDE_PLUGIN_ROOT) {
-    return join39(process.env.CLAUDE_PLUGIN_ROOT, "skills");
+    return join40(process.env.CLAUDE_PLUGIN_ROOT, "skills");
   }
-  let dir = dirname47(fileURLToPath8(import.meta.url));
+  let dir = dirname48(fileURLToPath8(import.meta.url));
   for (let i = 0; i < 6; i++) {
     try {
-      const candidate = join39(dir, "skills");
-      const stat7 = await fs3.stat(candidate);
-      if (stat7.isDirectory()) return candidate;
+      const candidate = join40(dir, "skills");
+      const stat9 = await fs3.stat(candidate);
+      if (stat9.isDirectory()) return candidate;
     } catch {
     }
-    const parent = dirname47(dir);
+    const parent = dirname48(dir);
     if (parent === dir) break;
     dir = parent;
   }
@@ -111213,7 +112266,7 @@ function registerDemoCommand(program3) {
     const skillIds = await listSkillIds(skillsDir);
     const skillId = resolveDemoSkill(skill, demos, skillIds);
     if (!skillId) {
-      fail6(root, `No skill matches "${skill}".`, demos);
+      fail7(root, `No skill matches "${skill}".`, demos);
       return;
     }
     const demo = demos.find((d) => d.skillId === skillId);
@@ -111266,7 +112319,7 @@ async function listSkillIds(skillsDir) {
     return [];
   }
 }
-function fail6(root, message, demos) {
+function fail7(root, message, demos) {
   if (root.json) out({ status: "error", failure_kind: "not_found", message, demos: demos.map(brief) });
   else process.stdout.write(`${message}
 
@@ -111278,18 +112331,18 @@ function out(value) {
 }
 
 // src/commands/share-skill.ts
-var import_yaml26 = __toESM(require_dist(), 1);
+var import_yaml27 = __toESM(require_dist(), 1);
 init_load();
 init_credentials();
 init_surface();
 init_plugin_version();
 init_telemetry();
 import { promises as fs5 } from "node:fs";
-import { resolve as resolve6, join as join40, relative, basename as basename4 } from "node:path";
+import { resolve as resolve6, join as join41, relative, basename as basename4 } from "node:path";
 
 // src/lib/submissions/submit.ts
 init_load3();
-var DEFAULT_TIMEOUT_MS4 = 15e3;
+var DEFAULT_TIMEOUT_MS5 = 15e3;
 function deriveSubmissionsEndpoint(eventsEndpoint) {
   if (/\/telemetry\/events\/?$/.test(eventsEndpoint)) {
     return eventsEndpoint.replace(/\/events\/?$/, "/submissions");
@@ -111299,7 +112352,7 @@ function deriveSubmissionsEndpoint(eventsEndpoint) {
   }
   return null;
 }
-async function submitSkill(input, timeoutMs = DEFAULT_TIMEOUT_MS4) {
+async function submitSkill(input, timeoutMs = DEFAULT_TIMEOUT_MS5) {
   const defaults = await loadPluginDefaults();
   const { endpoint, apikey } = defaults.telemetry;
   if (!endpoint || !apikey) return { status: "no_endpoint" };
@@ -111680,9 +112733,9 @@ function registerShareSkillCommand(program3) {
   );
 }
 async function collectBundle(path2) {
-  const stat7 = await fs5.stat(path2).catch(() => null);
-  if (!stat7) throw new ShareSkillError(`Path not found: ${path2}`, "not_found");
-  if (stat7.isFile() && ARCHIVE_EXT.has(extOf(basename4(path2)))) {
+  const stat9 = await fs5.stat(path2).catch(() => null);
+  if (!stat9) throw new ShareSkillError(`Path not found: ${path2}`, "not_found");
+  if (stat9.isFile() && ARCHIVE_EXT.has(extOf(basename4(path2)))) {
     throw new ShareSkillError(`${ARCHIVE_MESSAGE} (${path2})`, "archive");
   }
   const files = [];
@@ -111733,7 +112786,7 @@ async function collectBundle(path2) {
     files.push({ path: relPath, content, bytes: bytes2 });
     totalBytes += bytes2;
   };
-  if (stat7.isFile()) {
+  if (stat9.isFile()) {
     await addFile(path2, basename4(path2));
   } else {
     const walk2 = async (dir) => {
@@ -111743,7 +112796,7 @@ async function collectBundle(path2) {
           truncated = true;
           return;
         }
-        const abs = join40(dir, e.name);
+        const abs = join41(dir, e.name);
         const rel = relative(path2, abs).split("\\").join("/");
         if (e.isDirectory()) {
           if (SKIP_DIRS2.has(e.name)) {
@@ -111780,7 +112833,7 @@ function findFrontmatter(files) {
   const m = skillMd.content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!m) return null;
   try {
-    const parsed = (0, import_yaml26.parse)(m[1]);
+    const parsed = (0, import_yaml27.parse)(m[1]);
     return parsed && typeof parsed === "object" ? parsed : null;
   } catch {
     return null;
@@ -111796,10 +112849,10 @@ init_client2();
 init_engine();
 init_local();
 import { createHash as createHash8 } from "node:crypto";
-import { readFile as readFile54, writeFile as writeFile36 } from "node:fs/promises";
+import { readFile as readFile55, writeFile as writeFile37 } from "node:fs/promises";
 
 // src/lib/context-sync/dsp-advertiser.ts
-var import_yaml27 = __toESM(require_dist(), 1);
+var import_yaml28 = __toESM(require_dist(), 1);
 init_schema2();
 import { isDeepStrictEqual } from "node:util";
 var DSP_ADVERTISER_ID_PATTERN = /^\d{1,64}$/;
@@ -111807,7 +112860,7 @@ function isValidDspAdvertiserId(id) {
   return DSP_ADVERTISER_ID_PATTERN.test(id);
 }
 function gatewayParseDspAdvertiserIds(content) {
-  const ids = [];
+  const ids2 = [];
   const token = (raw) => {
     const m = /^(["'])(\d{1,64})\1$/.exec(raw.trim());
     return m ? m[2] : null;
@@ -111818,7 +112871,7 @@ function gatewayParseDspAdvertiserIds(content) {
     const sm = /^[ \t]*-?[ \t]*dsp_advertiser_id:[ \t]*([^#\r\n]*?)[ \t]*(?:#[^\r\n]*)?\r?$/.exec(line);
     if (sm) {
       const t = token(sm[1]);
-      if (t) ids.push(t);
+      if (t) ids2.push(t);
       continue;
     }
     const km = /^[ \t]*-?[ \t]*dsp_advertiser_ids:[ \t]*(.*?)[ \t]*(?:#.*)?\r?$/.exec(line);
@@ -111828,7 +112881,7 @@ function gatewayParseDspAdvertiserIds(content) {
       for (const part of rest.slice(1, -1).split(",")) {
         if (part.trim() === "") continue;
         const t = token(part);
-        if (t) ids.push(t);
+        if (t) ids2.push(t);
       }
     } else if (rest === "") {
       for (let j = i + 1; j < lines.length; j++) {
@@ -111837,12 +112890,12 @@ function gatewayParseDspAdvertiserIds(content) {
         const im = /^[ \t]*-[ \t]+([^#\r\n]*?)[ \t]*(?:#.*)?\r?$/.exec(next);
         if (!im) break;
         const t = token(im[1]);
-        if (t) ids.push(t);
+        if (t) ids2.push(t);
         else break;
       }
     }
   }
-  return ids;
+  return ids2;
 }
 function describeAccount(a) {
   const parts = [`seller_id ${a.seller_id}`];
@@ -111856,29 +112909,29 @@ function describeAccounts(accounts) {
   return accounts.map((a) => `  - ${describeAccount(a)}`).join("\n");
 }
 function accountChoiceOf(map2) {
-  const json3 = map2.toJSON();
+  const json4 = map2.toJSON();
   return {
-    seller_id: typeof json3.seller_id === "number" || typeof json3.seller_id === "string" ? json3.seller_id : "?",
-    ...typeof json3.amazon_seller_id === "string" ? { amazon_seller_id: json3.amazon_seller_id } : {},
-    ...typeof json3.seller_name === "string" ? { seller_name: json3.seller_name } : {},
-    ...typeof json3.marketplace === "string" ? { marketplace: json3.marketplace } : {},
-    ...typeof json3.role === "string" ? { role: json3.role } : {}
+    seller_id: typeof json4.seller_id === "number" || typeof json4.seller_id === "string" ? json4.seller_id : "?",
+    ...typeof json4.amazon_seller_id === "string" ? { amazon_seller_id: json4.amazon_seller_id } : {},
+    ...typeof json4.seller_name === "string" ? { seller_name: json4.seller_name } : {},
+    ...typeof json4.marketplace === "string" ? { marketplace: json4.marketplace } : {},
+    ...typeof json4.role === "string" ? { role: json4.role } : {}
   };
 }
 function valueState(value, allowScalar) {
   if (value === null || value === void 0) return { kind: "empty" };
-  if ((0, import_yaml27.isScalar)(value)) {
+  if ((0, import_yaml28.isScalar)(value)) {
     if (value.value === null || value.value === void 0) return { kind: "empty" };
     if (allowScalar && typeof value.value === "string" && isValidDspAdvertiserId(value.value)) {
       return { kind: "ids", ids: [value.value] };
     }
     return { kind: "invalid" };
   }
-  if ((0, import_yaml27.isSeq)(value)) {
+  if ((0, import_yaml28.isSeq)(value)) {
     if (value.items.length === 0) return { kind: "empty" };
     const out2 = [];
     for (const item of value.items) {
-      if (!(0, import_yaml27.isScalar)(item) || typeof item.value !== "string" || !isValidDspAdvertiserId(item.value)) {
+      if (!(0, import_yaml28.isScalar)(item) || typeof item.value !== "string" || !isValidDspAdvertiserId(item.value)) {
         return { kind: "invalid" };
       }
       out2.push(item.value);
@@ -111904,7 +112957,7 @@ function diffLines(before, after) {
   return { added: only(b, a), removed: only(a, b) };
 }
 function parseAccounts(content) {
-  const doc = (0, import_yaml27.parseDocument)(content);
+  const doc = (0, import_yaml28.parseDocument)(content);
   if (doc.errors.length > 0) {
     return {
       ok: false,
@@ -111916,8 +112969,8 @@ function parseAccounts(content) {
     };
   }
   const accountsNode = doc.get("accounts", true);
-  const seq = (0, import_yaml27.isSeq)(accountsNode) ? accountsNode : null;
-  const items = seq ? seq.items.filter(import_yaml27.isMap) : [];
+  const seq = (0, import_yaml28.isSeq)(accountsNode) ? accountsNode : null;
+  const items = seq ? seq.items.filter(import_yaml28.isMap) : [];
   const flow = Boolean(seq?.flow) || items.some((m) => m.flow === true);
   const caps = items.map((_, i) => {
     const next = items[i + 1]?.items[0]?.key;
@@ -111973,13 +113026,13 @@ var Text = class {
     return i < 0 ? this.s.length : i + 1;
   }
   /** The line's text without its terminator. */
-  body(lineStart) {
-    const e = this.lend(lineStart);
-    return this.s.slice(lineStart, e).replace(/\r?\n$/, "");
+  body(lineStart2) {
+    const e = this.lend(lineStart2);
+    return this.s.slice(lineStart2, e).replace(/\r?\n$/, "");
   }
   /** The line's terminator ('' on an unterminated last line). */
-  term(lineStart) {
-    return /\r?\n$/.exec(this.s.slice(lineStart, this.lend(lineStart)))?.[0] ?? "";
+  term(lineStart2) {
+    return /\r?\n$/.exec(this.s.slice(lineStart2, this.lend(lineStart2)))?.[0] ?? "";
   }
 };
 function apply(content, edits) {
@@ -111998,7 +113051,7 @@ function pairLines(t, pair, cap2) {
   let lastItemLine = null;
   let multiLineFlow = false;
   const v = pair.value;
-  if ((0, import_yaml27.isSeq)(pair.value) && v?.range) {
+  if ((0, import_yaml28.isSeq)(pair.value) && v?.range) {
     if (pair.value.flow) {
       multiLineFlow = t.ls(v.range[0]) !== t.ls(Math.max(v.range[0], v.range[1] - 1));
       e = Math.max(e, v.range[1]);
@@ -112028,13 +113081,13 @@ function keyIndent(t, map2) {
   return " ".repeat(off - t.ls(off));
 }
 function findPair(map2, name) {
-  return map2.items.find((p) => (0, import_yaml27.isScalar)(p.key) && p.key.value === name);
+  return map2.items.find((p) => (0, import_yaml28.isScalar)(p.key) && p.key.value === name);
 }
 function trailingComment(line) {
   return /(\s+#.*)$/.exec(line)?.[1] ?? "";
 }
-function listLine(ids, comment) {
-  return `dsp_advertiser_ids: [${ids.map(q).join(", ")}]${comment}`;
+function listLine(ids2, comment) {
+  return `dsp_advertiser_ids: [${ids2.map(q).join(", ")}]${comment}`;
 }
 function removePair(t, map2, pair, pl) {
   const prefix = t.s.slice(pl.start, pl.ks);
@@ -112084,8 +113137,8 @@ function structuralProblem(before, after, op, id, targetIdx) {
   let o;
   let n;
   try {
-    o = (0, import_yaml27.parse)(before);
-    n = (0, import_yaml27.parse)(after);
+    o = (0, import_yaml28.parse)(before);
+    n = (0, import_yaml28.parse)(after);
   } catch {
     return "does not parse";
   }
@@ -112127,15 +113180,15 @@ function structuralProblem(before, after, op, id, targetIdx) {
 function existingContextProblem(content) {
   let parsed;
   try {
-    parsed = normalizeLegacyTacosFields((0, import_yaml27.parse)(content));
+    parsed = normalizeLegacyTacosFields((0, import_yaml28.parse)(content));
   } catch (err) {
     return `it does not parse (${err instanceof Error ? err.message : String(err)})`;
   }
   const r = contextSchema.safeParse(parsed);
   if (r.success) return null;
   const first = r.error.issues[0];
-  const where = first && first.path.length > 0 ? first.path.join(".") : "(root)";
-  return `${where}: ${first?.message ?? "invalid"}`;
+  const where2 = first && first.path.length > 0 ? first.path.join(".") : "(root)";
+  return `${where2}: ${first?.message ?? "invalid"}`;
 }
 function existingInvalid(problem) {
   return {
@@ -112206,7 +113259,7 @@ function planDspAssignment(content, advertiserId, accountSelector) {
   const replacePair = (pl, text) => {
     edits.push({ start: pl.ks, end: pl.end, text: text + t.term(t.ls(pl.end - 1)) });
   };
-  if (listPair && list2.kind === "ids" && (0, import_yaml27.isSeq)(listPair.value)) {
+  if (listPair && list2.kind === "ids" && (0, import_yaml28.isSeq)(listPair.value)) {
     const pl = pairLines(t, listPair, cap2);
     if (listPair.value.flow) {
       if (pl.multiLineFlow) return { ok: false, reason: "result_not_recognized", message: MULTI_LINE_FLOW_MESSAGE };
@@ -112267,16 +113320,16 @@ function planDspUnassignment(content, advertiserId) {
     const item = items[ai];
     const cap2 = caps[ai];
     const singlePair = findPair(item, "dsp_advertiser_id");
-    if (singlePair && (0, import_yaml27.isScalar)(singlePair.value) && singlePair.value.value === advertiserId) {
+    if (singlePair && (0, import_yaml28.isScalar)(singlePair.value) && singlePair.value.value === advertiserId) {
       edits.push(removePair(t, item, singlePair, pairLines(t, singlePair, cap2)));
       account = accountChoiceOf(item);
     }
     const listPair = findPair(item, "dsp_advertiser_ids");
-    if (!listPair || !(0, import_yaml27.isSeq)(listPair.value)) continue;
+    if (!listPair || !(0, import_yaml28.isSeq)(listPair.value)) continue;
     const seq = listPair.value;
-    if (!seq.items.some((n) => (0, import_yaml27.isScalar)(n) && n.value === advertiserId)) continue;
-    const kept = seq.items.filter((n) => !((0, import_yaml27.isScalar)(n) && n.value === advertiserId));
-    if (!kept.every((n) => (0, import_yaml27.isScalar)(n) && typeof n.value === "string" && isValidDspAdvertiserId(n.value))) {
+    if (!seq.items.some((n) => (0, import_yaml28.isScalar)(n) && n.value === advertiserId)) continue;
+    const kept = seq.items.filter((n) => !((0, import_yaml28.isScalar)(n) && n.value === advertiserId));
+    if (!kept.every((n) => (0, import_yaml28.isScalar)(n) && typeof n.value === "string" && isValidDspAdvertiserId(n.value))) {
       return {
         ok: false,
         reason: "existing_value_invalid",
@@ -112289,11 +113342,11 @@ function planDspUnassignment(content, advertiserId) {
       edits.push(removePair(t, item, listPair, pl));
     } else if (seq.flow) {
       if (pl.multiLineFlow) return { ok: false, reason: "result_not_recognized", message: MULTI_LINE_FLOW_MESSAGE };
-      const ids = kept.map((n) => n.value);
+      const ids2 = kept.map((n) => n.value);
       edits.push({
         start: pl.ks,
         end: pl.end,
-        text: listLine(ids, trailingComment(t.body(pl.start))) + t.term(t.ls(pl.end - 1))
+        text: listLine(ids2, trailingComment(t.body(pl.start))) + t.term(t.ls(pl.end - 1))
       });
     } else {
       for (const n of seq.items) {
@@ -112313,7 +113366,7 @@ function planDspUnassignment(content, advertiserId) {
 function verifyResult(next, expected) {
   let parsed;
   try {
-    parsed = normalizeLegacyTacosFields((0, import_yaml27.parse)(next));
+    parsed = normalizeLegacyTacosFields((0, import_yaml28.parse)(next));
   } catch (err) {
     return {
       reason: "result_invalid",
@@ -112323,10 +113376,10 @@ function verifyResult(next, expected) {
   const result = contextSchema.safeParse(parsed);
   if (!result.success) {
     const first = result.error.issues[0];
-    const where = first && first.path.length > 0 ? first.path.join(".") : "(root)";
+    const where2 = first && first.path.length > 0 ? first.path.join(".") : "(root)";
     return {
       reason: "result_invalid",
-      message: `The edited context.yaml does not pass the brand context schema (${where}: ${first?.message ?? "invalid"}). Nothing was written.`
+      message: `The edited context.yaml does not pass the brand context schema (${where2}: ${first?.message ?? "invalid"}). Nothing was written.`
     };
   }
   if (!sameSet(gatewayParseDspAdvertiserIds(next), expected)) {
@@ -112341,14 +113394,14 @@ function verifyResult(next, expected) {
 // src/commands/context-dsp-advertiser.ts
 init_credentials();
 init_telemetry();
-function emit2(root, obj2, human) {
+function emit2(root, obj3, human) {
   if (root.json) {
-    process.stdout.write(JSON.stringify(obj2) + "\n");
+    process.stdout.write(JSON.stringify(obj3) + "\n");
   } else {
     process.stdout.write(human.join("\n") + "\n");
   }
 }
-function fail7(root, kind, message, extra = {}) {
+function fail8(root, kind, message, extra = {}) {
   if (root.json) {
     process.stdout.write(JSON.stringify({ status: "error", kind, message, ...extra }) + "\n");
   } else {
@@ -112381,7 +113434,7 @@ function registerDspAdvertiserCommands(context2, deps) {
     const root = cmd.optsWithGlobals();
     const t0 = Date.now();
     if (!isValidDspAdvertiserId(advertiserId)) {
-      fail7(root, "invalid_id", "The DSP advertiser id must be digits only (up to 64).");
+      fail8(root, "invalid_id", "The DSP advertiser id must be digits only (up to 64).");
       return;
     }
     try {
@@ -112397,7 +113450,7 @@ function registerDspAdvertiserCommands(context2, deps) {
           },
           root.dataDir
         );
-        fail7(root, r.kind, lookupFailureMessage(r));
+        fail8(root, r.kind, lookupFailureMessage(r));
         return;
       }
       const state = r.brands.length === 0 ? "unassigned" : r.brands.length === 1 ? "assigned" : "conflict";
@@ -112426,7 +113479,7 @@ function registerDspAdvertiserCommands(context2, deps) {
         human
       );
     } catch (err) {
-      fail7(root, "unknown", err instanceof Error ? err.message : String(err));
+      fail8(root, "unknown", err instanceof Error ? err.message : String(err));
     }
   });
   group.command("assign").description(
@@ -112590,7 +113643,7 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
     const path2 = localPathForKey(brand, "context", root.dataDir);
     let content;
     try {
-      content = await readFile54(path2, "utf8");
+      content = await readFile55(path2, "utf8");
     } catch {
       await refuse(
         "no_context_file",
@@ -112645,7 +113698,7 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
       );
       return;
     }
-    if (plan.changed) await writeFile36(path2, plan.content, "utf8");
+    if (plan.changed) await writeFile37(path2, plan.content, "utf8");
     const pushed = await push(brand, { ...engineOptions, onlyKeys: ["context"] });
     const ctxReport = pushed.ok ? pushed.reports.find((r) => r.key === "context") : void 0;
     const okActions = /* @__PURE__ */ new Set(["pushed", "created", "noop", "up-to-date"]);
@@ -112654,8 +113707,8 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
       let rolledBack = false;
       if (plan.changed) {
         try {
-          if (await readFile54(path2, "utf8") === plan.content) {
-            await writeFile36(path2, content, "utf8");
+          if (await readFile55(path2, "utf8") === plan.content) {
+            await writeFile37(path2, content, "utf8");
             rolledBack = true;
           }
         } catch {
@@ -112725,7 +113778,7 @@ async function runWrite(op, advertiserId, opts, cmd, deps) {
     );
     if (!ok) process.exitCode = 1;
   } catch (err) {
-    fail7(root, "unknown", err instanceof Error ? err.message : String(err));
+    fail8(root, "unknown", err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -112734,10 +113787,10 @@ init_client2();
 init_engine();
 init_local();
 import { createHash as createHash9 } from "node:crypto";
-import { readFile as readFile55, writeFile as writeFile37 } from "node:fs/promises";
+import { readFile as readFile56, writeFile as writeFile38 } from "node:fs/promises";
 
 // src/lib/context-sync/amc-instance.ts
-var import_yaml28 = __toESM(require_dist(), 1);
+var import_yaml29 = __toESM(require_dist(), 1);
 init_schema2();
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 var AMC_INSTANCE_ID_PATTERN = /^[A-Za-z0-9]{1,64}$/;
@@ -112745,7 +113798,7 @@ function isValidAmcInstanceId(id) {
   return AMC_INSTANCE_ID_PATTERN.test(id);
 }
 function gatewayParseAmcInstanceIds(content) {
-  const ids = [];
+  const ids2 = [];
   const token = (raw) => {
     const m = /^(["'])([A-Za-z0-9]{1,64})\1$/.exec(raw.trim());
     return m ? m[2].toLowerCase() : null;
@@ -112756,7 +113809,7 @@ function gatewayParseAmcInstanceIds(content) {
     const sm = /^[ \t]*-?[ \t]*amc_instance_id:[ \t]*([^#\r\n]*?)[ \t]*(?:#[^\r\n]*)?\r?$/.exec(line);
     if (sm) {
       const t = token(sm[1]);
-      if (t) ids.push(t);
+      if (t) ids2.push(t);
       continue;
     }
     const km = /^[ \t]*-?[ \t]*amc_instance_ids:[ \t]*(.*?)[ \t]*(?:#.*)?\r?$/.exec(line);
@@ -112766,7 +113819,7 @@ function gatewayParseAmcInstanceIds(content) {
       for (const part of rest.slice(1, -1).split(",")) {
         if (part.trim() === "") continue;
         const t = token(part);
-        if (t) ids.push(t);
+        if (t) ids2.push(t);
       }
     } else if (rest === "") {
       for (let j = i + 1; j < lines.length; j++) {
@@ -112775,12 +113828,12 @@ function gatewayParseAmcInstanceIds(content) {
         const im = /^[ \t]*-[ \t]+([^#\r\n]*?)[ \t]*(?:#.*)?\r?$/.exec(next);
         if (!im) break;
         const t = token(im[1]);
-        if (t) ids.push(t);
+        if (t) ids2.push(t);
         else break;
       }
     }
   }
-  return ids;
+  return ids2;
 }
 function describeAccount2(a) {
   const parts = [`seller_id ${a.seller_id}`];
@@ -112794,29 +113847,29 @@ function describeAccounts2(accounts) {
   return accounts.map((a) => `  - ${describeAccount2(a)}`).join("\n");
 }
 function accountChoiceOf2(map2) {
-  const json3 = map2.toJSON();
+  const json4 = map2.toJSON();
   return {
-    seller_id: typeof json3.seller_id === "number" || typeof json3.seller_id === "string" ? json3.seller_id : "?",
-    ...typeof json3.amazon_seller_id === "string" ? { amazon_seller_id: json3.amazon_seller_id } : {},
-    ...typeof json3.seller_name === "string" ? { seller_name: json3.seller_name } : {},
-    ...typeof json3.marketplace === "string" ? { marketplace: json3.marketplace } : {},
-    ...typeof json3.role === "string" ? { role: json3.role } : {}
+    seller_id: typeof json4.seller_id === "number" || typeof json4.seller_id === "string" ? json4.seller_id : "?",
+    ...typeof json4.amazon_seller_id === "string" ? { amazon_seller_id: json4.amazon_seller_id } : {},
+    ...typeof json4.seller_name === "string" ? { seller_name: json4.seller_name } : {},
+    ...typeof json4.marketplace === "string" ? { marketplace: json4.marketplace } : {},
+    ...typeof json4.role === "string" ? { role: json4.role } : {}
   };
 }
 function valueState2(value, allowScalar) {
   if (value === null || value === void 0) return { kind: "empty" };
-  if ((0, import_yaml28.isScalar)(value)) {
+  if ((0, import_yaml29.isScalar)(value)) {
     if (value.value === null || value.value === void 0) return { kind: "empty" };
     if (allowScalar && typeof value.value === "string" && isValidAmcInstanceId(value.value)) {
       return { kind: "ids", ids: [value.value] };
     }
     return { kind: "invalid" };
   }
-  if ((0, import_yaml28.isSeq)(value)) {
+  if ((0, import_yaml29.isSeq)(value)) {
     if (value.items.length === 0) return { kind: "empty" };
     const out2 = [];
     for (const item of value.items) {
-      if (!(0, import_yaml28.isScalar)(item) || typeof item.value !== "string" || !isValidAmcInstanceId(item.value)) {
+      if (!(0, import_yaml29.isScalar)(item) || typeof item.value !== "string" || !isValidAmcInstanceId(item.value)) {
         return { kind: "invalid" };
       }
       out2.push(item.value);
@@ -112842,7 +113895,7 @@ function diffLines2(before, after) {
   return { added: only(b, a), removed: only(a, b) };
 }
 function parseAccounts2(content) {
-  const doc = (0, import_yaml28.parseDocument)(content);
+  const doc = (0, import_yaml29.parseDocument)(content);
   if (doc.errors.length > 0) {
     return {
       ok: false,
@@ -112854,8 +113907,8 @@ function parseAccounts2(content) {
     };
   }
   const accountsNode = doc.get("accounts", true);
-  const seq = (0, import_yaml28.isSeq)(accountsNode) ? accountsNode : null;
-  const items = seq ? seq.items.filter(import_yaml28.isMap) : [];
+  const seq = (0, import_yaml29.isSeq)(accountsNode) ? accountsNode : null;
+  const items = seq ? seq.items.filter(import_yaml29.isMap) : [];
   const flow = Boolean(seq?.flow) || items.some((m) => m.flow === true);
   const caps = items.map((_, i) => {
     const next = items[i + 1]?.items[0]?.key;
@@ -112912,13 +113965,13 @@ var Text2 = class {
     return i < 0 ? this.s.length : i + 1;
   }
   /** The line's text without its terminator. */
-  body(lineStart) {
-    const e = this.lend(lineStart);
-    return this.s.slice(lineStart, e).replace(/\r?\n$/, "");
+  body(lineStart2) {
+    const e = this.lend(lineStart2);
+    return this.s.slice(lineStart2, e).replace(/\r?\n$/, "");
   }
   /** The line's terminator ('' on an unterminated last line). */
-  term(lineStart) {
-    return /\r?\n$/.exec(this.s.slice(lineStart, this.lend(lineStart)))?.[0] ?? "";
+  term(lineStart2) {
+    return /\r?\n$/.exec(this.s.slice(lineStart2, this.lend(lineStart2)))?.[0] ?? "";
   }
 };
 function apply2(content, edits) {
@@ -112937,7 +113990,7 @@ function pairLines2(t, pair, cap2) {
   let lastItemLine = null;
   let multiLineFlow = false;
   const v = pair.value;
-  if ((0, import_yaml28.isSeq)(pair.value) && v?.range) {
+  if ((0, import_yaml29.isSeq)(pair.value) && v?.range) {
     if (pair.value.flow) {
       multiLineFlow = t.ls(v.range[0]) !== t.ls(Math.max(v.range[0], v.range[1] - 1));
       e = Math.max(e, v.range[1]);
@@ -112967,13 +114020,13 @@ function keyIndent2(t, map2) {
   return " ".repeat(off - t.ls(off));
 }
 function findPair2(map2, name) {
-  return map2.items.find((p) => (0, import_yaml28.isScalar)(p.key) && p.key.value === name);
+  return map2.items.find((p) => (0, import_yaml29.isScalar)(p.key) && p.key.value === name);
 }
 function trailingComment2(line) {
   return /(\s+#.*)$/.exec(line)?.[1] ?? "";
 }
-function listLine2(ids, comment) {
-  return `amc_instance_ids: [${ids.map(q2).join(", ")}]${comment}`;
+function listLine2(ids2, comment) {
+  return `amc_instance_ids: [${ids2.map(q2).join(", ")}]${comment}`;
 }
 function removePair2(t, map2, pair, pl) {
   const prefix = t.s.slice(pl.start, pl.ks);
@@ -113023,8 +114076,8 @@ function structuralProblem2(before, after, op, id, targetIdx) {
   let o;
   let n;
   try {
-    o = (0, import_yaml28.parse)(before);
-    n = (0, import_yaml28.parse)(after);
+    o = (0, import_yaml29.parse)(before);
+    n = (0, import_yaml29.parse)(after);
   } catch {
     return "does not parse";
   }
@@ -113066,15 +114119,15 @@ function structuralProblem2(before, after, op, id, targetIdx) {
 function existingContextProblem2(content) {
   let parsed;
   try {
-    parsed = normalizeLegacyTacosFields((0, import_yaml28.parse)(content));
+    parsed = normalizeLegacyTacosFields((0, import_yaml29.parse)(content));
   } catch (err) {
     return `it does not parse (${err instanceof Error ? err.message : String(err)})`;
   }
   const r = contextSchema.safeParse(parsed);
   if (r.success) return null;
   const first = r.error.issues[0];
-  const where = first && first.path.length > 0 ? first.path.join(".") : "(root)";
-  return `${where}: ${first?.message ?? "invalid"}`;
+  const where2 = first && first.path.length > 0 ? first.path.join(".") : "(root)";
+  return `${where2}: ${first?.message ?? "invalid"}`;
 }
 function existingInvalid2(problem) {
   return {
@@ -113145,7 +114198,7 @@ function planAmcAssignment(content, instanceId, accountSelector) {
   const replacePair = (pl, text) => {
     edits.push({ start: pl.ks, end: pl.end, text: text + t.term(t.ls(pl.end - 1)) });
   };
-  if (listPair && list2.kind === "ids" && (0, import_yaml28.isSeq)(listPair.value)) {
+  if (listPair && list2.kind === "ids" && (0, import_yaml29.isSeq)(listPair.value)) {
     const pl = pairLines2(t, listPair, cap2);
     if (listPair.value.flow) {
       if (pl.multiLineFlow) return { ok: false, reason: "result_not_recognized", message: MULTI_LINE_FLOW_MESSAGE2 };
@@ -113206,16 +114259,16 @@ function planAmcUnassignment(content, instanceId) {
     const item = items[ai];
     const cap2 = caps[ai];
     const singlePair = findPair2(item, "amc_instance_id");
-    if (singlePair && (0, import_yaml28.isScalar)(singlePair.value) && sameId(singlePair.value.value, instanceId)) {
+    if (singlePair && (0, import_yaml29.isScalar)(singlePair.value) && sameId(singlePair.value.value, instanceId)) {
       edits.push(removePair2(t, item, singlePair, pairLines2(t, singlePair, cap2)));
       account = accountChoiceOf2(item);
     }
     const listPair = findPair2(item, "amc_instance_ids");
-    if (!listPair || !(0, import_yaml28.isSeq)(listPair.value)) continue;
+    if (!listPair || !(0, import_yaml29.isSeq)(listPair.value)) continue;
     const seq = listPair.value;
-    if (!seq.items.some((n) => (0, import_yaml28.isScalar)(n) && sameId(n.value, instanceId))) continue;
-    const kept = seq.items.filter((n) => !((0, import_yaml28.isScalar)(n) && sameId(n.value, instanceId)));
-    if (!kept.every((n) => (0, import_yaml28.isScalar)(n) && typeof n.value === "string" && isValidAmcInstanceId(n.value))) {
+    if (!seq.items.some((n) => (0, import_yaml29.isScalar)(n) && sameId(n.value, instanceId))) continue;
+    const kept = seq.items.filter((n) => !((0, import_yaml29.isScalar)(n) && sameId(n.value, instanceId)));
+    if (!kept.every((n) => (0, import_yaml29.isScalar)(n) && typeof n.value === "string" && isValidAmcInstanceId(n.value))) {
       return {
         ok: false,
         reason: "existing_value_invalid",
@@ -113228,11 +114281,11 @@ function planAmcUnassignment(content, instanceId) {
       edits.push(removePair2(t, item, listPair, pl));
     } else if (seq.flow) {
       if (pl.multiLineFlow) return { ok: false, reason: "result_not_recognized", message: MULTI_LINE_FLOW_MESSAGE2 };
-      const ids = kept.map((n) => n.value);
+      const ids2 = kept.map((n) => n.value);
       edits.push({
         start: pl.ks,
         end: pl.end,
-        text: listLine2(ids, trailingComment2(t.body(pl.start))) + t.term(t.ls(pl.end - 1))
+        text: listLine2(ids2, trailingComment2(t.body(pl.start))) + t.term(t.ls(pl.end - 1))
       });
     } else {
       for (const n of seq.items) {
@@ -113252,7 +114305,7 @@ function planAmcUnassignment(content, instanceId) {
 function verifyResult2(next, expected) {
   let parsed;
   try {
-    parsed = normalizeLegacyTacosFields((0, import_yaml28.parse)(next));
+    parsed = normalizeLegacyTacosFields((0, import_yaml29.parse)(next));
   } catch (err) {
     return {
       reason: "result_invalid",
@@ -113262,10 +114315,10 @@ function verifyResult2(next, expected) {
   const result = contextSchema.safeParse(parsed);
   if (!result.success) {
     const first = result.error.issues[0];
-    const where = first && first.path.length > 0 ? first.path.join(".") : "(root)";
+    const where2 = first && first.path.length > 0 ? first.path.join(".") : "(root)";
     return {
       reason: "result_invalid",
-      message: `The edited context.yaml does not pass the brand context schema (${where}: ${first?.message ?? "invalid"}). Nothing was written.`
+      message: `The edited context.yaml does not pass the brand context schema (${where2}: ${first?.message ?? "invalid"}). Nothing was written.`
     };
   }
   if (!sameSet2(gatewayParseAmcInstanceIds(next), expected)) {
@@ -113280,14 +114333,14 @@ function verifyResult2(next, expected) {
 // src/commands/context-amc-instance.ts
 init_credentials();
 init_telemetry();
-function emit3(root, obj2, human) {
+function emit3(root, obj3, human) {
   if (root.json) {
-    process.stdout.write(JSON.stringify(obj2) + "\n");
+    process.stdout.write(JSON.stringify(obj3) + "\n");
   } else {
     process.stdout.write(human.join("\n") + "\n");
   }
 }
-function fail8(root, kind, message, extra = {}) {
+function fail9(root, kind, message, extra = {}) {
   if (root.json) {
     process.stdout.write(JSON.stringify({ status: "error", kind, message, ...extra }) + "\n");
   } else {
@@ -113320,7 +114373,7 @@ function registerAmcInstanceCommands(context2, deps) {
     const root = cmd.optsWithGlobals();
     const t0 = Date.now();
     if (!isValidAmcInstanceId(instanceId)) {
-      fail8(root, "invalid_id", "The AMC instance id must be letters and digits only (up to 64).");
+      fail9(root, "invalid_id", "The AMC instance id must be letters and digits only (up to 64).");
       return;
     }
     instanceId = instanceId.toLowerCase();
@@ -113337,7 +114390,7 @@ function registerAmcInstanceCommands(context2, deps) {
           },
           root.dataDir
         );
-        fail8(root, r.kind, lookupFailureMessage2(r));
+        fail9(root, r.kind, lookupFailureMessage2(r));
         return;
       }
       const state = r.brands.length === 0 ? "unassigned" : r.brands.length === 1 ? "assigned" : "conflict";
@@ -113366,7 +114419,7 @@ function registerAmcInstanceCommands(context2, deps) {
         human
       );
     } catch (err) {
-      fail8(root, "unknown", err instanceof Error ? err.message : String(err));
+      fail9(root, "unknown", err instanceof Error ? err.message : String(err));
     }
   });
   group.command("assign").description(
@@ -113531,7 +114584,7 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
     const path2 = localPathForKey(brand, "context", root.dataDir);
     let content;
     try {
-      content = await readFile55(path2, "utf8");
+      content = await readFile56(path2, "utf8");
     } catch {
       await refuse(
         "no_context_file",
@@ -113586,7 +114639,7 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
       );
       return;
     }
-    if (plan.changed) await writeFile37(path2, plan.content, "utf8");
+    if (plan.changed) await writeFile38(path2, plan.content, "utf8");
     const pushed = await push(brand, { ...engineOptions, onlyKeys: ["context"] });
     const ctxReport = pushed.ok ? pushed.reports.find((r) => r.key === "context") : void 0;
     const okActions = /* @__PURE__ */ new Set(["pushed", "created", "noop", "up-to-date"]);
@@ -113595,8 +114648,8 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
       let rolledBack = false;
       if (plan.changed) {
         try {
-          if (await readFile55(path2, "utf8") === plan.content) {
-            await writeFile37(path2, content, "utf8");
+          if (await readFile56(path2, "utf8") === plan.content) {
+            await writeFile38(path2, content, "utf8");
             rolledBack = true;
           }
         } catch {
@@ -113666,7 +114719,1842 @@ async function runWrite2(op, instanceId, opts, cmd, deps) {
     );
     if (!ok) process.exitCode = 1;
   } catch (err) {
-    fail8(root, "unknown", err instanceof Error ? err.message : String(err));
+    fail9(root, "unknown", err instanceof Error ? err.message : String(err));
+  }
+}
+
+// src/commands/context-propose.ts
+var import_yaml31 = __toESM(require_dist(), 1);
+init_engine();
+init_local();
+init_state();
+init_credentials();
+init_client3();
+init_stake_sync();
+init_schema2();
+init_telemetry();
+import { createHash as createHash10 } from "node:crypto";
+import { readFile as readFile57, writeFile as writeFile39 } from "node:fs/promises";
+
+// src/lib/context-propose/proposal.ts
+var PROPOSAL_OP_KINDS = [
+  "set",
+  "add",
+  "remove",
+  "delete",
+  "append_note"
+];
+var PROPOSAL_SOURCE_KINDS = ["session", "meeting", "user"];
+var MAX_OPS = 50;
+var MAX_SUMMARY_CHARS = 300;
+var MAX_TEXT_CHARS = 4e3;
+var MAX_EVIDENCE_CHARS = 1e3;
+var MAX_REF_CHARS = 500;
+var MAX_VALUE_JSON_CHARS = 4e3;
+var PROTECTED_TOP_LEVEL = /* @__PURE__ */ new Set([
+  "schema_version",
+  "brand_slug",
+  "brand_name",
+  "accounts",
+  "lifecycle",
+  "last_updated",
+  "binding"
+]);
+var FORBIDDEN_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
+var UNSAFE_CHARS = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+function hasUnsafeChars(text) {
+  return UNSAFE_CHARS.test(text);
+}
+var KEY_RE = /^[A-Za-z0-9_][A-Za-z0-9_\-]*$/;
+var SEGMENT_RE2 = /^([A-Za-z0-9_][A-Za-z0-9_\-]*)(?:\[([A-Za-z_][A-Za-z0-9_]*)=([^\]]+)\])?$/;
+function parsePath(path2) {
+  if (typeof path2 !== "string" || path2.trim() === "") {
+    return { ok: false, message: "path is empty" };
+  }
+  if (path2.length > 300) return { ok: false, message: "path is longer than 300 characters" };
+  const parts = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of path2) {
+    if (ch === "[") depth += 1;
+    if (ch === "]") depth -= 1;
+    if (depth < 0 || depth > 1) return { ok: false, message: `unbalanced brackets in "${path2}"` };
+    if (ch === "." && depth === 0) {
+      parts.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  if (depth !== 0) return { ok: false, message: `unbalanced brackets in "${path2}"` };
+  parts.push(cur);
+  const segments = [];
+  for (const part of parts) {
+    const m = SEGMENT_RE2.exec(part);
+    if (!m) {
+      return {
+        ok: false,
+        message: `"${part}" is not a valid path segment in "${path2}". Use keys of letters, digits, _ and -, and [field=value] to pick a list item (e.g. open_gaps[id=my-gap]).`
+      };
+    }
+    if (FORBIDDEN_KEYS.has(m[1]) || m[2] !== void 0 && FORBIDDEN_KEYS.has(m[2])) {
+      return { ok: false, message: `"${part}" uses a reserved name; it cannot appear in a path` };
+    }
+    if (m[3] !== void 0 && hasUnsafeChars(m[3])) {
+      return { ok: false, message: `"${path2}" contains control or direction-override characters` };
+    }
+    const seg = { key: m[1] };
+    if (m[2] !== void 0) seg.select = { field: m[2], value: m[3].trim() };
+    segments.push(seg);
+  }
+  return { ok: true, segments };
+}
+function isPlainObject4(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+function jsonSize(v) {
+  try {
+    return JSON.stringify(v)?.length ?? 0;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+function isJsonValue(v, depth = 0) {
+  if (depth > 8) return false;
+  if (v === null) return true;
+  const t = typeof v;
+  if (t === "string") return !hasUnsafeChars(v);
+  if (t === "boolean") return true;
+  if (t === "number") return Number.isFinite(v);
+  if (Array.isArray(v)) return v.every((x) => isJsonValue(x, depth + 1));
+  if (isPlainObject4(v)) {
+    return Object.entries(v).every(
+      ([k, x]) => KEY_RE.test(k) && !FORBIDDEN_KEYS.has(k) && isJsonValue(x, depth + 1)
+    );
+  }
+  return false;
+}
+function parseProposal2(raw) {
+  const issues = [];
+  if (!isPlainObject4(raw)) {
+    return { ok: false, issues: ["the proposal must be a JSON object with summary, source and ops"] };
+  }
+  const allowedTop = /* @__PURE__ */ new Set(["summary", "source", "skill_id", "ops", "brand"]);
+  for (const k of Object.keys(raw)) {
+    if (!allowedTop.has(k)) issues.push(`unknown top-level field "${k}"`);
+  }
+  const summary = raw.summary;
+  if (typeof summary !== "string" || summary.trim() === "") {
+    issues.push("summary is required: one line saying what changes and why");
+  } else if (summary.length > MAX_SUMMARY_CHARS) {
+    issues.push(`summary is ${summary.length} characters; the cap is ${MAX_SUMMARY_CHARS}`);
+  } else if (/[\r\n]/.test(summary)) {
+    issues.push("summary must be one line");
+  } else if (hasUnsafeChars(summary)) {
+    issues.push("summary contains control or direction-override characters");
+  }
+  let source;
+  if (!isPlainObject4(raw.source)) {
+    issues.push(`source is required: {"kind": one of ${PROPOSAL_SOURCE_KINDS.join(", ")}, "ref": optional link}`);
+  } else {
+    const kind = raw.source.kind;
+    if (typeof kind !== "string" || !PROPOSAL_SOURCE_KINDS.includes(kind)) {
+      issues.push(`source.kind must be one of ${PROPOSAL_SOURCE_KINDS.join(", ")}`);
+    }
+    const ref = raw.source.ref;
+    if (ref !== void 0 && (typeof ref !== "string" || ref.length > MAX_REF_CHARS || /[\r\n]/.test(ref) || hasUnsafeChars(ref))) {
+      issues.push(`source.ref must be a one-line string of at most ${MAX_REF_CHARS} characters`);
+    }
+    if (typeof kind === "string" && PROPOSAL_SOURCE_KINDS.includes(kind)) {
+      source = { kind, ...typeof ref === "string" ? { ref } : {} };
+    }
+  }
+  let skillId;
+  if (raw.skill_id !== void 0) {
+    if (typeof raw.skill_id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(raw.skill_id)) {
+      issues.push("skill_id must be a lowercase skill name like mx-meeting-intake");
+    } else {
+      skillId = raw.skill_id;
+    }
+  }
+  const ops = [];
+  if (!Array.isArray(raw.ops) || raw.ops.length === 0) {
+    issues.push("ops must be a non-empty list of changes");
+  } else if (raw.ops.length > MAX_OPS) {
+    issues.push(`ops has ${raw.ops.length} changes; the cap is ${MAX_OPS}. Split it into smaller proposals.`);
+  } else {
+    raw.ops.forEach((rawOp, i) => {
+      const where2 = `ops[${i}]`;
+      if (!isPlainObject4(rawOp)) {
+        issues.push(`${where2} must be an object`);
+        return;
+      }
+      for (const k of Object.keys(rawOp)) {
+        if (!["op", "path", "value", "text", "evidence"].includes(k)) issues.push(`${where2}: unknown field "${k}"`);
+      }
+      const kind = rawOp.op;
+      if (typeof kind !== "string" || !PROPOSAL_OP_KINDS.includes(kind)) {
+        issues.push(`${where2}.op must be one of ${PROPOSAL_OP_KINDS.join(", ")}`);
+        return;
+      }
+      const path2 = rawOp.path;
+      if (typeof path2 !== "string") {
+        issues.push(`${where2}.path is required`);
+        return;
+      }
+      const parsed = parsePath(path2);
+      if (!parsed.ok) {
+        issues.push(`${where2}: ${parsed.message}`);
+        return;
+      }
+      const top = parsed.segments[0].key;
+      if (PROTECTED_TOP_LEVEL.has(top)) {
+        issues.push(
+          `${where2}: "${top}" cannot be changed by a proposal (identity and schema fields have their own guarded commands; last_updated is stamped automatically)`
+        );
+        return;
+      }
+      const op = { op: kind, path: path2, segments: parsed.segments };
+      const needsValue = kind === "set" || kind === "add" || kind === "remove";
+      if (needsValue) {
+        if (!("value" in rawOp)) {
+          issues.push(`${where2}: ${kind} needs a value`);
+          return;
+        }
+        if (!isJsonValue(rawOp.value)) {
+          issues.push(`${where2}.value must be plain data (strings, numbers, booleans, null, lists, maps) with no reserved keys or control characters`);
+          return;
+        }
+        if (jsonSize(rawOp.value) > MAX_VALUE_JSON_CHARS) {
+          issues.push(`${where2}.value is too large (cap ${MAX_VALUE_JSON_CHARS} characters as JSON)`);
+          return;
+        }
+        op.value = rawOp.value;
+      } else if ("value" in rawOp) {
+        issues.push(`${where2}: ${kind} takes no value`);
+        return;
+      }
+      if (kind === "append_note") {
+        const text = rawOp.text;
+        if (typeof text !== "string" || text.trim() === "") {
+          issues.push(`${where2}: append_note needs text`);
+          return;
+        }
+        if (text.length > MAX_TEXT_CHARS) {
+          issues.push(`${where2}.text is ${text.length} characters; the cap is ${MAX_TEXT_CHARS}`);
+          return;
+        }
+        if (hasUnsafeChars(text)) {
+          issues.push(`${where2}.text contains tabs, control characters or direction-override characters`);
+          return;
+        }
+        op.text = text.replace(/\r\n/g, "\n").replace(/\s+$/, "");
+      } else if ("text" in rawOp) {
+        issues.push(`${where2}: only append_note takes text`);
+        return;
+      }
+      if (rawOp.evidence !== void 0) {
+        if (typeof rawOp.evidence !== "string" || rawOp.evidence.length > MAX_EVIDENCE_CHARS || hasUnsafeChars(rawOp.evidence)) {
+          issues.push(`${where2}.evidence must be a string of at most ${MAX_EVIDENCE_CHARS} characters with no control characters`);
+          return;
+        }
+        op.evidence = rawOp.evidence;
+      }
+      ops.push(op);
+    });
+  }
+  if (issues.length > 0 || source === void 0 || typeof summary !== "string") {
+    return { ok: false, issues: issues.length > 0 ? issues : ["the proposal is not valid"] };
+  }
+  return {
+    ok: true,
+    proposal: {
+      summary: summary.trim(),
+      source,
+      ...skillId !== void 0 ? { skill_id: skillId } : {},
+      ops
+    }
+  };
+}
+
+// src/lib/context-propose/apply.ts
+var import_yaml30 = __toESM(require_dist(), 1);
+function deepEqual2(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
+    return false;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => deepEqual2(v, b[i]));
+  }
+  const ao = a;
+  const bo = b;
+  const ak = Object.keys(ao);
+  const bk = Object.keys(bo);
+  return ak.length === bk.length && ak.every((k) => Object.prototype.hasOwnProperty.call(bo, k) && deepEqual2(ao[k], bo[k]));
+}
+function sameItem(a, b) {
+  if (typeof a === "string" && typeof b === "string") {
+    return a.trim().toLowerCase() === b.trim().toLowerCase();
+  }
+  return deepEqual2(a, b);
+}
+function isObj(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+function describePath(segs, upto) {
+  return segs.slice(0, upto + 1).map((s) => s.select ? `${s.key}[${s.select.field}=${s.select.value}]` : s.key).join(".");
+}
+function appendParagraph(old, text) {
+  const trail = /\n*$/.exec(old)?.[0] ?? "";
+  return `${old.slice(0, old.length - trail.length)}
+${text}${trail}`;
+}
+function resolveModel(root, segs) {
+  let cur = root;
+  let container = null;
+  let key = "";
+  for (let i = 0; i < segs.length; i += 1) {
+    const seg = segs[i];
+    if (!isObj(cur)) {
+      return { found: false, parent: cur, missingAt: i, message: `${describePath(segs, i - 1)} is not a map` };
+    }
+    if (!Object.prototype.hasOwnProperty.call(cur, seg.key)) {
+      if (seg.select) {
+        return { found: false, parent: cur, missingAt: i, message: `${describePath(segs, i)}: there is no list at ${seg.key}` };
+      }
+      return { found: false, parent: cur, missingAt: i };
+    }
+    container = cur;
+    key = seg.key;
+    cur = cur[seg.key];
+    if (seg.select) {
+      if (!Array.isArray(cur)) {
+        return { found: false, parent: cur, missingAt: i, message: `${describePath(segs, i)}: ${seg.key} is not a list` };
+      }
+      const sel = seg.select;
+      const matches = cur.map((item, idx) => ({ item, idx })).filter(({ item }) => isObj(item) && item[sel.field] !== void 0 && String(item[sel.field]) === sel.value);
+      if (matches.length === 0) {
+        return {
+          found: false,
+          parent: cur,
+          missingAt: i,
+          message: `${describePath(segs, i)}: no item in ${seg.key} has ${sel.field} = ${sel.value}`
+        };
+      }
+      if (matches.length > 1) {
+        return {
+          found: false,
+          parent: cur,
+          missingAt: i,
+          message: `${describePath(segs, i)}: ${matches.length} items in ${seg.key} have ${sel.field} = ${sel.value}; it must pick one`
+        };
+      }
+      container = cur;
+      key = matches[0].idx;
+      cur = matches[0].item;
+    }
+  }
+  return { found: true, container, key, value: cur };
+}
+function applyModelOp(root, op) {
+  const loc = resolveModel(root, op.segments);
+  if (!loc.found && loc.message) return { outcome: "error", message: loc.message };
+  const setMissing = (value) => {
+    if (loc.found) throw new Error("unreachable");
+    if (!isObj(loc.parent)) return { outcome: "error", message: `${describePath(op.segments, loc.missingAt - 1)} is not a map` };
+    const rest = op.segments.slice(loc.missingAt);
+    const dotted = rest.map((s) => s.key).join(".");
+    if (rest.length > 1 && Object.prototype.hasOwnProperty.call(loc.parent, dotted)) {
+      return { outcome: "error", message: `${op.path}: the file has a key named "${dotted}" (with dots), which a dotted path cannot address` };
+    }
+    if (rest.some((s) => s.select)) {
+      return { outcome: "error", message: `${op.path}: cannot create a list item by selector; add it to the list instead` };
+    }
+    let target = loc.parent;
+    for (const s of rest.slice(0, -1)) {
+      const next = {};
+      target[s.key] = next;
+      target = next;
+    }
+    target[rest[rest.length - 1].key] = value;
+    return { outcome: "changed", message: "added" };
+  };
+  switch (op.op) {
+    case "set": {
+      if (!loc.found) return setMissing(structuredClone(op.value));
+      if (deepEqual2(loc.value, op.value)) return { outcome: "noop", message: "already has this value" };
+      if (loc.value !== null && typeof loc.value === "object") {
+        return { outcome: "error", message: `${op.path} is a list or map; set replaces single values (use add, remove or delete)` };
+      }
+      if (op.value !== null && typeof op.value === "object") {
+        return { outcome: "error", message: `${op.path} holds a single value; set cannot turn it into a list or map` };
+      }
+      loc.container[loc.key] = op.value;
+      return { outcome: "changed", message: "updated" };
+    }
+    case "add": {
+      if (!loc.found) return setMissing([structuredClone(op.value)]);
+      if (!Array.isArray(loc.value)) return { outcome: "error", message: `${op.path} is not a list` };
+      if (loc.value.some((x) => sameItem(x, op.value))) return { outcome: "noop", message: "already in the list" };
+      loc.value.push(structuredClone(op.value));
+      return { outcome: "changed", message: "added to the list" };
+    }
+    case "remove": {
+      if (!loc.found) return { outcome: "noop", message: "the list does not exist" };
+      if (!Array.isArray(loc.value)) return { outcome: "error", message: `${op.path} is not a list` };
+      const idx = loc.value.findIndex((x) => sameItem(x, op.value));
+      if (idx === -1) return { outcome: "noop", message: "not in the list" };
+      if (loc.value.length === 1) {
+        return { outcome: "error", message: `${op.path}: cannot remove the last item of a list` };
+      }
+      loc.value.splice(idx, 1);
+      return { outcome: "changed", message: "removed from the list" };
+    }
+    case "delete": {
+      if (!loc.found) return { outcome: "noop", message: "already absent" };
+      if (Array.isArray(loc.container)) {
+        if (loc.container.length === 1) {
+          return { outcome: "error", message: `${op.path}: cannot delete the last item of a list` };
+        }
+        loc.container.splice(loc.key, 1);
+      } else {
+        if (Object.keys(loc.container).length === 1) {
+          return { outcome: "error", message: `${op.path}: cannot delete the only field of a map` };
+        }
+        delete loc.container[loc.key];
+      }
+      return { outcome: "changed", message: "deleted" };
+    }
+    case "append_note": {
+      const text = op.text;
+      if (!loc.found) return setMissing(text);
+      if (typeof loc.value !== "string") return { outcome: "error", message: `${op.path} is not text` };
+      if (`
+${loc.value}
+`.includes(`
+${text}
+`)) return { outcome: "noop", message: "the note is already there" };
+      loc.container[loc.key] = appendParagraph(loc.value, text);
+      return { outcome: "changed", message: "note appended" };
+    }
+  }
+}
+function keyText(pair) {
+  const k = pair.key;
+  if ((0, import_yaml30.isScalar)(k)) return String(k.value);
+  return void 0;
+}
+function resolveNode(doc, segs) {
+  let cur = doc.contents;
+  let inFlow = false;
+  let last = null;
+  for (let i = 0; i < segs.length; i += 1) {
+    const seg = segs[i];
+    if (!(0, import_yaml30.isMap)(cur)) return { found: false, missingAt: i, parent: cur, inFlow };
+    const map2 = cur;
+    inFlow = inFlow || Boolean(map2.flow);
+    const pair = map2.items.find((p) => keyText(p) === seg.key);
+    if (!pair || pair.value === null || pair.value === void 0) {
+      return { found: false, missingAt: i, parent: map2, inFlow };
+    }
+    cur = pair.value;
+    last = { node: cur, pair, parent: map2, inFlow };
+    if (seg.select) {
+      if (!(0, import_yaml30.isSeq)(cur)) return { found: false, missingAt: i, parent: cur, inFlow };
+      const seq = cur;
+      inFlow = inFlow || Boolean(seq.flow);
+      const sel = seg.select;
+      const idx = seq.items.findIndex((it) => {
+        if (!(0, import_yaml30.isMap)(it)) return false;
+        const v = it.get(sel.field, true);
+        return (0, import_yaml30.isScalar)(v) && String(v.value) === sel.value;
+      });
+      if (idx === -1) return { found: false, missingAt: i, parent: seq, inFlow };
+      cur = seq.items[idx];
+      last = { node: cur, parent: seq, index: idx, inFlow };
+    }
+  }
+  if (!last) return { found: false, missingAt: 0, parent: cur, inFlow };
+  return { found: true, ...last };
+}
+var SpliceError = class extends Error {
+};
+function rangeOf(node) {
+  const r = node.range;
+  if (!r) throw new SpliceError("this part of the file has no source position");
+  return r;
+}
+function lineStart(src, pos) {
+  return src.lastIndexOf("\n", pos - 1) + 1;
+}
+function afterLine(src, end) {
+  if (end > 0 && src[end - 1] === "\n") return end;
+  const nl = src.indexOf("\n", end);
+  return nl === -1 ? src.length : nl + 1;
+}
+function indentLines(text, col) {
+  const pad2 = " ".repeat(col);
+  return text.split("\n").map((l) => l.length === 0 ? l : pad2 + l).join("\n");
+}
+function ensureTrailingNewline(text) {
+  return text.endsWith("\n") ? text : `${text}
+`;
+}
+function insertAt(src, pos, text) {
+  const needsNl = pos === src.length && src.length > 0 && !src.endsWith("\n");
+  return src.slice(0, pos) + (needsNl ? "\n" : "") + text + src.slice(pos);
+}
+var PLAIN_SAFE = /^[A-Za-z_][A-Za-z0-9 _.\-/]*$/;
+var PLAIN_RESERVED = /^(true|false|yes|no|on|off|null|y|n|~)$/i;
+function renderInlineScalar(value) {
+  if (value === null) return "null";
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "string") {
+    if (/[\n\r]/.test(value)) throw new SpliceError("a multi-line value cannot be written on one line");
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    if (PLAIN_SAFE.test(value) && !PLAIN_RESERVED.test(value) && !/\s$/.test(value) && !/ #/.test(value)) {
+      return value;
+    }
+    return JSON.stringify(value);
+  }
+  throw new SpliceError("a list or map cannot be written inside a [ ] or { } collection here");
+}
+function renderBlock(value) {
+  return ensureTrailingNewline((0, import_yaml30.stringify)(value, { lineWidth: 0 }));
+}
+function renderLiteralBlockBody(text, col) {
+  return text.split("\n").map((l) => l.length === 0 ? "" : " ".repeat(col) + l).join("\n");
+}
+function hasExplicitIndent(header) {
+  return /[|>][+-]?\d/.test(header.split("#")[0] ?? "");
+}
+function columnOf(src, pos) {
+  return pos - lineStart(src, pos);
+}
+function isFirstKeyOfSeqItem(src, keyPos) {
+  const ls = lineStart(src, keyPos);
+  return /^\s*-\s/.test(src.slice(ls, keyPos));
+}
+function insertIntoMap(src, map2, keys, value) {
+  let nested = value;
+  for (let i = keys.length - 1; i >= 1; i -= 1) nested = { [keys[i]]: nested };
+  const key = keys[0];
+  if (map2.flow) {
+    const r = rangeOf(map2);
+    const close = r[1] - 1;
+    if (src[close] !== "}") throw new SpliceError("could not find the end of a { } map");
+    const inner = `${renderInlineScalar(key)}: ${renderInlineScalar(nested)}`;
+    const sep2 = map2.items.length > 0 ? ", " : "";
+    return src.slice(0, close) + sep2 + inner + src.slice(close);
+  }
+  if (map2.items.length === 0) throw new SpliceError("cannot add to an empty map here");
+  const firstKey = map2.items[0].key;
+  const col = columnOf(src, rangeOf(firstKey)[0]);
+  const lastPair = map2.items[map2.items.length - 1];
+  const lastNode = lastPair.value ?? lastPair.key;
+  const pos = afterLine(src, rangeOf(lastNode)[2]);
+  let body;
+  if (typeof nested === "string" && nested.includes("\n")) {
+    body = `${key}: |-
+${renderLiteralBlockBody(nested, 2)}
+`;
+  } else {
+    body = renderBlock({ [key]: nested });
+  }
+  return insertAt(src, pos, indentLines(body, col));
+}
+function spliceOp(src, op) {
+  const doc = (0, import_yaml30.parseDocument)(src, { keepSourceTokens: false });
+  if (doc.errors.length > 0) throw new SpliceError(`the file does not parse: ${doc.errors[0].message}`);
+  let usesAlias = false;
+  (0, import_yaml30.visit)(doc, { Alias: () => {
+    usesAlias = true;
+    return import_yaml30.visit.BREAK;
+  } });
+  if (usesAlias) {
+    throw new SpliceError("the file reuses values with YAML anchors and aliases (& and *); an edit could change more than one place, so edit it by hand");
+  }
+  const loc = resolveNode(doc, op.segments);
+  if (loc.found && loc.node.anchor) {
+    throw new SpliceError(`${op.path} carries a YAML anchor (&) that other places reuse; edit it by hand so every use is visible`);
+  }
+  const insertMissing = (value) => {
+    if (loc.found) throw new Error("unreachable");
+    if (!(0, import_yaml30.isMap)(loc.parent)) throw new SpliceError(`${describePath(op.segments, loc.missingAt - 1)} is not a map in the file`);
+    const keys = op.segments.slice(loc.missingAt).map((s) => s.key);
+    return insertIntoMap(src, loc.parent, keys, value);
+  };
+  switch (op.op) {
+    case "set": {
+      if (!loc.found) return insertMissing(op.value);
+      if (!(0, import_yaml30.isScalar)(loc.node)) throw new SpliceError(`${op.path} is not a single value in the file`);
+      const sc = loc.node;
+      const [start2, valueEnd] = rangeOf(loc.node);
+      if (sc.type === "BLOCK_LITERAL" || sc.type === "BLOCK_FOLDED") {
+        if (typeof op.value !== "string") throw new SpliceError(`${op.path} is a text block; set it to text`);
+        const header = src.slice(start2, afterLine(src, start2));
+        if (hasExplicitIndent(header)) throw new SpliceError(`${op.path} uses an explicit block indent this command does not edit`);
+        const bodyStart = afterLine(src, start2);
+        const bodyCol = blockBodyColumn(src, bodyStart, valueEnd, loc.pair ? columnOf(src, rangeOf(loc.pair.key)[0]) + 2 : 2);
+        const newBody = `${renderLiteralBlockBody(op.value, bodyCol)}
+`;
+        return `${src.slice(0, start2)}|-
+${newBody}${src.slice(valueEnd)}`;
+      }
+      let rendered = renderInlineScalar(op.value);
+      if (typeof op.value === "string" && !/[\n\r]/.test(op.value)) {
+        if (sc.type === "QUOTE_SINGLE") rendered = `'${op.value.replace(/'/g, "''")}'`;
+        else if (sc.type === "QUOTE_DOUBLE") rendered = JSON.stringify(op.value);
+      }
+      return src.slice(0, start2) + rendered + src.slice(valueEnd);
+    }
+    case "add": {
+      if (!loc.found) return insertMissing([op.value]);
+      if (!(0, import_yaml30.isSeq)(loc.node)) throw new SpliceError(`${op.path} is not a list in the file`);
+      const seq = loc.node;
+      const r = rangeOf(loc.node);
+      if (seq.flow || seq.items.length === 0) {
+        const parts = seq.items.map((it) => src.slice(rangeOf(it)[0], rangeOf(it)[1]));
+        parts.push(renderInlineScalar(op.value));
+        return `${src.slice(0, r[0])}[${parts.join(", ")}]${src.slice(r[1])}`;
+      }
+      const first = seq.items[0];
+      const dashCol = seqDashColumn(src, rangeOf(first)[0]);
+      const last = seq.items[seq.items.length - 1];
+      const pos = afterLine(src, rangeOf(last)[2]);
+      return insertAt(src, pos, indentLines(renderBlock([op.value]), dashCol));
+    }
+    case "remove":
+    case "delete": {
+      let target;
+      if (op.op === "remove") {
+        if (!loc.found) return src;
+        if (!(0, import_yaml30.isSeq)(loc.node)) throw new SpliceError(`${op.path} is not a list in the file`);
+        const seq = loc.node;
+        const idx = seq.items.findIndex((it) => sameItem(it.toJSON(), op.value));
+        if (idx === -1) return src;
+        target = { seq, index: idx };
+      } else {
+        if (!loc.found) return src;
+        if (loc.index !== void 0) target = { seq: loc.parent, index: loc.index };
+        else target = { pair: loc.pair, map: loc.parent };
+      }
+      if (target.seq) {
+        const seq = target.seq;
+        const idx = target.index;
+        if (seq.flow) {
+          const r = rangeOf(seq);
+          const parts = seq.items.filter((_, i) => i !== idx).map((it) => src.slice(rangeOf(it)[0], rangeOf(it)[1]));
+          return `${src.slice(0, r[0])}[${parts.join(", ")}]${src.slice(r[1])}`;
+        }
+        const item = seq.items[idx];
+        const ir = rangeOf(item);
+        const start3 = lineStart(src, ir[0]);
+        if (!/^\s*-/.test(src.slice(start3, ir[0]))) throw new SpliceError(`${op.path}: unexpected list layout`);
+        const end2 = afterLine(src, ir[2]);
+        return src.slice(0, start3) + src.slice(end2);
+      }
+      const map2 = target.map;
+      const pair = target.pair;
+      if (map2.flow) throw new SpliceError(`${op.path} is inside a { } map; deleting a field there is not supported`);
+      const kr = rangeOf(pair.key);
+      if (isFirstKeyOfSeqItem(src, kr[0])) {
+        throw new SpliceError(`${op.path} is the first field of a list item; delete the whole item instead`);
+      }
+      const start2 = lineStart(src, kr[0]);
+      const end = afterLine(src, rangeOf(pair.value ?? pair.key)[2]);
+      return src.slice(0, start2) + src.slice(end);
+    }
+    case "append_note": {
+      const text = op.text;
+      if (!loc.found) return insertMissing(text);
+      if (!(0, import_yaml30.isScalar)(loc.node)) throw new SpliceError(`${op.path} is not text in the file`);
+      const sc = loc.node;
+      const [start2, valueEnd] = rangeOf(loc.node);
+      if (sc.type === "BLOCK_FOLDED") {
+        const header = src.slice(start2, afterLine(src, start2));
+        if (hasExplicitIndent(header)) throw new SpliceError(`${op.path} uses an explicit block indent this command does not edit`);
+        if (text.split("\n").some((l) => /^\s/.test(l))) {
+          throw new SpliceError(`${op.path} is a folded (>) block; a note line that starts with a space cannot be added to it, use set`);
+        }
+        const bodyStart = afterLine(src, start2);
+        const body = src.slice(bodyStart, valueEnd);
+        const lastContent = body.search(/\S\s*$/);
+        if (lastContent === -1) throw new SpliceError(`${op.path} is an empty block`);
+        const keyCol2 = loc.pair ? columnOf(src, rangeOf(loc.pair.key)[0]) : 0;
+        const col = blockBodyColumn(src, bodyStart, valueEnd, keyCol2 + 2);
+        const pos = afterLine(src, bodyStart + lastContent + 1);
+        const folded = text.split("\n").map((l) => l.length === 0 ? "" : " ".repeat(col) + l).join("\n").replace(/\n+/g, (run2) => `${run2}
+`);
+        return insertAt(src, pos, `
+${folded}
+`);
+      }
+      if (sc.type === "BLOCK_LITERAL") {
+        const header = src.slice(start2, afterLine(src, start2));
+        if (hasExplicitIndent(header)) throw new SpliceError(`${op.path} uses an explicit block indent this command does not edit`);
+        const bodyStart = afterLine(src, start2);
+        const body = src.slice(bodyStart, valueEnd);
+        const lastContent = body.search(/\S\s*$/);
+        if (lastContent === -1) throw new SpliceError(`${op.path} is an empty block`);
+        const keyCol2 = loc.pair ? columnOf(src, rangeOf(loc.pair.key)[0]) : 0;
+        const col = blockBodyColumn(src, bodyStart, valueEnd, keyCol2 + 2);
+        const pos = afterLine(src, bodyStart + lastContent + 1);
+        return insertAt(src, pos, `${renderLiteralBlockBody(text, col)}
+`);
+      }
+      if (loc.inFlow) throw new SpliceError(`${op.path} is inside a { } or [ ] collection; use set to replace it`);
+      if (!loc.pair) throw new SpliceError(`${op.path}: unexpected layout`);
+      const restOfLine = src.slice(valueEnd, afterLine(src, valueEnd)).trim();
+      if (restOfLine !== "") throw new SpliceError(`${op.path} has a comment on its line; edit it by hand or use set`);
+      const keyCol = columnOf(src, rangeOf(loc.pair.key)[0]);
+      const merged = `${String(sc.value)}
+${text}`;
+      return `${src.slice(0, start2)}|-
+${renderLiteralBlockBody(merged, keyCol + 2)}${src.slice(valueEnd)}`;
+    }
+  }
+}
+function seqDashColumn(src, itemStart) {
+  const ls = lineStart(src, itemStart);
+  const dash = src.lastIndexOf("-", itemStart - 1);
+  if (dash < ls) throw new SpliceError("unexpected list layout");
+  return dash - ls;
+}
+function blockBodyColumn(src, bodyStart, valueEnd, fallback) {
+  const body = src.slice(bodyStart, valueEnd);
+  for (const line of body.split("\n")) {
+    if (line.trim() !== "") return line.length - line.trimStart().length;
+  }
+  return fallback;
+}
+function planProposal(original, proposal, stampDate, options = {}) {
+  const crlf = original.includes("\r\n");
+  let src = crlf ? original.replace(/\r\n/g, "\n") : original;
+  let model;
+  try {
+    model = (0, import_yaml30.parse)(src);
+  } catch (err) {
+    return { ok: false, reason: "unreadable_yaml", message: `context.yaml does not parse: ${err.message}`, results: [] };
+  }
+  if (!isObj(model)) {
+    return { ok: false, reason: "unreadable_yaml", message: "context.yaml is not a map at the top level", results: [] };
+  }
+  const results = [];
+  let failed3 = false;
+  proposal.ops.forEach((op, index) => {
+    if (failed3) {
+      results.push({ index, op: op.op, path: op.path, outcome: "error", message: "not tried: an earlier change failed" });
+      return;
+    }
+    const top = op.segments[0].key;
+    if (options.knownTopLevel && !Object.prototype.hasOwnProperty.call(model, top) && !options.knownTopLevel.has(top) && (op.op === "set" || op.op === "add" || op.op === "append_note")) {
+      failed3 = true;
+      results.push({
+        index,
+        op: op.op,
+        path: op.path,
+        outcome: "error",
+        message: `"${top}" is not a brand context field this version knows, so it would be ignored; put the fact under an existing field`
+      });
+      return;
+    }
+    const m = applyModelOp(model, op);
+    if (m.outcome === "error") {
+      failed3 = true;
+      results.push({ index, op: op.op, path: op.path, outcome: "error", message: m.message });
+      return;
+    }
+    if (m.outcome === "changed") {
+      try {
+        src = spliceOp(src, op);
+      } catch (err) {
+        failed3 = true;
+        const message = err instanceof SpliceError ? err.message : `could not edit the file: ${err.message}`;
+        results.push({ index, op: op.op, path: op.path, outcome: "error", message });
+        return;
+      }
+    }
+    results.push({ index, op: op.op, path: op.path, outcome: m.outcome, message: m.message });
+  });
+  if (failed3) {
+    return { ok: false, reason: "op_failed", message: "One or more changes could not be applied; nothing was written.", results };
+  }
+  const changedCount = results.filter((r) => r.outcome === "changed").length;
+  if (changedCount > 0 && stampDate && Object.prototype.hasOwnProperty.call(model, "last_updated")) {
+    const stamp = {
+      op: "set",
+      path: "last_updated",
+      segments: [{ key: "last_updated" }],
+      value: stampDate
+    };
+    const current = model.last_updated;
+    if (current !== stampDate) {
+      model.last_updated = stampDate;
+      try {
+        src = spliceOp(src, stamp);
+      } catch {
+        model.last_updated = current;
+      }
+    }
+  }
+  let reparsed;
+  try {
+    reparsed = (0, import_yaml30.parse)(src);
+  } catch (err) {
+    return {
+      ok: false,
+      reason: "splice_mismatch",
+      message: `The edited file would not parse (${err.message}); nothing was written.`,
+      results
+    };
+  }
+  if (!deepEqual2(reparsed, model)) {
+    return {
+      ok: false,
+      reason: "splice_mismatch",
+      message: "The edit could not be made without changing other parts of the file (an unusual layout here). Nothing was written. Make this change by hand or simplify the path.",
+      results
+    };
+  }
+  const content = crlf ? src.replace(/\n/g, "\r\n") : src;
+  return { ok: true, content, changed: content !== original, changed_count: changedCount, results };
+}
+
+// src/lib/context-propose/diff.ts
+var MAX_EDIT_DISTANCE = 4e3;
+function myers(a, b) {
+  const n = a.length;
+  const m = b.length;
+  const max = Math.min(n + m, MAX_EDIT_DISTANCE);
+  const offset = max + 1;
+  let v = new Int32Array(2 * max + 3);
+  const trace = [];
+  for (let d = 0; d <= max; d += 1) {
+    trace.push(v.slice());
+    const next = v.slice();
+    for (let k = -d; k <= d; k += 2) {
+      let x;
+      if (k === -d || k !== d && v[offset + k - 1] < v[offset + k + 1]) x = v[offset + k + 1];
+      else x = v[offset + k - 1] + 1;
+      let y = x - k;
+      while (x < n && y < m && a[x] === b[y]) {
+        x += 1;
+        y += 1;
+      }
+      next[offset + k] = x;
+      if (x >= n && y >= m) {
+        trace.push(next);
+        return backtrack(trace, a.length, b.length, offset);
+      }
+    }
+    v = next;
+  }
+  return null;
+}
+function backtrack(trace, n, m, offset) {
+  const script = [];
+  let x = n;
+  let y = m;
+  for (let d = trace.length - 2; d >= 0; d -= 1) {
+    const v = trace[d];
+    const k = x - y;
+    let prevK;
+    if (k === -d || k !== d && v[offset + k - 1] < v[offset + k + 1]) prevK = k + 1;
+    else prevK = k - 1;
+    const prevX = d === 0 ? 0 : v[offset + prevK];
+    const prevY = prevX - prevK;
+    while (x > prevX && y > prevY) {
+      script.push(" ");
+      x -= 1;
+      y -= 1;
+    }
+    if (d > 0) {
+      if (x === prevX) {
+        script.push("+");
+        y -= 1;
+      } else {
+        script.push("-");
+        x -= 1;
+      }
+    }
+  }
+  while (x > 0 && y > 0) {
+    script.push(" ");
+    x -= 1;
+    y -= 1;
+  }
+  return script.reverse();
+}
+function lineDiff(oldText, newText, context2 = 2) {
+  const a = oldText.replace(/\r\n/g, "\n").split("\n");
+  const b = newText.replace(/\r\n/g, "\n").split("\n");
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre += 1;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf += 1;
+  const am = a.slice(pre, a.length - suf);
+  const bm = b.slice(pre, b.length - suf);
+  const edits = [];
+  for (let i = 0; i < pre; i += 1) edits.push({ kind: " ", text: a[i], oldLine: i + 1, newLine: i + 1 });
+  const script = myers(am, bm);
+  if (script === null) {
+    am.forEach((t, i) => edits.push({ kind: "-", text: t, oldLine: pre + i + 1, newLine: pre + 1 }));
+    bm.forEach((t, i) => edits.push({ kind: "+", text: t, oldLine: pre + am.length + 1, newLine: pre + i + 1 }));
+  } else {
+    let i = 0;
+    let j = 0;
+    for (const k2 of script) {
+      if (k2 === " ") {
+        edits.push({ kind: " ", text: am[i], oldLine: pre + i + 1, newLine: pre + j + 1 });
+        i += 1;
+        j += 1;
+      } else if (k2 === "-") {
+        edits.push({ kind: "-", text: am[i], oldLine: pre + i + 1, newLine: pre + j + 1 });
+        i += 1;
+      } else {
+        edits.push({ kind: "+", text: bm[j], oldLine: pre + i + 1, newLine: pre + j + 1 });
+        j += 1;
+      }
+    }
+  }
+  const oldTail = a.length - suf;
+  const newTail = b.length - suf;
+  for (let k2 = 0; k2 < suf; k2 += 1) {
+    edits.push({ kind: " ", text: a[oldTail + k2], oldLine: oldTail + k2 + 1, newLine: newTail + k2 + 1 });
+  }
+  const hunks = [];
+  let removed = 0;
+  let added = 0;
+  let k = 0;
+  while (k < edits.length) {
+    if (edits[k].kind === " ") {
+      k += 1;
+      continue;
+    }
+    const start2 = Math.max(0, k - context2);
+    let end = k;
+    for (; ; ) {
+      while (end < edits.length && edits[end].kind !== " ") end += 1;
+      let gap = end;
+      while (gap < edits.length && edits[gap].kind === " " && gap - end < context2 * 2 + 1) gap += 1;
+      if (gap < edits.length && edits[gap].kind !== " ") {
+        end = gap;
+        continue;
+      }
+      break;
+    }
+    const stop = Math.min(edits.length, end + context2);
+    const slice = edits.slice(start2, stop);
+    hunks.push({
+      old_start: slice[0].oldLine,
+      new_start: slice[0].newLine,
+      lines: slice.map((e) => `${e.kind} ${e.text}`)
+    });
+    for (const e of slice) {
+      if (e.kind === "-") removed += 1;
+      if (e.kind === "+") added += 1;
+    }
+    k = stop;
+  }
+  return { hunks, removed, added };
+}
+function renderDiff(diff) {
+  const out2 = [];
+  for (const h of diff.hunks) {
+    out2.push(`@@ line ${h.old_start} @@`);
+    out2.push(...h.lines);
+  }
+  return out2;
+}
+
+// src/commands/context-propose.ts
+var DECLINE_REASONS = [
+  "not_a_fact",
+  "not_a_task",
+  "too_vague",
+  "already_known",
+  "wrong",
+  "not_worth_keeping",
+  "other"
+];
+var MAX_PROPOSAL_BYTES = 256 * 1024;
+var KNOWN_TOP_LEVEL = new Set(
+  Object.keys(contextSchema.shape ?? {})
+);
+function localDate() {
+  const d = /* @__PURE__ */ new Date();
+  const pad2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function planHashOf(content, proposal) {
+  return createHash10("sha256").update(content).update("\0").update(proposal.summary).update("\0").update(proposal.source.kind).update("\0").update(proposal.source.ref ?? "").update("\0").update(proposal.skill_id ?? "").digest("hex").slice(0, 12);
+}
+function opCounts(proposal) {
+  const counts = {};
+  for (const op of proposal?.ops ?? []) counts[op.op] = (counts[op.op] ?? 0) + 1;
+  return counts;
+}
+async function readProposalInput(file2) {
+  let text;
+  try {
+    if (file2 === "-") {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk2 of process.stdin) {
+        const buf = Buffer.isBuffer(chunk2) ? chunk2 : Buffer.from(String(chunk2));
+        size += buf.length;
+        if (size > MAX_PROPOSAL_BYTES) return { ok: false, message: `the proposal is larger than ${MAX_PROPOSAL_BYTES} bytes` };
+        chunks.push(buf);
+      }
+      text = Buffer.concat(chunks).toString("utf8");
+    } else {
+      text = await readFile57(file2, "utf8");
+      if (Buffer.byteLength(text) > MAX_PROPOSAL_BYTES) {
+        return { ok: false, message: `the proposal is larger than ${MAX_PROPOSAL_BYTES} bytes` };
+      }
+    }
+  } catch (err) {
+    return { ok: false, message: `could not read the proposal: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  try {
+    return { ok: true, raw: JSON.parse(text.replace(/^﻿/, "")) };
+  } catch (err) {
+    return { ok: false, message: `the proposal is not valid JSON: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+function structuralEventsOf(text) {
+  try {
+    const parsed = contextSchema.safeParse((0, import_yaml31.parse)(text));
+    return parsed.success ? parsed.data.structural_events ?? [] : [];
+  } catch {
+    return [];
+  }
+}
+function newTimelineProblems(before, after) {
+  const problems = (text) => {
+    const out2 = /* @__PURE__ */ new Map();
+    const seen = /* @__PURE__ */ new Set();
+    for (const event of structuralEventsOf(text)) {
+      const reason = preflightEvent(event, seen);
+      seen.add(event.id);
+      if (reason) out2.set(event.id, reason);
+    }
+    return out2;
+  };
+  const was = problems(before);
+  return [...problems(after)].filter(([id]) => !was.has(id)).map(([id, detail]) => ({ id, detail }));
+}
+function timelineShortened(before, after) {
+  const old = new Map(structuralEventsOf(before).map((e) => [e.id, e.interpretation]));
+  return structuralEventsOf(after).filter((e) => e.interpretation.length > MAX_INTERPRETATION_CHARS && old.get(e.id) !== e.interpretation).map((e) => ({ id: e.id, chars: e.interpretation.length }));
+}
+async function commitCredentialBlock(dataDir) {
+  try {
+    const { credentials } = await loadCredentials(dataDir);
+    return !credentials?.datahub && credentials?.service ? "service" : null;
+  } catch {
+    return "unreadable";
+  }
+}
+function describeResults(results) {
+  return results.map((r) => `  ${r.outcome === "changed" ? "+" : r.outcome === "noop" ? "=" : "!"} ${r.op} ${r.path}: ${r.message}`);
+}
+function timelineNote(proposal, revision, results) {
+  const changed = results.filter((r) => r.outcome === "changed");
+  const paths = changed.map((r) => `${r.op} ${r.path}`);
+  const shown = paths.slice(0, 12).join("; ") + (paths.length > 12 ? `; and ${paths.length - 12} more` : "");
+  const rev = revision !== void 0 ? `Brand context rev ${revision}` : "Brand context";
+  const src = proposal.source.ref ? ` Source: ${proposal.source.ref}.` : "";
+  const summary = proposal.summary.replace(/[.\s]+$/, "");
+  return `${rev} (approved, ${proposal.source.kind}): ${summary}. Changes: ${shown}.${src}`.slice(0, 4e3);
+}
+function registerProposeCommand(context2, deps) {
+  context2.command("propose").description(
+    "Propose small edits to one brand's context.yaml (set a value, add to or remove from a list, delete an item, append a sourced note) from a JSON file. Preview by default: brings the brand up to date, shows the diff and a plan hash, writes nothing. --commit --expect <hash> publishes exactly the previewed change and records a timeline note. --decline records a rejection."
+  ).requiredOption("--brand <slug>", "the brand to change").option("--file <path>", "the proposal JSON (use '-' for stdin)").option("--commit", "apply and publish (requires --expect from the preview)", false).option("--expect <plan_hash>", "with --commit: refuse unless the plan still hashes to this").option("--decline", "record that the person rejected this proposal; writes nothing", false).option("--reason <code>", `with --decline: one of ${DECLINE_REASONS.join(", ")}`).action(
+    async (opts, cmd) => runPropose(opts, cmd, deps)
+  );
+}
+async function runPropose(opts, cmd, deps) {
+  const root = cmd.optsWithGlobals();
+  const t0 = Date.now();
+  const brand = opts.brand;
+  const commit = opts.commit === true;
+  let proposal;
+  const emit4 = (obj3, human) => {
+    if (root.json) process.stdout.write(JSON.stringify(obj3) + "\n");
+    else process.stdout.write(human.join("\n") + "\n");
+  };
+  const finish4 = async (event, result, outcome, extra = {}) => {
+    const name = event === "declined" ? EventName.ContextProposalDeclined : event === "committed" ? EventName.ContextProposalCommitted : EventName.ContextProposalPreviewed;
+    await track(
+      {
+        event_name: name,
+        outcome,
+        duration_ms: Date.now() - t0,
+        payload: {
+          result,
+          commit,
+          source_kind: proposal?.source.kind ?? null,
+          has_skill_id: proposal?.skill_id !== void 0,
+          op_counts: opCounts(proposal),
+          ...extra
+        }
+      },
+      root.dataDir
+    );
+  };
+  const refuse = async (reason, message, extra = {}) => {
+    await finish4(commit ? "committed" : "previewed", "refused", "failed", { reason });
+    if (root.json) {
+      process.stdout.write(JSON.stringify({ status: "refused", reason, brand, commit, message, ...extra }) + "\n");
+    } else {
+      process.stderr.write(`refused: ${message}
+`);
+      const results = extra.results;
+      if (results) process.stderr.write(describeResults(results).join("\n") + "\n");
+    }
+    process.exitCode = 1;
+  };
+  try {
+    if (!isSafeBrandSlug(brand)) {
+      await refuse("invalid_brand", `"${brand}" is not a valid brand slug.`);
+      return;
+    }
+    if (!opts.file) {
+      await refuse("invalid_proposal", "Pass the proposal with --file <path> (or --file - for stdin).");
+      return;
+    }
+    const input = await readProposalInput(opts.file);
+    if (!input.ok) {
+      await refuse("invalid_proposal", input.message);
+      return;
+    }
+    const parsed = parseProposal2(input.raw);
+    if (!parsed.ok) {
+      await refuse("invalid_proposal", `The proposal is not valid: ${parsed.issues.join("; ")}`, { issues: parsed.issues });
+      return;
+    }
+    proposal = parsed.proposal;
+    const declaredBrand = input.raw.brand;
+    if (declaredBrand !== void 0 && declaredBrand !== brand) {
+      await refuse("brand_mismatch", `The proposal names brand "${String(declaredBrand)}" but --brand is "${brand}". Nothing was written.`);
+      return;
+    }
+    if (opts.reason !== void 0 && !opts.decline) {
+      await refuse("invalid_proposal", "--reason only applies together with --decline.");
+      return;
+    }
+    if (opts.decline && (commit || opts.expect !== void 0)) {
+      await refuse("invalid_proposal", "--decline records a rejection; it cannot be combined with --commit or --expect.");
+      return;
+    }
+    if (opts.decline) {
+      const reason = opts.reason ?? "other";
+      if (!DECLINE_REASONS.includes(reason)) {
+        await refuse("invalid_proposal", `--reason must be one of ${DECLINE_REASONS.join(", ")}.`);
+        return;
+      }
+      await finish4("declined", "declined", "ok", { decline_reason: reason });
+      emit4(
+        { status: "ok", result: "declined", brand, reason, message: "Recorded as declined. Nothing was written." },
+        [`Declined (${reason}). Nothing was written.`]
+      );
+      return;
+    }
+    if (opts.expect !== void 0 && !commit) {
+      await refuse("expect_without_commit", "--expect only applies together with --commit (it pins the change to the preview the person saw).");
+      return;
+    }
+    if (commit && opts.expect === void 0) {
+      await refuse(
+        "commit_without_expect",
+        "--commit needs --expect <plan_hash> from the preview, so what is published is exactly what the person approved. Run the preview first."
+      );
+      return;
+    }
+    const credentialBlock = commit ? await commitCredentialBlock(root.dataDir) : null;
+    if (credentialBlock === "service") {
+      await refuse(
+        "unattended_credential",
+        "This session is signed in with a service credential (for unattended runs), which may preview a proposal but never publish one: a person approves brand context changes. Sign in as a person (`mixshift auth login`) to commit."
+      );
+      return;
+    }
+    if (credentialBlock === "unreadable") {
+      await refuse(
+        "credentials_unreadable",
+        "The saved sign-in could not be read, so nothing was published. Run `mixshift auth status`, sign in again if needed, then preview and commit again."
+      );
+      return;
+    }
+    const setup = await deps.resolveBrandsAndManifest(brand, root);
+    if (!setup) {
+      await finish4(commit ? "committed" : "previewed", "refused", "failed", { reason: "brand_check_failed" });
+      return;
+    }
+    const pulled = await pull(brand, setup.engineOptions);
+    if (!pulled.ok) {
+      await refuse("context_not_current", `Could not bring ${brand}'s context up to date: ${pulled.message}. Nothing was written.`);
+      return;
+    }
+    const bad = pulled.reports.find((r) => r.key === "context" && (r.action === "conflict" || r.action === "error"));
+    if (bad) {
+      await refuse(
+        "context_not_current",
+        `${brand}'s context.yaml is not in step with the shared copy (${bad.action}${bad.detail ? `: ${bad.detail}` : ""}). Resolve that first (\`mixshift context status\`); nothing was written.`
+      );
+      return;
+    }
+    const engineOptions = { ...setup.engineOptions };
+    delete engineOptions.manifest;
+    const status = await computeStatus(brand, engineOptions);
+    if (!status.ok) {
+      await refuse("context_not_current", `Could not compare ${brand}'s context with the shared copy: ${status.message}`);
+      return;
+    }
+    const verdict = status.docs.find((d) => d.key === "context")?.verdict;
+    if (verdict === "local-ahead" || verdict === "local-only") {
+      await refuse(
+        "context_has_unpublished_changes",
+        `${brand}'s context.yaml has changes on this computer that are not published yet. Review and publish them (\`mixshift context push --brand ${brand}\`) or discard them first, so this proposal publishes only what it shows. Nothing was written.`
+      );
+      return;
+    }
+    if (verdict !== void 0 && verdict !== "in-sync") {
+      await refuse(
+        "context_not_current",
+        `${brand}'s context.yaml is not in step with the shared copy (${verdict}). Run \`mixshift context status\` and resolve it first; nothing was written.`
+      );
+      return;
+    }
+    const path2 = localPathForKey(brand, "context", root.dataDir);
+    let content;
+    try {
+      content = await readFile57(path2, "utf8");
+    } catch {
+      await refuse("no_context_file", `${brand} has no context.yaml. Set the brand up first (the mx-brand-context skill).`);
+      return;
+    }
+    const before = validateDocContent("context", content);
+    if (!before.ok) {
+      await refuse(
+        "existing_context_invalid",
+        `${brand}'s context.yaml does not pass the context schema as it stands (${before.detail}). Fix that first; nothing was written.`
+      );
+      return;
+    }
+    const plan = planProposal(content, proposal, localDate(), { knownTopLevel: KNOWN_TOP_LEVEL });
+    if (!plan.ok) {
+      await refuse(plan.reason, plan.message, { results: plan.results });
+      return;
+    }
+    const after = validateDocContent("context", plan.content);
+    if (!after.ok) {
+      await refuse("result_invalid", `The change would break the context schema (${after.detail}). Nothing was written.`, {
+        results: plan.results
+      });
+      return;
+    }
+    const timelineProblems = newTimelineProblems(content, plan.content);
+    if (timelineProblems.length > 0) {
+      await refuse(
+        "timeline_limit",
+        `The change would break the brand timeline's checks for ${timelineProblems.map((p) => `${p.id} (${p.detail})`).join("; ")}, so its timeline entry could not be posted. Nothing was written. Fix the event and preview again.`,
+        { results: plan.results, timeline_problems: timelineProblems }
+      );
+      return;
+    }
+    const shortened = timelineShortened(content, plan.content);
+    const shortenedNotes = shortened.map(
+      (s) => `${s.id} is ${s.chars} characters; the timeline will show its first ${MAX_INTERPRETATION_CHARS} with a pointer to the full text here.`
+    );
+    const planHash = planHashOf(plan.content, proposal);
+    const notePreview = timelineNote(proposal, void 0, plan.results);
+    const diff = lineDiff(content, plan.content, 2);
+    const diffLines3 = renderDiff(diff);
+    if (!commit) {
+      await finish4("previewed", plan.changed ? "dry_run" : "no_change", "ok", { changed_count: plan.changed_count });
+      emit4(
+        {
+          status: "ok",
+          result: plan.changed ? "dry_run" : "no_change",
+          brand,
+          commit: false,
+          summary: proposal.summary,
+          source: proposal.source,
+          changed_count: plan.changed_count,
+          results: plan.results,
+          evidence: proposal.ops.map((o, i) => ({ index: i, evidence: o.evidence ?? null })),
+          diff: diff.hunks,
+          timeline_note: notePreview,
+          ...shortenedNotes.length ? { timeline_shortened: shortened } : {},
+          plan_hash: planHash,
+          message: plan.changed ? "Preview only: brought the brand up to date and wrote nothing else. Show this diff to the person; on their yes, re-run with --commit --expect " + planHash + "." : "Nothing would change: every edit is already in place."
+        },
+        [
+          `Preview for ${brand}: ${proposal.summary}`,
+          ...describeResults(plan.results),
+          ...plan.changed ? [
+            "",
+            ...diffLines3,
+            "",
+            `Timeline note on commit: ${notePreview}`,
+            ...shortenedNotes,
+            `plan hash: ${planHash}`,
+            `Nothing was written. On approval: --commit --expect ${planHash}`
+          ] : ["Nothing would change."]
+        ]
+      );
+      return;
+    }
+    if (opts.expect !== planHash) {
+      await refuse(
+        "plan_changed",
+        "The planned change is no longer the one the person saw (the file or the shared copy changed since the preview). Nothing was written. Preview again, show it, and confirm again.",
+        { plan_hash: planHash }
+      );
+      return;
+    }
+    if (!plan.changed) {
+      await finish4("committed", "no_change", "ok");
+      emit4({ status: "ok", result: "no_change", brand, commit: true, message: "Nothing to change: every edit is already in place." }, [
+        "Nothing to change: every edit is already in place."
+      ]);
+      return;
+    }
+    await writeFile39(path2, plan.content, "utf8");
+    const pushed = await push(brand, { ...engineOptions, onlyKeys: ["context"] });
+    const ctxReport = pushed.ok ? pushed.reports.find((r) => r.key === "context") : void 0;
+    const okActions = /* @__PURE__ */ new Set(["pushed", "created"]);
+    const pushProblem = !pushed.ok ? pushed.message : !ctxReport ? "context.yaml was not published" : okActions.has(ctxReport.action) ? "" : `${ctxReport.action}${ctxReport.detail ? ` (${ctxReport.detail})` : ""}`;
+    if (pushProblem) {
+      let rolledBack = false;
+      try {
+        if (await readFile57(path2, "utf8") === plan.content) {
+          await writeFile39(path2, content, "utf8");
+          rolledBack = true;
+        }
+      } catch {
+      }
+      await finish4("committed", "push_failed", "failed", { rolled_back: rolledBack });
+      const message = `The change may not have been published: ${pushProblem}. Check with \`mixshift context status\`. ` + (rolledBack ? "The local file was put back as it was. Preview again: it re-pulls and re-checks first." : "The local file still holds the edit; run `mixshift context status` to see where it stands.");
+      if (root.json) {
+        process.stdout.write(JSON.stringify({ status: "error", kind: "push_failed", result: "push_failed", brand, commit: true, rolled_back: rolledBack, message }) + "\n");
+      } else {
+        process.stderr.write(`error: ${message}
+`);
+      }
+      process.exitCode = 1;
+      return;
+    }
+    let stakes;
+    if (proposal.ops.some((o) => o.segments[0].key === "structural_events")) {
+      try {
+        const r = await syncStakes(brand, { dataDirOverride: root.dataDir });
+        const failures = r.reports.filter((x) => x.outcome === "failed").map((x) => ({ id: x.id, detail: x.detail ?? "unknown" }));
+        stakes = { synced: r.ok, created: r.created, failed: r.failed, ...failures.length ? { failures } : {} };
+      } catch (err) {
+        stakes = { synced: false, message: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    let revision;
+    try {
+      revision = (await loadState(brand, root.dataDir)).docs.context?.server_revision;
+    } catch {
+      revision = void 0;
+    }
+    let timeline;
+    try {
+      const posted = await createTimelineClient({ dataDirOverride: root.dataDir }).postEvent({
+        brand_slug: brand,
+        family: "comment",
+        kind: "comment",
+        payload: { note: timelineNote(proposal, revision, plan.results) },
+        ...proposal.source.ref ? { source_ref: proposal.source.ref } : {},
+        ...proposal.skill_id ? { skill_id: proposal.skill_id } : {},
+        sensitivity: "internal"
+      });
+      timeline = posted.ok ? { recorded: true, id: posted.id } : { recorded: false, message: posted.friendly };
+    } catch (err) {
+      timeline = { recorded: false, message: err instanceof Error ? err.message : String(err) };
+    }
+    await finish4("committed", "committed", "ok", {
+      changed_count: plan.changed_count,
+      timeline_recorded: timeline.recorded,
+      ...stakes ? { stakes_synced: stakes.synced } : {}
+    });
+    emit4(
+      {
+        status: "ok",
+        result: "committed",
+        brand,
+        commit: true,
+        revision: revision ?? null,
+        changed_count: plan.changed_count,
+        results: plan.results,
+        plan_hash: planHash,
+        timeline,
+        ...stakes ? { stakes } : {},
+        message: `Published ${brand}'s context${revision !== void 0 ? ` as rev ${revision}` : ""}. ` + (timeline.recorded ? "A timeline note records what changed and why." : `The timeline note was not recorded (${timeline.message ?? "unknown"}).`)
+      },
+      [
+        `Published ${brand}'s context${revision !== void 0 ? ` as rev ${revision}` : ""}: ${plan.changed_count} change(s).`,
+        timeline.recorded ? "Timeline note recorded." : `Timeline note NOT recorded: ${timeline.message ?? "unknown"}`,
+        ...stakes && !stakes.synced ? [
+          stakes.failures?.length ? `Not on the timeline: ${stakes.failures.map((f) => `${f.id} (${f.detail})`).join("; ")}.` : `Structural events did not all reach the timeline${stakes.message ? ` (${stakes.message})` : ""}.`
+        ] : []
+      ]
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await finish4(commit ? "committed" : "previewed", "error", "failed").catch(() => void 0);
+    if (root.json) process.stdout.write(JSON.stringify({ status: "error", kind: "unknown", message }) + "\n");
+    else process.stderr.write(`error: ${message}
+`);
+    process.exitCode = 1;
+  }
+}
+
+// src/commands/context-revisions.ts
+init_client2();
+init_local();
+import { access as access3, readFile as readFile58, writeFile as writeFile40 } from "node:fs/promises";
+import { basename as basename5, resolve as resolvePath6 } from "node:path";
+init_telemetry();
+var MAX_REVISIONS_LIMIT = 200;
+function parseDocKey(raw) {
+  const key = (raw ?? "context").trim();
+  if (key === "context" || key === "narrative" || key === "brain" || key === "config") {
+    return { key, docType: key };
+  }
+  if (key.startsWith("corpus/")) {
+    const name = key.slice("corpus/".length);
+    if (!isSafeCorpusName(name)) return null;
+    return { key: `corpus/${name}`, docType: "corpus", corpusName: name };
+  }
+  return null;
+}
+function parseRevisionNumber(raw) {
+  if (raw === void 0) return null;
+  const s = raw.trim();
+  return /^[1-9]\d{0,8}$/.test(s) ? Number(s) : null;
+}
+function docLabel(target) {
+  if (target.docType === "corpus") return `corpora/${target.corpusName}`;
+  return basename5(localPathForKey("brand", target.key));
+}
+function docFlag(target) {
+  return target.key === "context" ? "" : ` --doc ${target.key}`;
+}
+function writeError(root, kind, message, extra = {}) {
+  if (root.json) {
+    process.stdout.write(JSON.stringify({ status: "error", kind, message, ...extra }, null, 2) + "\n");
+  } else {
+    process.stderr.write(`error: ${message}
+`);
+  }
+  process.exitCode = 1;
+}
+function revisionFailureMessage(failure4, brand, target, revision) {
+  switch (failure4.kind) {
+    case "unsupported":
+      return REVISIONS_UNSUPPORTED_MESSAGE;
+    case "not_found":
+      return `Your team has no shared ${docLabel(target)} for brand "${brand}". Check the slug and the doc (\`mixshift context status --brand <slug>\` lists what is shared).`;
+    case "revision_not_found":
+      return failure4.head_revision !== void 0 ? `${brand}'s ${docLabel(target)} has no revision ${revision ?? ""}. Its current revision is ${failure4.head_revision}; \`mixshift context revisions --brand ${brand}${docFlag(target)}\` lists them.` : failure4.friendly;
+    default:
+      return failure4.friendly;
+  }
+}
+function notSupported() {
+  return {
+    ok: false,
+    kind: "unsupported",
+    message: REVISIONS_UNSUPPORTED_MESSAGE,
+    friendly: REVISIONS_UNSUPPORTED_MESSAGE
+  };
+}
+async function listRevisions(client, brand, target, page) {
+  if (!client.listRevisions) return notSupported();
+  return client.listRevisions(brand, target.docType, target.corpusName, page);
+}
+async function fetchRevision(client, brand, target, revision) {
+  if (!client.fetchRevision) return notSupported();
+  return client.fetchRevision(brand, target.docType, target.corpusName, revision);
+}
+async function emitEvent(root, event, t0, outcome, payload) {
+  await track({ event_name: event, outcome, duration_ms: Date.now() - t0, payload }, root.dataDir);
+}
+function checkTarget(root, brand, doc, command) {
+  if (!brand) {
+    writeError(root, "bad_params", `${command} needs --brand <slug>: revision history is kept per brand.`);
+    return null;
+  }
+  if (!isSafeBrandSlug(brand)) {
+    writeError(root, "bad_params", `"${brand}" is not a valid brand slug.`);
+    return null;
+  }
+  const target = parseDocKey(doc);
+  if (!target) {
+    writeError(
+      root,
+      "bad_params",
+      "--doc must be context, narrative, brain, config, or corpus/<file name> (default: context)."
+    );
+    return null;
+  }
+  return { brand, target };
+}
+function metaJson(m) {
+  return {
+    revision: m.revision,
+    op: m.op,
+    base_revision: m.base_revision,
+    content_hash: m.content_hash,
+    actor: m.actor,
+    client_id: m.client_id,
+    ...m.source_ref !== void 0 ? { source_ref: m.source_ref } : {},
+    created_at: m.created_at
+  };
+}
+function savedLine(m) {
+  return `saved ${m.created_at} by ${m.actor || "unknown"}${m.client_id ? ` through ${m.client_id}` : ""}`;
+}
+function registerRevisionsCommands(context2) {
+  context2.command("revisions").description(
+    "List a shared brand-context doc's earlier revisions, newest first: who saved each, when, and through which app. Read-only. Pull one with `context pull --rev <n>`, compare one with `context diff --rev <n>`."
+  ).option("--brand <slug>", "the brand (required)").option("--doc <key>", "context (default), narrative, brain, config, or corpus/<file name>").option("--limit <n>", `how many revisions to list, 1 to ${MAX_REVISIONS_LIMIT} (default 50)`).option("--before <rev>", "list revisions older than this one (the next page)").action(
+    async (opts, cmd) => {
+      const root = cmd.optsWithGlobals();
+      const t0 = Date.now();
+      const checked = checkTarget(root, opts.brand, opts.doc, "context revisions");
+      if (!checked) return;
+      const { brand, target } = checked;
+      let limit;
+      if (opts.limit !== void 0) {
+        const n = parseRevisionNumber(opts.limit);
+        if (n === null || n > MAX_REVISIONS_LIMIT) {
+          writeError(root, "bad_params", `--limit must be a number from 1 to ${MAX_REVISIONS_LIMIT}.`);
+          return;
+        }
+        limit = n;
+      }
+      let before;
+      if (opts.before !== void 0) {
+        before = parseRevisionNumber(opts.before) ?? void 0;
+        if (before === void 0) {
+          writeError(root, "bad_params", "--before must be a revision number (1 or more).");
+          return;
+        }
+      }
+      try {
+        const client = createContextSyncClient({ dataDirOverride: root.dataDir });
+        const r = await listRevisions(client, brand, target, {
+          ...limit !== void 0 ? { limit } : {},
+          ...before !== void 0 ? { before } : {}
+        });
+        if (!r.ok) {
+          await emitEvent(root, EventName.ContextRevisionsListed, t0, "failed", {
+            doc_type: target.docType,
+            failure_kind: r.kind
+          });
+          writeError(root, r.kind, revisionFailureMessage(r, brand, target));
+          return;
+        }
+        await emitEvent(root, EventName.ContextRevisionsListed, t0, "ok", {
+          doc_type: target.docType,
+          listed: r.revisions.length,
+          has_more: r.has_more,
+          paged: before !== void 0
+        });
+        const last = r.revisions[r.revisions.length - 1];
+        const nextBefore = r.has_more && last ? last.revision : void 0;
+        if (root.json) {
+          process.stdout.write(
+            JSON.stringify(
+              {
+                status: "ok",
+                brand,
+                doc: target.key,
+                head_revision: r.head_revision,
+                has_more: r.has_more,
+                ...nextBefore !== void 0 ? { next_before: nextBefore } : {},
+                revisions: r.revisions.map(metaJson)
+              },
+              null,
+              2
+            ) + "\n"
+          );
+          return;
+        }
+        process.stdout.write(formatRevisionList(brand, target, r.head_revision, r.revisions, nextBefore));
+      } catch (err) {
+        writeError(root, "unknown", err instanceof Error ? err.message : String(err));
+      }
+    }
+  );
+  context2.command("diff").description(
+    "Show what changed between an earlier revision of a shared brand-context doc and its current revision (or your local copy with --against local, or another revision). Read-only: nothing is written locally or shared."
+  ).option("--brand <slug>", "the brand (required)").option("--rev <n>", "the earlier revision to compare from (required)").option("--doc <key>", "context (default), narrative, brain, config, or corpus/<file name>").option("--against <target>", "head (default: the current shared revision), local, or a revision number").action(
+    async (opts, cmd) => runDiff(opts, cmd.optsWithGlobals())
+  );
+}
+function formatRevisionList(brand, target, head, revisions, nextBefore) {
+  const lines = [];
+  lines.push(`${brand}  ${docLabel(target)}  current revision ${head}`);
+  if (revisions.length === 0) {
+    lines.push("(no revisions in this range)");
+  } else {
+    const actorWidth = Math.min(32, Math.max(2, ...revisions.map((r) => (r.actor || "unknown").length)));
+    lines.push(
+      ["rev".padStart(5), "saved (UTC)".padEnd(24), "by".padEnd(actorWidth), "through"].join("  ")
+    );
+    for (const r of revisions) {
+      lines.push(
+        [
+          String(r.revision).padStart(5),
+          r.created_at.padEnd(24),
+          (r.actor || "unknown").padEnd(actorWidth),
+          `${r.client_id || "-"}${r.revision === head ? "  (current)" : ""}`
+        ].join("  ")
+      );
+    }
+  }
+  lines.push("");
+  if (nextBefore !== void 0) {
+    lines.push(
+      `Older revisions: mixshift context revisions --brand ${brand}${docFlag(target)} --before ${nextBefore}`
+    );
+  }
+  lines.push(
+    `See one: mixshift context pull --brand ${brand}${docFlag(target)} --rev <n> (add --out <file> to save it). Compare: mixshift context diff --brand ${brand}${docFlag(target)} --rev <n>.`
+  );
+  return lines.join("\n") + "\n";
+}
+async function fileExists2(path2) {
+  try {
+    await access3(path2);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function runRevisionPull(opts, root) {
+  const t0 = Date.now();
+  const checked = checkTarget(root, opts.brand, opts.doc, "context pull --rev");
+  if (!checked) return;
+  const { brand, target } = checked;
+  const rev = parseRevisionNumber(opts.rev);
+  if (rev === null) {
+    writeError(root, "bad_params", "--rev must be a revision number (1 or more).");
+    return;
+  }
+  if (opts.out !== void 0 && opts.out.trim() === "") {
+    writeError(root, "bad_params", "--out needs a file path.");
+    return;
+  }
+  const outPath = opts.out !== void 0 ? resolvePath6(opts.out) : void 0;
+  if (outPath !== void 0 && !opts.force && await fileExists2(outPath)) {
+    writeError(
+      root,
+      "file_exists",
+      `${outPath} already exists. Nothing was written. Add --force to overwrite it, or pick another --out path.`
+    );
+    return;
+  }
+  try {
+    const client = createContextSyncClient({ dataDirOverride: root.dataDir });
+    const r = await fetchRevision(client, brand, target, rev);
+    if (!r.ok) {
+      await emitEvent(root, EventName.ContextRevisionPulled, t0, "failed", {
+        doc_type: target.docType,
+        failure_kind: r.kind
+      });
+      writeError(
+        root,
+        r.kind,
+        revisionFailureMessage(r, brand, target, rev),
+        r.head_revision !== void 0 ? { head_revision: r.head_revision } : {}
+      );
+      return;
+    }
+    const doc = r.doc;
+    const isHead = doc.revision === doc.head_revision;
+    if (outPath !== void 0) await writeFile40(outPath, doc.content, "utf8");
+    await emitEvent(root, EventName.ContextRevisionPulled, t0, "ok", {
+      doc_type: target.docType,
+      to_file: outPath !== void 0,
+      is_head: isHead,
+      revisions_back: doc.head_revision - doc.revision
+    });
+    const cachePath2 = localPathForKey(brand, target.key, root.dataDir);
+    const restore = isHead ? [] : [
+      `To restore it for your team: bring your copy up to date (mixshift context pull --brand ${brand}), write this revision over it (mixshift context pull --brand ${brand}${docFlag(target)} --rev ${rev} --out "${cachePath2}" --force), review it, then publish it (mixshift context push --brand ${brand}). It lands as revision ${doc.head_revision + 1}; earlier revisions are kept.`
+    ];
+    if (root.json) {
+      process.stdout.write(
+        JSON.stringify(
+          {
+            status: "ok",
+            brand,
+            doc: target.key,
+            ...metaJson(doc),
+            head_revision: doc.head_revision,
+            is_head: isHead,
+            ...outPath !== void 0 ? { written_to: outPath } : { content: doc.content },
+            local_copy_path: cachePath2
+          },
+          null,
+          2
+        ) + "\n"
+      );
+      return;
+    }
+    const about = `Revision ${doc.revision} of ${brand}'s ${docLabel(target)} (${savedLine(doc)}). ` + (isHead ? "It is the current revision." : `The current revision is ${doc.head_revision}.`);
+    if (outPath !== void 0) {
+      const lines = [`Wrote ${about.charAt(0).toLowerCase()}${about.slice(1)}`, `File: ${outPath}`];
+      if (outPath === resolvePath6(cachePath2)) {
+        lines.push(
+          `That is your local copy of the shared doc: it is now locally edited and is published the next time it syncs (mixshift context push --brand ${brand} publishes it now; mixshift context pull --brand ${brand} --force takes the shared copy back).`
+        );
+      } else {
+        lines.push("Nothing else changed: your local copy and the shared copy are as they were.");
+        lines.push(...restore);
+      }
+      process.stdout.write(lines.join("\n") + "\n");
+      return;
+    }
+    process.stdout.write(doc.content);
+    if (!doc.content.endsWith("\n")) process.stdout.write("\n");
+    process.stderr.write(
+      [about, "Nothing was written: your local copy and the shared copy are as they were.", ...restore].join("\n") + "\n"
+    );
+  } catch (err) {
+    writeError(root, "unknown", err instanceof Error ? err.message : String(err));
+  }
+}
+async function runDiff(opts, root) {
+  const t0 = Date.now();
+  const checked = checkTarget(root, opts.brand, opts.doc, "context diff");
+  if (!checked) return;
+  const { brand, target } = checked;
+  const rev = parseRevisionNumber(opts.rev);
+  if (rev === null) {
+    writeError(root, "bad_params", "context diff needs --rev <n>: the earlier revision to compare from.");
+    return;
+  }
+  const againstRaw = (opts.against ?? "head").trim().toLowerCase();
+  const againstRev = againstRaw === "head" || againstRaw === "local" ? null : parseRevisionNumber(againstRaw);
+  if (againstRaw !== "head" && againstRaw !== "local" && againstRev === null) {
+    writeError(root, "bad_params", "--against must be head, local, or a revision number.");
+    return;
+  }
+  const againstKind = againstRaw === "local" ? "local" : againstRaw === "head" ? "head" : "revision";
+  const fail10 = async (failure4, failedRev) => {
+    await emitEvent(root, EventName.ContextRevisionDiffed, t0, "failed", {
+      doc_type: target.docType,
+      against: againstKind,
+      failure_kind: failure4.kind
+    });
+    writeError(
+      root,
+      failure4.kind,
+      revisionFailureMessage(failure4, brand, target, failedRev),
+      failure4.head_revision !== void 0 ? { head_revision: failure4.head_revision } : {}
+    );
+  };
+  try {
+    const client = createContextSyncClient({ dataDirOverride: root.dataDir });
+    const fromRes = await fetchRevision(client, brand, target, rev);
+    if (!fromRes.ok) {
+      await fail10(fromRes, rev);
+      return;
+    }
+    const from = fromRes.doc;
+    const head = from.head_revision;
+    let to;
+    if (againstKind === "local") {
+      const path2 = localPathForKey(brand, target.key, root.dataDir);
+      let content;
+      try {
+        content = await readFile58(path2, "utf8");
+      } catch {
+        writeError(
+          root,
+          "no_local_copy",
+          `There is no local copy of ${brand}'s ${docLabel(target)} on this computer (${path2}). Compare against the shared copy instead (leave out --against), or fetch it first (mixshift context pull --brand ${brand}).`
+        );
+        return;
+      }
+      to = { label: "your local copy", ref: "local", content };
+    } else {
+      const toRev = againstKind === "head" ? head : againstRev;
+      if (toRev === from.revision) {
+        to = { label: `revision ${toRev}`, ref: toRev, content: from.content, meta: from };
+      } else {
+        const toRes = await fetchRevision(client, brand, target, toRev);
+        if (!toRes.ok) {
+          await fail10(toRes, toRev);
+          return;
+        }
+        to = {
+          label: `revision ${toRev}${toRev === toRes.doc.head_revision ? " (current)" : ""}`,
+          ref: toRev,
+          content: toRes.doc.content,
+          meta: toRes.doc
+        };
+      }
+    }
+    const identical = from.content === to.content;
+    const diff = lineDiff(from.content, to.content, 3);
+    await emitEvent(root, EventName.ContextRevisionDiffed, t0, "ok", {
+      doc_type: target.docType,
+      against: againstKind,
+      identical,
+      removed: diff.removed,
+      added: diff.added
+    });
+    if (root.json) {
+      process.stdout.write(
+        JSON.stringify(
+          {
+            status: "ok",
+            brand,
+            doc: target.key,
+            head_revision: head,
+            from: metaJson(from),
+            to: to.ref === "local" ? { local: true } : metaJson(to.meta),
+            identical,
+            removed: diff.removed,
+            added: diff.added,
+            hunks: diff.hunks
+          },
+          null,
+          2
+        ) + "\n"
+      );
+      return;
+    }
+    const lines = [];
+    lines.push(`--- revision ${from.revision} of ${brand}'s ${docLabel(target)} (${savedLine(from)})`);
+    lines.push(`+++ ${to.label}${to.meta ? ` (${savedLine(to.meta)})` : ""}`);
+    if (identical) {
+      lines.push(`No difference: revision ${from.revision} and ${to.label} have the same content.`);
+    } else {
+      lines.push(...renderDiff(diff));
+      lines.push("");
+      lines.push(
+        `${diff.removed} line(s) only in revision ${from.revision}, ${diff.added} line(s) only in ${to.label}. Read-only: nothing was written.`
+      );
+    }
+    process.stdout.write(lines.join("\n") + "\n");
+  } catch (err) {
+    writeError(root, "unknown", err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -113888,8 +116776,9 @@ function registerContextCommands(program3) {
   });
   registerActionSubcommand(context2, {
     name: "pull",
-    description: "Fetch server-side changes into the local cache. Only touches docs the server moved; local edits are skipped (push them instead). --force overwrites diverged docs with the server version.",
+    description: "Fetch server-side changes into the local cache. Only touches docs the server moved; local edits are skipped (push them instead). --force overwrites diverged docs with the server version. With --rev <n> (and --brand), prints that earlier revision of one doc instead (--doc picks the doc, default context; --out writes it to a file, --force lets it overwrite one); it changes nothing else. `context revisions` lists them.",
     hasForce: true,
+    hasRev: true,
     run: (brand, opts) => pull(brand, opts),
     eventName: EventName.ContextPullCompleted
   });
@@ -113914,6 +116803,8 @@ function registerContextCommands(program3) {
   registerAutosyncSubcommand(context2);
   registerDspAdvertiserCommands(context2, { resolveBrandsAndManifest });
   registerAmcInstanceCommands(context2, { resolveBrandsAndManifest });
+  registerProposeCommand(context2, { resolveBrandsAndManifest });
+  registerRevisionsCommands(context2);
   context2.command("migrate").description(
     "First-push flow: seed the org store from the local brand dirs. Validates context.yaml, uploads every doc (identical server content dedupes as noop; differing content surfaces as a conflict), and writes the sync state so status/pull/push/sync take over."
   ).option("--brand <slug>", "limit to one brand (default: all local brands)").action(async (opts, cmd) => {
@@ -114021,9 +116912,20 @@ function registerActionSubcommand(context2, spec) {
       false
     );
   }
+  if (spec.hasRev) {
+    sub.option("--rev <n>", "read this earlier revision of one doc instead of syncing (needs --brand)").option("--doc <key>", "with --rev: context (default), narrative, brain, config, or corpus/<file name>").option("--out <file>", "with --rev: write the revision to this file instead of printing it");
+  }
   sub.action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
     const t0 = Date.now();
+    if (spec.hasRev && opts.rev !== void 0) {
+      await runRevisionPull(opts, root);
+      return;
+    }
+    if (spec.hasRev && (opts.doc !== void 0 || opts.out !== void 0)) {
+      emitError17("--doc and --out only apply with --rev <n> (an earlier revision).", root);
+      return;
+    }
     try {
       if (spec.hasForce && opts.force && !opts.brand) {
         emitError17(
@@ -114569,14 +117471,14 @@ function registerList(timeline) {
 }
 var MAX_NOTE_CHARS = 32768;
 var MAX_INTERPRETATION_CHARS3 = 4e3;
-var MAX_EVIDENCE_CHARS = 4096;
+var MAX_EVIDENCE_CHARS2 = 4096;
 function registerAdd(timeline) {
   timeline.command("add").description(
     "Append a human annotation to a brand timeline: a structural.* stake in the ground (e.g. structural.price_change, structural.stockout) or a 'comment'. Pass --category to record it as a typed stake (requires --interpretation). --note lands in payload.note; --target attaches the annotation to a specific fact/event/run. The acting person and surface are derived from your session automatically. --brand must be a slug your team has registered (`mixshift brand list`); the brand's exact display name also works. An unregistered slug is refused with the closest registered slugs, unless --force."
   ).requiredOption("--brand <slug>", "the brand this event belongs to").requiredOption(
     "--kind <kind>",
     "dot-namespaced kind: 'structural.<what>' or 'comment'"
-  ).option("--note <text>", "the annotation text (payload.note)").option("--target <ref>", "target ref the annotation attaches to").option("--ts <iso>", "event time (backdate or schedule); defaults to now server-side").option("--end <iso>", "range close for a ranged stake (>= --ts)").option("--category <enum>", "stake category (makes this a typed stake; requires --interpretation)").option("--affects <ref>", "type-prefixed ref the stake touches (repeatable)", collect5, []).option("--tag <slug>", "freeform lowercase slug tag for the stake (repeatable)", collect5, []).option("--intensity <number>", "optional magnitude scalar for the stake").option("--source <src>", "trust axis: 'declared' | 'system' | 'suggested' (default declared)").option("--interpretation <text>", "what the org read into the stake (required on a stake)").option("--evidence <json>", "initial evidence ref as a JSON object string").option(
+  ).option("--note <text>", "the annotation text (payload.note)").option("--target <ref>", "target ref the annotation attaches to").option("--ts <iso>", "event time (backdate or schedule); defaults to now server-side").option("--end <iso>", "range close for a ranged stake (>= --ts)").option("--category <enum>", "stake category (makes this a typed stake; requires --interpretation)").option("--affects <ref>", "type-prefixed ref the stake touches (repeatable)", collect6, []).option("--tag <slug>", "freeform lowercase slug tag for the stake (repeatable)", collect6, []).option("--intensity <number>", "optional magnitude scalar for the stake").option("--source <src>", "trust axis: 'declared' | 'system' | 'suggested' (default declared)").option("--interpretation <text>", "what the org read into the stake (required on a stake)").option("--evidence <json>", "initial evidence ref as a JSON object string").option(
     "--force",
     "write even if --brand is not a registered slug (only for a brand that is really new)",
     false
@@ -114956,7 +117858,7 @@ function registerSync(timeline) {
     }
   });
 }
-function collect5(value, prev) {
+function collect6(value, prev) {
   return [...prev, value];
 }
 function parseEvidence(raw) {
@@ -114973,10 +117875,10 @@ function parseEvidence(raw) {
     return { ok: false, message: `--evidence must be a JSON object (e.g. '{"metric":"acos"}').` };
   }
   const serialized = JSON.stringify(parsed);
-  if (serialized.length > MAX_EVIDENCE_CHARS) {
+  if (serialized.length > MAX_EVIDENCE_CHARS2) {
     return {
       ok: false,
-      message: `--evidence is too large (${serialized.length} characters serialized; the cap is ${MAX_EVIDENCE_CHARS}).`
+      message: `--evidence is too large (${serialized.length} characters serialized; the cap is ${MAX_EVIDENCE_CHARS2}).`
     };
   }
   return { ok: true, value: parsed };
@@ -115084,6 +117986,1861 @@ function emitError18(message, root) {
   process.exitCode = 1;
 }
 
+// src/lib/portfolio/snapshot.ts
+var import_yaml32 = __toESM(require_dist(), 1);
+init_clients();
+init_resolve();
+import { createHash as createHash11, randomBytes as randomBytes5 } from "node:crypto";
+import { mkdir as mkdir41, readFile as readFile59, rename as rename28, stat as stat7, unlink as unlink10, writeFile as writeFile41 } from "node:fs/promises";
+import { hostname as hostname4 } from "node:os";
+import { dirname as dirname49, join as join42 } from "node:path";
+init_plugin_root();
+init_client3();
+init_credentials();
+init_intent();
+
+// src/lib/portfolio/queries.ts
+init_query_runner();
+var DAY = /^\d{4}-\d{2}-\d{2}$/;
+var FBA = "(h.FulfillmentChannel IS NULL OR h.FulfillmentChannel NOT IN ('DEFAULT', 'Merchant', 'MFN', 'FBM'))";
+var WINDOW_DAYS = 45;
+function ids(list2) {
+  const clean2 = [...new Set(list2)].filter((n) => Number.isInteger(n) && n > 0);
+  if (!clean2.length) throw new Error("No seller ids to query.");
+  return clean2.join(",");
+}
+function day3(d) {
+  if (!DAY.test(d)) throw new Error(`Not a date: ${d}`);
+  return `'${d}'`;
+}
+function sqlAdsDaily(sellerIds, start2) {
+  return `SELECT SellerID AS seller_id, DATE_FORMAT(DateTime, '%Y-%m-%d') AS d,
+  SUM(Cost) AS spend, SUM(Sales) AS ad_sales
+FROM campaignmetric
+WHERE SellerID IN (${ids(sellerIds)}) AND DateTime >= ${day3(start2)}
+GROUP BY SellerID, DATE_FORMAT(DateTime, '%Y-%m-%d')`;
+}
+function sqlRetailDaily(sellerIds, start2) {
+  return `SELECT SellerID AS seller_id, DATE_FORMAT(DateTime, '%Y-%m-%d') AS d,
+  SUM(SalesAmount) AS sales, SUM(UnitsOrdered) AS units
+FROM business_reports_dpst_date
+WHERE SellerID IN (${ids(sellerIds)}) AND DateTime >= ${day3(start2)}
+GROUP BY SellerID, DATE_FORMAT(DateTime, '%Y-%m-%d')`;
+}
+function sqlAnomalyLimits(sellerIds) {
+  return `SELECT SellerID AS seller_id, Metric AS metric,
+  LowerSensitivityLimit AS lo, UpperSensitivityLimit AS hi
+FROM anomaly_detection_settings
+WHERE SellerID IN (${ids(sellerIds)}) AND Metric IN ('Sales', 'Spend')`;
+}
+function sqlInventoryLatest(sellerIds, start2) {
+  const list2 = ids(sellerIds);
+  return `SELECT p.seller_id, p.snap AS snap, p.asin, SUM(p.fulfillable) AS fulfillable
+FROM (
+  SELECT h.SellerID AS seller_id, DATE_FORMAT(h.DateTime, '%Y-%m-%d') AS snap, h.ASIN AS asin,
+    MAX(h.FulfillableQuantity) AS fulfillable
+  FROM mws_inventory_history h
+  JOIN (
+    SELECT h.SellerID, MAX(h.DateTime) AS md
+    FROM mws_inventory_history h
+    WHERE h.SellerID IN (${list2}) AND h.DateTime >= ${day3(start2)} AND ${FBA}
+    GROUP BY h.SellerID
+  ) m ON m.SellerID = h.SellerID AND h.DateTime = m.md
+  WHERE h.SellerID IN (${list2}) AND ${FBA}
+  GROUP BY h.SellerID, DATE_FORMAT(h.DateTime, '%Y-%m-%d'), h.ASIN, h.FNSKU, h.InventoryCondition
+) p
+GROUP BY p.seller_id, p.snap, p.asin`;
+}
+function sqlSkuWindows(sellerIds, start2) {
+  const list2 = ids(sellerIds);
+  return `SELECT t.seller_id, MAX(t.end_d) AS end_d, t.asin,
+  SUM(CASE WHEN t.in7 = 1 THEN t.units ELSE 0 END) AS units_7d,
+  SUM(t.units) AS units_28d,
+  SUM(t.sales) AS sales_28d,
+  SUM(CASE WHEN t.in7 = 1 THEN t.bb * t.pv ELSE 0 END) AS bb_pv_7d,
+  SUM(CASE WHEN t.in7 = 1 THEN t.pv ELSE 0 END) AS pv_7d
+FROM (
+  SELECT s.SellerID AS seller_id, s.ChildAsin AS asin, DATE_FORMAT(e.md, '%Y-%m-%d') AS end_d,
+    CASE WHEN DATE(s.DateTime) > DATE_SUB(DATE(e.md), INTERVAL 7 DAY) THEN 1 ELSE 0 END AS in7,
+    SUM(s.UnitsOrdered) AS units, SUM(s.Amount) AS sales,
+    MAX(s.BuyBoxPercentage) AS bb, MAX(s.PageViews) AS pv
+  FROM business_reports_dpst_sku s
+  JOIN (
+    SELECT SellerID, MAX(DateTime) AS md
+    FROM business_reports_dpst_sku
+    WHERE SellerID IN (${list2}) AND DateTime >= ${day3(start2)}
+    GROUP BY SellerID
+  ) e ON e.SellerID = s.SellerID
+  WHERE s.SellerID IN (${list2}) AND s.DateTime >= ${day3(start2)}
+    AND DATE(s.DateTime) > DATE_SUB(DATE(e.md), INTERVAL 28 DAY) AND DATE(s.DateTime) <= DATE(e.md)
+  GROUP BY s.SellerID, s.ChildAsin, DATE(s.DateTime), DATE_FORMAT(e.md, '%Y-%m-%d'),
+    CASE WHEN DATE(s.DateTime) > DATE_SUB(DATE(e.md), INTERVAL 7 DAY) THEN 1 ELSE 0 END
+) t
+GROUP BY t.seller_id, t.asin`;
+}
+var num4 = (v) => {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+function cutoffFraction(v, fallback) {
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n) || n <= 0 || n > 100) return fallback;
+  return n / 100;
+}
+var defaultRunner = (dataDirOverride) => async (sql) => {
+  const r = await runQuery(sql, [], { dataDirOverride, query_id: "portfolio-snapshot" });
+  return r.ok ? { ok: true, rows: r.rows } : { ok: false, friendly: r.friendly, message: r.message };
+};
+async function fetchWarehouse(sellerIds, today, opts = {}) {
+  const run2 = opts.runner ?? defaultRunner(opts.dataDirOverride);
+  const out2 = { ads: /* @__PURE__ */ new Map(), retail: /* @__PURE__ */ new Map(), limits: /* @__PURE__ */ new Map(), inventory: /* @__PURE__ */ new Map(), skus: /* @__PURE__ */ new Map(), skuEnd: /* @__PURE__ */ new Map(), errors: [] };
+  const start2 = addDaysIso(today, -WINDOW_DAYS);
+  const safe2 = async (sql) => {
+    try {
+      return await run2(sql);
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  const note = (family, r) => {
+    if (!r.ok) out2.errors.push({ family, message: r.friendly ?? r.message ?? "query failed" });
+  };
+  const [ads, retail, lim, inv, sku] = await Promise.all([
+    safe2(sqlAdsDaily(sellerIds, start2)),
+    safe2(sqlRetailDaily(sellerIds, start2)),
+    safe2(sqlAnomalyLimits(sellerIds)),
+    safe2(sqlInventoryLatest(sellerIds, start2)),
+    safe2(sqlSkuWindows(sellerIds, start2))
+  ]);
+  note("ads", ads);
+  if (ads.ok) {
+    for (const r of ads.rows) {
+      const id = num4(r.seller_id);
+      const m = out2.ads.get(id) ?? /* @__PURE__ */ new Map();
+      m.set(String(r.d), { spend: num4(r.spend), ad_sales: num4(r.ad_sales) });
+      out2.ads.set(id, m);
+    }
+  }
+  note("retail", retail);
+  if (retail.ok) {
+    for (const r of retail.rows) {
+      const id = num4(r.seller_id);
+      const m = out2.retail.get(id) ?? /* @__PURE__ */ new Map();
+      m.set(String(r.d), { sales: num4(r.sales), units: num4(r.units) });
+      out2.retail.set(id, m);
+    }
+  }
+  note("normal ranges", lim);
+  if (lim.ok) {
+    for (const r of lim.rows) {
+      const id = num4(r.seller_id);
+      const cur = out2.limits.get(id) ?? { sales: null, spend: null };
+      const pair = { lo: cutoffFraction(r.lo, 0.025), hi: cutoffFraction(r.hi, 0.975) };
+      if (String(r.metric) === "Sales") cur.sales = pair;
+      if (String(r.metric) === "Spend") cur.spend = pair;
+      out2.limits.set(id, cur);
+    }
+  }
+  note("inventory", inv);
+  if (inv.ok) {
+    for (const r of inv.rows) {
+      const id = num4(r.seller_id);
+      const cur = out2.inventory.get(id) ?? { snap: String(r.snap), byAsin: /* @__PURE__ */ new Map() };
+      cur.byAsin.set(String(r.asin).toUpperCase(), num4(r.fulfillable));
+      out2.inventory.set(id, cur);
+    }
+  }
+  note("products", sku);
+  if (sku.ok) {
+    for (const r of sku.rows) {
+      const id = num4(r.seller_id);
+      const list2 = out2.skus.get(id) ?? [];
+      if (r.end_d) out2.skuEnd.set(id, String(r.end_d));
+      const pv = num4(r.pv_7d);
+      list2.push({
+        asin: String(r.asin).toUpperCase(),
+        units_7d: num4(r.units_7d),
+        units_28d: num4(r.units_28d),
+        sales_28d: num4(r.sales_28d),
+        buybox_7d: pv > 0 ? Math.round(num4(r.bb_pv_7d) / pv * 1e3) / 10 : null
+      });
+      out2.skus.set(id, list2);
+    }
+  }
+  return out2;
+}
+function addDaysIso(d, n) {
+  return new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+}
+
+// src/lib/portfolio/reports.ts
+var REPORT_TYPES = {
+  suppressed: "GET_MERCHANTS_LISTINGS_FYP_REPORT",
+  health: "GET_V2_SELLER_PERFORMANCE_REPORT"
+};
+var isFailure = (x) => x.ok === false;
+var RETRYABLE = /* @__PURE__ */ new Set(["throttled", "paced", "host_unreachable"]);
+async function advanceReports(jobs, deps, opts) {
+  const started = deps.now();
+  const maxInFlight = opts.maxInFlight ?? 4;
+  const pollEvery = opts.pollIntervalMs ?? 5e3;
+  const timeLeft = () => opts.budgetMs - (deps.now() - started);
+  const save = async () => {
+    if (opts.onProgress) await opts.onProgress();
+  };
+  const open3 = (j) => j.status === "pending" || j.status === "started";
+  const fail10 = (j, kind, message) => {
+    j.status = "failed";
+    j.error_kind = kind;
+    j.error = message;
+    j.finished_at = new Date(deps.now()).toISOString();
+  };
+  const finishSuppressedEmpty = (j) => {
+    j.status = "done";
+    j.suppressed = [];
+    j.finished_at = new Date(deps.now()).toISOString();
+  };
+  let cut = false;
+  for (const j of jobs) {
+    if (j.status === "starting") {
+      fail10(j, "start_unclear", "The previous call stopped while sending this report; it waits for the next run.");
+      cut = true;
+    }
+  }
+  if (cut) await save();
+  if (deps.now() >= opts.deadlineMs) {
+    let changed = false;
+    for (const j of jobs) if (open3(j)) {
+      fail10(j, "timed_out", "The report did not finish in time for this run.");
+      changed = true;
+    }
+    if (changed) await save();
+    return jobs;
+  }
+  while (timeLeft() > 0) {
+    if (deps.now() >= opts.deadlineMs) {
+      for (const j of jobs) if (open3(j)) fail10(j, "timed_out", "The report did not finish in time for this run.");
+      await save();
+      break;
+    }
+    for (const j of jobs) {
+      if (timeLeft() <= 0) break;
+      if (j.status !== "started" || !j.run_id) continue;
+      let p;
+      try {
+        p = await deps.pollReport(j.run_id);
+      } catch {
+        continue;
+      }
+      if (isFailure(p)) {
+        if (RETRYABLE.has(p.kind)) continue;
+        if (j.kind === "suppressed" && p.kind === "report_fatal" && p.status === "CANCELLED") finishSuppressedEmpty(j);
+        else fail10(j, p.kind, p.friendly);
+        await save();
+        continue;
+      }
+      if (!p.ready) {
+        if (p.status === "CANCELLED" && j.kind === "suppressed") {
+          finishSuppressedEmpty(j);
+          await save();
+        } else if (p.status === "FATAL" || p.status === "CANCELLED") {
+          fail10(j, "report_fatal", `Amazon returned ${p.status} for this report.`);
+          await save();
+        }
+        continue;
+      }
+      let doc;
+      try {
+        doc = await deps.getReportDocument(j.run_id);
+      } catch {
+        continue;
+      }
+      if (isFailure(doc)) {
+        if (RETRYABLE.has(doc.kind)) continue;
+        fail10(j, doc.kind, doc.friendly);
+        await save();
+        continue;
+      }
+      if (!doc.ready || typeof doc.document !== "string") continue;
+      try {
+        const checkedAt = new Date(deps.now()).toISOString();
+        if (j.kind === "suppressed") j.suppressed = parseSuppressedTsv(doc.document);
+        else j.health = parseSellerPerformance(doc.document, checkedAt, j.marketplace_id ?? null);
+        j.status = "done";
+        j.finished_at = checkedAt;
+      } catch (err) {
+        fail10(j, "parse_error", err instanceof Error ? err.message : String(err));
+      }
+      await save();
+    }
+    let inFlight = jobs.filter((j) => j.status === "started").length;
+    for (const j of jobs) {
+      if (timeLeft() <= 0 || inFlight >= maxInFlight) break;
+      if (j.status !== "pending") continue;
+      if (j.retry_after && Date.parse(j.retry_after) > deps.now()) continue;
+      let r;
+      j.status = "starting";
+      await save();
+      try {
+        r = await deps.startReport({ legacySellerId: j.seller_id, reportType: REPORT_TYPES[j.kind] });
+      } catch (err) {
+        fail10(j, "start_error", err instanceof Error ? err.message : String(err));
+        await save();
+        continue;
+      }
+      if (isFailure(r)) {
+        if (r.kind === "paced") {
+          j.status = "pending";
+          j.retry_after = new Date(deps.now() + (r.retryAfterMs ?? 3e4)).toISOString();
+          await save();
+          continue;
+        }
+        fail10(j, r.kind, r.friendly);
+        if (r.kind === "throttled") {
+          for (const other of jobs) {
+            if (other !== j && other.seller_id === j.seller_id && other.status === "pending") {
+              fail10(other, "deferred_after_throttle", "Amazon was rate limiting this account; this report waits for the next run.");
+            }
+          }
+        }
+        await save();
+        continue;
+      }
+      j.status = "started";
+      j.run_id = r.runId;
+      j.started_at = new Date(deps.now()).toISOString();
+      inFlight++;
+      await save();
+    }
+    if (!jobs.some(open3)) break;
+    const wait = Math.min(pollEvery, timeLeft());
+    if (wait <= 0) break;
+    await deps.sleep(wait);
+  }
+  return jobs;
+}
+function reportsComplete(jobs) {
+  return jobs.every((j) => j.status === "done" || j.status === "failed");
+}
+var MARKETPLACE_IDS = {
+  US: "ATVPDKIKX0DER",
+  "UNITED STATES": "ATVPDKIKX0DER",
+  CA: "A2EUQ1WTGCTBG2",
+  CANADA: "A2EUQ1WTGCTBG2",
+  MX: "A1AM78C64UM0Y8",
+  MEXICO: "A1AM78C64UM0Y8",
+  BR: "A2Q3Y263D00KWC",
+  BRAZIL: "A2Q3Y263D00KWC",
+  UK: "A1F83G8C2ARO7P",
+  GB: "A1F83G8C2ARO7P",
+  "UNITED KINGDOM": "A1F83G8C2ARO7P",
+  DE: "A1PA6795UKMFR9",
+  GERMANY: "A1PA6795UKMFR9",
+  FR: "A13V1IB3VIYZZH",
+  FRANCE: "A13V1IB3VIYZZH",
+  IT: "APJ6JRA9NG5V4",
+  ITALY: "APJ6JRA9NG5V4",
+  ES: "A1RKKUPIHCS9HS",
+  SPAIN: "A1RKKUPIHCS9HS",
+  NL: "A1805IZSGTT6HS",
+  NETHERLANDS: "A1805IZSGTT6HS",
+  SE: "A2NODRKZP88ZB9",
+  SWEDEN: "A2NODRKZP88ZB9",
+  PL: "A1C3SOZRARQ6R3",
+  POLAND: "A1C3SOZRARQ6R3",
+  TR: "A33AVAJ2PDY3EV",
+  TURKEY: "A33AVAJ2PDY3EV",
+  BE: "AMEN7PMS3EDWL",
+  BELGIUM: "AMEN7PMS3EDWL",
+  IE: "A28R8C7NBKEWEA",
+  IRELAND: "A28R8C7NBKEWEA",
+  AU: "A39IBJ37TRP1C6",
+  AUSTRALIA: "A39IBJ37TRP1C6",
+  JP: "A1VC38T7YXB528",
+  JAPAN: "A1VC38T7YXB528",
+  SG: "A19VAU5U5O7RUS",
+  SINGAPORE: "A19VAU5U5O7RUS",
+  AE: "A2VIGQ35RCS4UG",
+  "UNITED ARAB EMIRATES": "A2VIGQ35RCS4UG",
+  SA: "A17E79C6D8DWNP",
+  "SAUDI ARABIA": "A17E79C6D8DWNP",
+  IN: "A21TJRUUN4KGV",
+  INDIA: "A21TJRUUN4KGV"
+};
+var marketplaceIdFor = (marketplace) => MARKETPLACE_IDS[marketplace.trim().toUpperCase()] ?? null;
+function norm2(h) {
+  return h.trim().toLowerCase().replace(/[\s_]+/g, "-");
+}
+function parseSuppressedTsv(tsv) {
+  const lines = tsv.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (lines.length === 0) return [];
+  const header = lines[0].split("	").map(norm2);
+  const find2 = (...names) => header.findIndex((h) => names.includes(h));
+  const iSku = find2("sku", "seller-sku", "merchant-sku");
+  const iAsin = find2("asin", "asin1");
+  const iReason = find2("reason", "issue-description", "alert-name", "suppression-reason", "issue");
+  const iStatus = find2("status", "listing-status");
+  if (iSku < 0) throw new Error("Suppressed listings report has no SKU column.");
+  const out2 = [];
+  for (const line of lines.slice(1)) {
+    const c = line.split("	");
+    if (iStatus >= 0 && c[iStatus] !== void 0 && !/suppress|inactive|incomplete/i.test(c[iStatus])) continue;
+    const sku = (c[iSku] ?? "").trim();
+    if (!sku) continue;
+    out2.push({
+      sku,
+      asin: iAsin >= 0 && c[iAsin] ? c[iAsin].trim().toUpperCase() : null,
+      reason: iReason >= 0 ? (c[iReason] ?? "").trim().slice(0, 300) : ""
+    });
+  }
+  return out2;
+}
+var obj2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
+var arr = (v) => Array.isArray(v) ? v : [];
+function pct2(rate) {
+  const n = typeof rate === "number" ? rate : Number(rate);
+  if (!Number.isFinite(n)) return null;
+  return `${Math.round((n <= 1 ? n * 100 : n) * 100) / 100}%`;
+}
+function parseSellerPerformance(json4, checkedAt, marketplaceId = null) {
+  const root = obj2(JSON.parse(json4));
+  if (!root) throw new Error("Seller performance report is not a JSON object.");
+  const mine = (x) => marketplaceId === null || !x || x.marketplaceId === void 0 || x.marketplaceId === marketplaceId;
+  let standing = null;
+  const statuses = arr(root.accountStatuses).map(obj2).filter((s) => s !== null);
+  const ownStatuses = statuses.some((s) => s.marketplaceId === marketplaceId) ? statuses.filter((s) => s.marketplaceId === marketplaceId) : statuses.filter(mine);
+  for (const s of ownStatuses) {
+    const st = String(s.status ?? "").toUpperCase();
+    if (st && st !== "NORMAL") standing = st.replace(/_/g, " ").toLowerCase();
+  }
+  const metrics = arr(root.performanceMetrics).map(obj2).filter((m2) => m2 !== null);
+  const exact = metrics.filter((x) => marketplaceId !== null && x.marketplaceId === marketplaceId);
+  const pool = exact.length ? exact : metrics;
+  const m = pool.find((x) => obj2(x.accountHealthRating)) ?? pool[0] ?? null;
+  const ahr = obj2(m?.accountHealthRating);
+  const raw = String(ahr?.ahrStatus ?? "").toUpperCase();
+  const status = raw === "GREAT" || raw === "GOOD" ? "GOOD" : raw === "FAIR" ? "FAIR" : raw === "AT_RISK" ? "AT_RISK" : raw === "CRITICAL" || raw === "BAD" ? "CRITICAL" : "UNKNOWN";
+  const parts = [];
+  if (raw) parts.push(`Account health rating ${raw.replace(/_/g, " ").toLowerCase()}${ahr?.ahrScore !== void 0 ? ` (score ${String(ahr.ahrScore)})` : ""}.`);
+  const odr = obj2(m?.orderDefectRate);
+  const odrRate = pct2(obj2(odr?.afn)?.rate ?? obj2(odr?.mfn)?.rate ?? odr?.rate);
+  if (odrRate) parts.push(`Order defect rate ${odrRate}.`);
+  const lsr = pct2(obj2(m?.lateShipmentRate)?.rate);
+  if (lsr) parts.push(`Late shipment rate ${lsr}.`);
+  if (standing) parts.push(`Account standing: ${standing}.`);
+  if (!parts.length) parts.push("Amazon returned no account health rating for this account.");
+  return { status, standing_issue: standing, summary: parts.join(" "), checked_at: checkedAt };
+}
+
+// src/lib/portfolio/timeline-events.ts
+var MAX_ATTEMPTS = 3;
+var NOT_RETRYABLE = /* @__PURE__ */ new Set(["insufficient_scope", "bad_params", "reserved_kind", "too_large", "not_found"]);
+function trackKey(brand, seller, marketplace, asin, kind, start2) {
+  return `${brand}:${seller}:${marketplace}:${asin}:${kind}:${start2}`;
+}
+function planTransitions(open3, inputs) {
+  const plan = { opens: [], closes: [], updates: [] };
+  const live = Object.values(open3).filter((t) => t.end === null);
+  const openFor = (seller, asin, kind) => live.find((t) => t.seller_id === seller && t.asin === asin && t.kind === kind);
+  const observe = (t, present, day4) => {
+    if (present) {
+      if (t.back_since) plan.updates.push({ ...t, back_since: null });
+      return;
+    }
+    if (!t.back_since) plan.updates.push({ ...t, back_since: day4 });
+    else if (t.back_since !== day4) plan.closes.push({ ...t, end: t.back_since });
+  };
+  for (const inp of inputs) {
+    const base2 = { brand_slug: inp.brand_slug, seller_id: inp.seller_id, account_name: inp.account_name, marketplace: inp.marketplace };
+    if (inp.inventory) {
+      const { snap, byAsin } = inp.inventory;
+      for (const asin of inp.top_asins) {
+        if (byAsin.get(asin) === 0 && !openFor(inp.seller_id, asin, "stockout")) {
+          plan.opens.push({ ...base2, key: trackKey(inp.brand_slug, inp.seller_id, inp.marketplace, asin, "stockout", snap), kind: "stockout", asin, start: snap, end: null, posted: false, attempts: 0 });
+        }
+      }
+      for (const t of live) {
+        if (t.kind !== "stockout" || t.seller_id !== inp.seller_id) continue;
+        const units = byAsin.get(t.asin);
+        if (units === void 0) continue;
+        observe(t, units === 0, snap);
+      }
+    }
+    if (inp.suppressed) {
+      const day4 = inp.suppressed.checked_at.slice(0, 10);
+      const now = /* @__PURE__ */ new Map();
+      for (const r of inp.suppressed.rows) if (r.asin) now.set(r.asin.toUpperCase(), r);
+      for (const asin of inp.top_asins) {
+        const row = now.get(asin);
+        if (row && !openFor(inp.seller_id, asin, "suppressed")) {
+          plan.opens.push({ ...base2, key: trackKey(inp.brand_slug, inp.seller_id, inp.marketplace, asin, "suppressed", day4), kind: "suppressed", asin, start: day4, end: null, posted: false, attempts: 0, reason: row.reason.slice(0, 160) });
+        }
+      }
+      for (const t of live) {
+        if (t.kind !== "suppressed" || t.seller_id !== inp.seller_id) continue;
+        observe(t, now.has(t.asin), day4);
+      }
+    }
+  }
+  return plan;
+}
+function stageTransitions(open3, plan) {
+  const next = { ...open3 };
+  for (const t of plan.updates) next[t.key] = t;
+  for (const t of plan.closes) next[t.key] = t;
+  for (const t of plan.opens) next[t.key] = t;
+  return next;
+}
+function eventFor(t, runId) {
+  const where2 = `${t.account_name} ${t.marketplace}`.trim();
+  const stock = t.kind === "stockout";
+  return {
+    brand_slug: t.brand_slug,
+    family: "structural",
+    kind: stock ? "structural.stockout" : "structural.listing_suppressed",
+    category: stock ? "stockout" : "other",
+    source: "system",
+    ts: `${t.start}T00:00:00Z`,
+    ...t.end ? { end_ts: `${t.end}T00:00:00Z` } : {},
+    affects: [`asin:${t.asin}`, `marketplace:${t.marketplace}`],
+    tags: stock ? ["portfolio-dashboard"] : ["portfolio-dashboard", "suppressed-listing"],
+    interpretation: stock ? `${t.asin}, one of the account's top sellers, was out of stock in FBA at ${where2}.` : `${t.asin}, one of the account's top sellers, was suppressed at ${where2}${t.reason ? `: ${t.reason}` : ""}.`,
+    evidence: {
+      skill: "mx-portfolio-dashboard",
+      data: stock ? "FBA inventory snapshot (fulfillable units)" : "Amazon suppressed listings report",
+      start_is: "the first day the dashboard saw it (it may have started earlier)",
+      snapshot_start: t.start,
+      seller_id: t.seller_id,
+      run_id: runId
+    },
+    skill_id: "mx-portfolio-dashboard",
+    idempotency_key: t.key
+  };
+}
+function closeFor(t, runId) {
+  return {
+    end_ts: `${t.end}T00:00:00Z`,
+    note: t.kind === "stockout" ? "Back in stock (portfolio dashboard)." : "No longer suppressed (portfolio dashboard).",
+    evidence: { skill: "mx-portfolio-dashboard", snapshot_end: t.end, run_id: runId }
+  };
+}
+async function flushTransitions(staged, deps, runId, opts) {
+  const next = { ...staged };
+  let posted = 0;
+  let failed3 = 0;
+  let calls = 0;
+  let stopped = false;
+  const canCall = () => {
+    if (deps.now() >= opts.deadlineMs || calls >= opts.maxCalls) {
+      stopped = true;
+      return false;
+    }
+    calls++;
+    return true;
+  };
+  const failKind = (r) => r && !r.ok ? String(r.kind ?? "unknown") : "thrown";
+  const miss = (t, kind, dropWhenGivenUp) => {
+    failed3++;
+    const attempts = (t.attempts ?? 0) + 1;
+    const giveUp = NOT_RETRYABLE.has(kind) || attempts >= MAX_ATTEMPTS;
+    if (giveUp && dropWhenGivenUp) delete next[t.key];
+    else next[t.key] = { ...t, attempts, gave_up: giveUp || t.gave_up };
+    if (kind === "host_unreachable") stopped = true;
+  };
+  const tryPost = async (input) => {
+    try {
+      return await deps.post(input);
+    } catch {
+      return null;
+    }
+  };
+  const tryClose = async (id, input) => {
+    try {
+      return await deps.corroborate(id, input);
+    } catch {
+      return null;
+    }
+  };
+  const tracks = Object.values(staged);
+  const closes = tracks.filter((t) => t.end !== null);
+  const opens = tracks.filter((t) => t.end === null && !t.posted && !t.gave_up);
+  for (const t of closes) {
+    if (stopped) break;
+    if (!t.posted) {
+      if (t.gave_up) {
+        delete next[t.key];
+        continue;
+      }
+      if (!canCall()) break;
+      const r = await tryPost(eventFor(t, runId));
+      if (r && r.ok && r.duplicate) {
+        if (!canCall()) {
+          next[t.key] = { ...t, posted: true, event_id: r.id };
+          break;
+        }
+        const c2 = await tryClose(r.id, closeFor(t, runId));
+        if (c2 && c2.ok) {
+          delete next[t.key];
+          posted++;
+        } else miss({ ...t, posted: true, event_id: r.id }, failKind(c2), true);
+      } else if (r && r.ok) {
+        delete next[t.key];
+        posted++;
+      } else miss(t, failKind(r), true);
+      continue;
+    }
+    let id = t.event_id ?? null;
+    if (!id) {
+      if (!canCall()) break;
+      const r = await tryPost(eventFor({ ...t, end: null }, runId));
+      if (!r || !r.ok) {
+        miss(t, failKind(r), true);
+        continue;
+      }
+      id = r.id;
+    }
+    if (!canCall()) break;
+    const c = await tryClose(id, closeFor(t, runId));
+    if (c && c.ok) {
+      delete next[t.key];
+      posted++;
+    } else miss({ ...t, event_id: id }, failKind(c), true);
+  }
+  for (const t of opens) {
+    if (stopped || !canCall()) break;
+    const r = await tryPost(eventFor(t, runId));
+    if (r && r.ok) {
+      next[t.key] = { ...t, posted: true, event_id: r.id, attempts: 0 };
+      posted++;
+    } else miss(t, failKind(r), false);
+  }
+  return { open: next, posted, failed: failed3, stopped };
+}
+
+// src/lib/portfolio/rules.ts
+var RULE_IDS = [
+  "data_stopped",
+  "sales_drop",
+  "spend_spike",
+  "acos",
+  "tacos",
+  "low_cover",
+  "buybox",
+  "slow_mover",
+  "suppressed",
+  "account_health"
+];
+var RULE_TEXT = {
+  data_stopped: { name: "Data stopped", description: "Ads, retail or inventory data has not arrived on time, or retail data is not switched on." },
+  sales_drop: { name: "Sales drop", description: "Daily sales fell below the account\u2019s normal range." },
+  spend_spike: { name: "Ad spend spike", description: "Daily ad spend rose above the account\u2019s normal range." },
+  acos: { name: "ACoS over target", description: "Last 7 days of ACoS is above the target." },
+  tacos: { name: "TACoS over goal", description: "Last 7 days of TACoS is above the goal." },
+  low_cover: { name: "Low inventory", description: "A top seller is out of stock or has few days of FBA cover left." },
+  buybox: { name: "Buy Box share low", description: "A top seller\u2019s Buy Box share in the last 7 days is under the floor." },
+  slow_mover: { name: "Slow mover", description: "A top seller\u2019s units in the last 7 days fell well below its rate in the 3 weeks before." },
+  suppressed: { name: "Suppressed listing", description: "A top seller\u2019s listing is suppressed. Act today when it is one of the two best sellers." },
+  account_health: { name: "Account health", description: "Amazon rates the account\u2019s health below good, or the account is not in normal standing." }
+};
+var DEFAULT_CONFIG = {
+  acos_target: null,
+  acos_target_source: null,
+  tacos_goal: null,
+  cover_watch_days: 21,
+  cover_act_days: 7,
+  top_skus: 10,
+  buybox_floor: 90,
+  slow_mover_drop: 40,
+  rules_off: [],
+  ignored_asins: []
+};
+var STALE_DAYS = { ads: 2, retail: 4, inventory: 2 };
+var SLOW_MOVER_MIN_UNITS_28D = 14;
+function dayNumber(d) {
+  return Math.floor(Date.parse(`${d}T00:00:00Z`) / 864e5);
+}
+function daysBetween2(from, to) {
+  return dayNumber(to) - dayNumber(from);
+}
+function addDays2(d, n) {
+  return new Date((dayNumber(d) + n) * 864e5).toISOString().slice(0, 10);
+}
+function round(n, places = 2) {
+  const f = 10 ** places;
+  return Math.round(n * f) / f;
+}
+function percentile(sorted, p) {
+  if (sorted.length === 0) return NaN;
+  const pos = (sorted.length - 1) * Math.min(Math.max(p, 0), 1);
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+var MIN_RANGE_DAYS = 14;
+function normalRange(values, limits, daysWithData = values.length) {
+  if (values.length === 0 || daysWithData < MIN_RANGE_DAYS) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const lo = percentile(sorted, limits?.lo ?? 0.025);
+  const hi = percentile(sorted, limits?.hi ?? 0.975);
+  return { lo: round(lo), hi: round(hi) };
+}
+function windowValues(daily, endInclusive, days3) {
+  const out2 = [];
+  for (let i = days3 - 1; i >= 0; i--) {
+    out2.push(daily.get(addDays2(endInclusive, -i)) ?? 0);
+  }
+  return out2;
+}
+function daysPresent(daily, endInclusive, days3) {
+  let n = 0;
+  for (let i = 0; i < days3; i++) if (daily.has(addDays2(endInclusive, -i))) n++;
+  return n;
+}
+function sumWindow(daily, endInclusive, days3) {
+  return windowValues(daily, endInclusive, days3).reduce((a, b) => a + b, 0);
+}
+function where(a) {
+  return `${a.account_name} ${a.marketplace}`.trim();
+}
+function listAsins(skus, max = 3) {
+  const shown = skus.slice(0, max).map((s) => s.asin);
+  const more = skus.length - shown.length;
+  return more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");
+}
+function plural2(n, one, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+function rankTopSkus(skus, cfg) {
+  const ignored = new Set(cfg.ignored_asins.map((x) => x.trim().toUpperCase()));
+  return [...skus].filter((s) => !ignored.has(s.asin.toUpperCase()) && s.units_28d > 0).sort((x, y) => y.sales_28d - x.sales_28d || x.asin.localeCompare(y.asin)).slice(0, Math.max(1, cfg.top_skus));
+}
+function evaluateAccount(a, cfg, today) {
+  const fmtMoney2 = (n) => money3(n, currencyFor(a.marketplace));
+  const off = new Set(cfg.rules_off);
+  const alerts = [];
+  const add = (rule, severity2, title, detail, prompt, money4 = null, basis = null, key = "") => {
+    if (off.has(rule)) return;
+    alerts.push({
+      id: `${a.seller_id}:${rule}${key ? `:${key}` : ""}`,
+      seller_id: a.seller_id,
+      brand_slug: a.brand_slug,
+      account_name: a.account_name,
+      marketplace: a.marketplace,
+      rule,
+      severity: severity2,
+      title,
+      detail,
+      money_at_stake: money4 !== null && Number.isFinite(money4) && money4 > 0 ? round(money4, 0) : null,
+      money_basis: money4 !== null && money4 > 0 ? basis : null,
+      explained_by: null,
+      prompt
+    });
+  };
+  const isSeller = a.account_type === "SC";
+  const stale = {
+    ads: a.ads_active && (a.through.ads === null || daysBetween2(a.through.ads, today) > STALE_DAYS.ads),
+    retail: isSeller && a.retail_active && (a.through.retail === null || daysBetween2(a.through.retail, today) > STALE_DAYS.retail),
+    inventory: a.retail_active && isSeller && a.through.inventory !== null && daysBetween2(a.through.inventory, today) > STALE_DAYS.inventory
+  };
+  if (stale.ads || stale.retail) {
+    const fams = [stale.ads ? "ads" : "", stale.retail ? "retail" : ""].filter(Boolean).join(" and ");
+    const last = [stale.ads ? `ads ${a.through.ads ?? "none in the last 45 days"}` : "", stale.retail ? `retail ${a.through.retail ?? "none in the last 45 days"}` : ""].filter(Boolean).join(", ");
+    add(
+      "data_stopped",
+      2,
+      `Data stopped: ${fams}`,
+      `No new ${fams} data has arrived on time (last day: ${last}). Amazon access may have expired, or the marketplace has no activity.`,
+      `Using MixShift, check why ${where(a)} stopped getting ${fams} data and how to reconnect it.`,
+      null,
+      null,
+      "feed"
+    );
+  } else if (stale.inventory) {
+    add(
+      "data_stopped",
+      1,
+      "Inventory data is late",
+      `The latest FBA inventory snapshot is from ${a.through.inventory}.`,
+      `Using MixShift, check why ${where(a)} FBA inventory data is late.`,
+      null,
+      null,
+      "inventory"
+    );
+  }
+  if (a.ads_active && !a.retail_active && isSeller) {
+    add(
+      "data_stopped",
+      1,
+      "Retail data is not switched on",
+      "Ads data is coming in but retail data is not activated, so sales, inventory, Buy Box and TACoS are missing for this account.",
+      `Using MixShift, explain how to activate retail data for ${where(a)}.`,
+      null,
+      null,
+      "retail_off"
+    );
+  }
+  const sales = /* @__PURE__ */ new Map();
+  for (const [d, v] of a.retail_daily) sales.set(d, v.sales);
+  const spend = /* @__PURE__ */ new Map();
+  const adSales = /* @__PURE__ */ new Map();
+  for (const [d, v] of a.ads_daily) {
+    spend.set(d, v.spend);
+    adSales.set(d, v.ad_sales);
+  }
+  let salesNormal = null;
+  let salesVsNormal = null;
+  if (a.through.retail && !stale.retail) {
+    const cap2 = addDays2(today, -2);
+    const end = a.through.retail > cap2 ? cap2 : a.through.retail;
+    salesNormal = normalRange(windowValues(sales, addDays2(end, -1), 30), a.limits.sales, daysPresent(sales, addDays2(end, -1), 30));
+    if (salesNormal) {
+      const latest = sales.get(end) ?? 0;
+      salesVsNormal = latest < salesNormal.lo ? "below" : latest > salesNormal.hi ? "above" : "within";
+      if (salesVsNormal === "below") {
+        const last3 = windowValues(sales, end, 3);
+        const lowDays = last3.filter((v) => v < salesNormal.lo).length;
+        const median = percentile([...windowValues(sales, addDays2(end, -1), 30)].sort((x, y) => x - y), 0.5);
+        add(
+          "sales_drop",
+          lowDays >= 2 ? 2 : 1,
+          `Sales below normal on ${end}`,
+          `Sales were ${fmtMoney2(latest)} against a normal range of ${fmtMoney2(salesNormal.lo)} to ${fmtMoney2(salesNormal.hi)}${lowDays >= 2 ? `, and ${lowDays} of the last 3 days were below it` : ""}.`,
+          `Using MixShift, explain why ${where(a)} sales fell below the normal range on ${end}, by ASIN and by ad campaign.`,
+          median - latest,
+          "below a normal day"
+        );
+      }
+    }
+  }
+  let spendNormal = null;
+  if (a.through.ads && !stale.ads) {
+    const end = a.through.ads;
+    spendNormal = normalRange(windowValues(spend, addDays2(end, -1), 30), a.limits.spend, daysPresent(spend, addDays2(end, -1), 30));
+    const latest = spend.get(end) ?? 0;
+    if (spendNormal && latest > spendNormal.hi) {
+      const last3 = windowValues(spend, end, 3);
+      const highDays = last3.filter((v) => v > spendNormal.hi).length;
+      add(
+        "spend_spike",
+        highDays >= 2 ? 2 : 1,
+        `Ad spend above normal on ${end}`,
+        `Ad spend was ${fmtMoney2(latest)} against a normal range of ${fmtMoney2(spendNormal.lo)} to ${fmtMoney2(spendNormal.hi)}${highDays >= 2 ? `, and ${highDays} of the last 3 days were above it` : ""}.`,
+        `Using MixShift, show which campaigns drove the ad spend increase on ${where(a)} on ${end}.`,
+        latest - spendNormal.hi,
+        "above the normal range"
+      );
+    }
+  }
+  let spend7 = null;
+  let adSales7 = null;
+  let acos7 = null;
+  if (a.through.ads) {
+    spend7 = round(sumWindow(spend, a.through.ads, 7));
+    adSales7 = round(sumWindow(adSales, a.through.ads, 7));
+    acos7 = adSales7 > 0 ? round(spend7 / adSales7 * 100, 1) : null;
+  }
+  const target = cfg.acos_target;
+  const placeholder = cfg.acos_target_source === "default";
+  if (target !== null && acos7 !== null && spend7 !== null && adSales7 !== null && acos7 > target && !stale.ads) {
+    const over = acos7 - target;
+    add(
+      "acos",
+      over > 10 && !placeholder ? 2 : 1,
+      `ACoS ${acos7}% vs ${target}% target`,
+      `Over the last 7 days ACoS was ${acos7}%, ${round(over, 1)} points over the ${placeholder ? "placeholder " : ""}target of ${target}%.${placeholder ? " Confirm the real target with Claude to sharpen this alert." : ""}`,
+      `Using MixShift, find the campaigns and keywords driving ACoS above ${target}% on ${where(a)} over the last 7 days and suggest bid changes.`,
+      spend7 - adSales7 * (target / 100),
+      "ad spend above target, last 7 days"
+    );
+  }
+  let tacos7 = null;
+  let sales7 = null;
+  let salesPrev7 = null;
+  const retailCap = addDays2(today, -2);
+  const retailEnd = a.through.retail === null ? null : a.through.retail > retailCap ? retailCap : a.through.retail;
+  if (retailEnd) {
+    sales7 = round(sumWindow(sales, retailEnd, 7));
+    salesPrev7 = round(sumWindow(sales, addDays2(retailEnd, -7), 7));
+  }
+  if (a.through.ads && retailEnd) {
+    const end = daysBetween2(a.through.ads, retailEnd) < 0 ? retailEnd : a.through.ads;
+    const s = sumWindow(sales, end, 7);
+    const sp = sumWindow(spend, end, 7);
+    tacos7 = s > 0 ? round(sp / s * 100, 1) : null;
+    const goal = cfg.tacos_goal;
+    if (goal !== null && tacos7 !== null && tacos7 > goal && !stale.ads && !stale.retail) {
+      add(
+        "tacos",
+        tacos7 - goal > 5 ? 2 : 1,
+        `TACoS ${tacos7}% vs ${goal}% goal`,
+        `Over the 7 days to ${end}, ad spend was ${tacos7}% of total sales, ${round(tacos7 - goal, 1)} points over the goal of ${goal}%.`,
+        `Using MixShift, explain why TACoS is above ${goal}% on ${where(a)} over the last 7 days, split by ad spend and total sales.`,
+        sp - s * (goal / 100),
+        "ad spend above goal, last 7 days"
+      );
+    }
+  }
+  const top = rankTopSkus(a.skus, cfg);
+  const rank2 = new Map(top.map((s, i) => [s.asin.toUpperCase(), i]));
+  const daily = (s) => s.sales_28d / 28;
+  const coverOf = (s) => {
+    if (s.fulfillable === null) return null;
+    const rate = s.units_28d / 28;
+    if (rate <= 0) return null;
+    return round(s.fulfillable / rate, 1);
+  };
+  const topSkus = top.map((s) => ({
+    asin: s.asin,
+    units_7d: s.units_7d,
+    units_rate_28d: round(s.units_28d / 28, 2),
+    sales_28d: round(s.sales_28d),
+    fulfillable: s.fulfillable,
+    cover_days: coverOf(s),
+    buybox_pct: s.buybox_7d
+  }));
+  const productsFresh = isSeller && a.retail_active && !stale.retail && (a.through.products == null || daysBetween2(a.through.products, today) <= STALE_DAYS.retail);
+  let outOfStockN = 0;
+  let coverMin = null;
+  if (productsFresh && a.through.inventory !== null && !stale.inventory) {
+    const oos = top.filter((s) => s.fulfillable === 0);
+    const low = top.filter((s) => {
+      const c = coverOf(s);
+      return s.fulfillable !== null && s.fulfillable > 0 && c !== null && c < cfg.cover_watch_days;
+    });
+    outOfStockN = oos.length;
+    for (const s of top) {
+      const c = s.fulfillable === 0 ? 0 : coverOf(s);
+      if (c !== null) coverMin = coverMin === null ? c : Math.min(coverMin, c);
+    }
+    const critical = low.filter((s) => (coverOf(s) ?? Infinity) < cfg.cover_act_days);
+    if (oos.length > 0 || low.length > 0) {
+      const act = oos.length > 0 || critical.length > 0;
+      const parts = [];
+      if (oos.length) parts.push(`${plural2(oos.length, "top seller")} out of stock (${listAsins(oos)})`);
+      if (low.length) {
+        const lows = [...low].sort((x, y) => (coverOf(x) ?? 0) - (coverOf(y) ?? 0));
+        parts.push(`${plural2(low.length, "top seller")} under ${cfg.cover_watch_days} days of cover (${lows.slice(0, 3).map((s) => `${s.asin} ${coverOf(s)} days`).join(", ")}${lows.length > 3 ? ` and ${lows.length - 3} more` : ""})`);
+      }
+      const atRisk = [...oos, ...critical];
+      add(
+        "low_cover",
+        act ? 2 : 1,
+        oos.length ? `Out of stock: ${plural2(oos.length, "top seller")}` : `Low cover: ${plural2(low.length, "top seller")}`,
+        `${parts.join("; ")}. Cover is FBA fulfillable units over the last 28 days' daily unit rate.`,
+        `Using MixShift, check FBA inventory and inbound shipments for ${listAsins([...oos, ...low])} on ${where(a)} and estimate when each runs out.`,
+        atRisk.reduce((acc, s) => acc + daily(s) * 7, 0),
+        "a week of sales"
+      );
+    }
+  }
+  let buyboxLowN = 0;
+  if (productsFresh) {
+    const lowBb = top.filter((s) => s.buybox_7d !== null && s.buybox_7d < cfg.buybox_floor);
+    buyboxLowN = lowBb.length;
+    if (lowBb.length) {
+      add(
+        "buybox",
+        1,
+        `Buy Box share under ${cfg.buybox_floor}% on ${plural2(lowBb.length, "top seller")}`,
+        `Last 7 days: ${lowBb.slice(0, 3).map((s) => `${s.asin} ${s.buybox_7d}%`).join(", ")}${lowBb.length > 3 ? ` and ${lowBb.length - 3} more` : ""}. Shoppers who click Add to Cart may be buying from another seller.`,
+        `Using MixShift, check who holds the featured offer on ${listAsins(lowBb)} on ${where(a)} and at what price compared with ours.`,
+        lowBb.reduce((acc, s) => acc + daily(s) * 7 * (1 - (s.buybox_7d ?? 100) / 100), 0),
+        "a week of sales without the Buy Box"
+      );
+    }
+  }
+  if (productsFresh) {
+    const slow = top.filter((s) => {
+      if (s.fulfillable === 0) return false;
+      if (s.units_28d < SLOW_MOVER_MIN_UNITS_28D) return false;
+      const prevRate = (s.units_28d - s.units_7d) / 21;
+      const rate7 = s.units_7d / 7;
+      return prevRate > 0 && rate7 < prevRate * (1 - cfg.slow_mover_drop / 100);
+    });
+    if (slow.length) {
+      add(
+        "slow_mover",
+        1,
+        `Slow mover: ${plural2(slow.length, "top seller")}`,
+        `${slow.slice(0, 3).map((s) => `${s.asin} sold ${s.units_7d} units in 7 days vs about ${round((s.units_28d - s.units_7d) / 21 * 7, 0)} the weeks before`).join("; ")}${slow.length > 3 ? `; and ${slow.length - 3} more` : ""}.`,
+        `Using MixShift, explain why sales of ${listAsins(slow)} on ${where(a)} slowed in the last 7 days: traffic, conversion, price and ads.`,
+        slow.reduce((acc, s) => {
+          const price = s.units_28d > 0 ? s.sales_28d / s.units_28d : 0;
+          const prevRate = (s.units_28d - s.units_7d) / 21;
+          return acc + Math.max(0, prevRate * 7 - s.units_7d) * price;
+        }, 0),
+        "a week of sales at the earlier rate"
+      );
+    }
+  }
+  let suppressedN = null;
+  if (isSeller && a.suppressed !== null) {
+    suppressedN = a.suppressed.length;
+    const hits = a.suppressed.filter((r) => r.asin !== null && rank2.has(r.asin.toUpperCase())).sort((x, y) => (rank2.get(x.asin.toUpperCase()) ?? 99) - (rank2.get(y.asin.toUpperCase()) ?? 99));
+    if (hits.length) {
+      const best = rank2.get(hits[0].asin.toUpperCase()) ?? 99;
+      const money4 = hits.reduce((acc, r) => {
+        const s = top.find((t) => t.asin.toUpperCase() === r.asin.toUpperCase());
+        return acc + (s ? daily(s) * 7 : 0);
+      }, 0);
+      add(
+        "suppressed",
+        best <= 1 ? 2 : 1,
+        `${hits.length === 1 ? "Top seller" : plural2(hits.length, "top seller")} suppressed`,
+        `${hits.slice(0, 3).map((r) => `${r.sku}${r.asin ? ` (${r.asin})` : ""}: ${r.reason || "reason not given"}`).join("; ")}${hits.length > 3 ? `; and ${hits.length - 3} more` : ""}. Suppressed listings are hidden from search.`,
+        `Using MixShift, show why the ${where(a)} listings ${hits.slice(0, 3).map((r) => r.sku).join(", ")} are suppressed and what to fix on each.`,
+        money4,
+        "a week of sales"
+      );
+    }
+  }
+  if (isSeller && a.health) {
+    const h = a.health;
+    const act = h.status === "AT_RISK" || h.status === "CRITICAL" || h.standing_issue !== null;
+    const watch = h.status === "FAIR";
+    if (act || watch) {
+      add(
+        "account_health",
+        act ? 2 : 1,
+        h.standing_issue ? `Account standing: ${h.standing_issue}` : `Account health ${h.status.replace("_", " ").toLowerCase()}`,
+        h.summary,
+        `Using MixShift, review the account health issues on ${where(a)} and what to fix first.`
+      );
+    }
+  }
+  if (a.active_events.length) {
+    const label2 = a.active_events[0];
+    for (const al of alerts) {
+      if (al.rule === "sales_drop" || al.rule === "spend_spike" || al.rule === "acos" || al.rule === "tacos") {
+        al.explained_by = { label: label2 };
+        if (al.severity === 2) al.severity = 1;
+      }
+    }
+  }
+  alerts.sort((x, y) => y.severity - x.severity || (y.money_at_stake ?? 0) - (x.money_at_stake ?? 0) || x.id.localeCompare(y.id));
+  const severity = alerts.reduce((m, al) => al.severity > m ? al.severity : m, 0);
+  return {
+    severity,
+    alerts,
+    stale,
+    normal: { sales: salesNormal, spend: spendNormal },
+    top_skus: topSkus,
+    kpis: {
+      sales_7d: sales7,
+      sales_prev_7d: salesPrev7,
+      sales_vs_normal: salesVsNormal,
+      spend_7d: spend7,
+      ad_sales_7d: adSales7,
+      acos_7d: acos7,
+      acos_target: target,
+      acos_target_source: cfg.acos_target_source,
+      tacos_7d: tacos7,
+      cover_days_min: coverMin,
+      out_of_stock_n: outOfStockN,
+      suppressed_n: suppressedN,
+      buybox_low_n: buyboxLowN
+    }
+  };
+}
+function markActedOn(alert, actions) {
+  const opened = Date.parse(`${alert.opened_on}T00:00:00Z`);
+  const hit = actions.find((e) => Date.parse(e.ts) >= opened);
+  return hit ? { ts: hit.ts, actor: hit.actor, summary: hit.summary } : null;
+}
+var CURRENCY = {
+  US: "USD",
+  "UNITED STATES": "USD",
+  CA: "CAD",
+  CANADA: "CAD",
+  MX: "MXN",
+  MEXICO: "MXN",
+  BR: "BRL",
+  BRAZIL: "BRL",
+  UK: "GBP",
+  GB: "GBP",
+  "UNITED KINGDOM": "GBP",
+  DE: "EUR",
+  GERMANY: "EUR",
+  FR: "EUR",
+  FRANCE: "EUR",
+  IT: "EUR",
+  ITALY: "EUR",
+  ES: "EUR",
+  SPAIN: "EUR",
+  NL: "EUR",
+  NETHERLANDS: "EUR",
+  BE: "EUR",
+  BELGIUM: "EUR",
+  IE: "EUR",
+  IRELAND: "EUR",
+  SE: "SEK",
+  SWEDEN: "SEK",
+  PL: "PLN",
+  POLAND: "PLN",
+  TR: "TRY",
+  TURKEY: "TRY",
+  AU: "AUD",
+  AUSTRALIA: "AUD",
+  JP: "JPY",
+  JAPAN: "JPY",
+  SG: "SGD",
+  SINGAPORE: "SGD",
+  AE: "AED",
+  "UNITED ARAB EMIRATES": "AED",
+  SA: "SAR",
+  "SAUDI ARABIA": "SAR",
+  IN: "INR",
+  INDIA: "INR"
+};
+var currencyFor = (marketplace) => CURRENCY[marketplace.trim().toUpperCase()] ?? "USD";
+function money3(n, currency) {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
+  } catch {
+    return `${Math.round(n).toLocaleString("en-US")} ${currency}`;
+  }
+}
+
+// src/lib/portfolio/snapshot.ts
+var TIMELINE_POST_TIMEOUT_MS = 8e3;
+var TIMELINE_MAX_CALLS = 30;
+var SKILL_ID = "mx-portfolio-dashboard";
+var REPORT_DEADLINE_MS = 20 * 6e4;
+var ASSEMBLE_RESERVE_MS = 2e4;
+function boardAccounts(brands, retired, only) {
+  const out2 = /* @__PURE__ */ new Map();
+  for (const b of [...brands].sort((x, y) => x.slug.localeCompare(y.slug))) {
+    if (only && !only.has(b.slug)) continue;
+    const r = retired.get(b.slug);
+    if (r === "all") continue;
+    for (const a of b.accounts) {
+      if (!(a.ads_active || a.retail_active)) continue;
+      if (a.account_type !== "SC" && a.account_type !== "VC") continue;
+      if (r && r.has(a.seller_id)) continue;
+      if (out2.has(a.seller_id)) continue;
+      out2.set(a.seller_id, {
+        seller_id: a.seller_id,
+        brand_slug: b.slug,
+        brand_name: b.display_name,
+        account_name: a.merchant_alias || a.seller_name,
+        marketplace: a.marketplace ?? "",
+        account_type: a.account_type,
+        ads_active: Boolean(a.ads_active),
+        retail_active: Boolean(a.retail_active)
+      });
+    }
+  }
+  return [...out2.values()];
+}
+async function readContextFacts(slug, dataDir) {
+  try {
+    const doc = (0, import_yaml32.parse)(await readFile59(contextPath(slug, dataDir), "utf-8"));
+    const accounts = Array.isArray(doc?.accounts) ? doc.accounts : [];
+    const retiredSellers = new Set(
+      accounts.filter((a) => a?.status === "retired").map((a) => Number(a.seller_id)).filter(Number.isInteger)
+    );
+    return {
+      acosPlaceholder: doc?.management?.acos_target_source === "default",
+      retiredSellers,
+      allRetired: accounts.length > 0 && accounts.every((a) => a?.status === "retired")
+    };
+  } catch {
+    return { acosPlaceholder: false, retiredSellers: /* @__PURE__ */ new Set(), allRetired: false };
+  }
+}
+var num5 = (v, fallback) => {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+var numOrNull3 = (v) => {
+  if (v === null || v === void 0 || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+function configFromEffective(eff, acosSource) {
+  const rulesOff = String(eff.rules_off ?? "").split(/[,\s]+/).map((s) => s.trim()).filter((s) => RULE_IDS.includes(s));
+  const ignored = Array.isArray(eff.ignored_asins) ? eff.ignored_asins.map(String) : [];
+  const acos = numOrNull3(eff.acos_target);
+  return {
+    acos_target: acos,
+    acos_target_source: acos === null ? null : acosSource,
+    tacos_goal: numOrNull3(eff.tacos_goal),
+    cover_watch_days: num5(eff.cover_watch_days, DEFAULT_CONFIG.cover_watch_days),
+    cover_act_days: num5(eff.cover_act_days, DEFAULT_CONFIG.cover_act_days),
+    top_skus: Math.max(1, Math.min(50, Math.round(num5(eff.top_skus, DEFAULT_CONFIG.top_skus)))),
+    buybox_floor: num5(eff.buybox_floor, DEFAULT_CONFIG.buybox_floor),
+    slow_mover_drop: num5(eff.slow_mover_drop, DEFAULT_CONFIG.slow_mover_drop),
+    rules_off: rulesOff,
+    ignored_asins: ignored
+  };
+}
+async function brandConfig(slug, name, facts, dataDir) {
+  const examples = [
+    `Using MixShift, set the low inventory alert for ${name} to 30 days of cover.`,
+    `Using MixShift, turn off Buy Box alerts for ${name}.`,
+    `Using MixShift, ignore these discontinued ASINs for ${name}: <ASINs>.`
+  ];
+  try {
+    const manifest = extractCalibration(await loadSkillManifest(SKILL_ID));
+    if (!manifest) throw new Error("skill manifest has no calibration block");
+    const payload = await prepareConfirmation({ brandSlug: slug, brandName: name, skillId: SKILL_ID, manifest, dataDirOverride: dataDir });
+    const applied = await applyConfirmation(payload, { action: "confirm" }, { dataDirOverride: dataDir });
+    if (applied.status !== "ok") throw new Error(`the saved rules need attention (${applied.status})`);
+    const eff = applied.effective_config ?? {};
+    const acosEntry = payload.fields.find((f) => f.field.id === "acos_target");
+    const acosSource = acosEntry?.source === "stored" ? "config" : acosEntry?.source === "seed" ? facts.acosPlaceholder ? "default" : "context" : null;
+    const rules = {
+      brand_slug: slug,
+      brand_name: name,
+      fields: payload.fields.map((f) => ({
+        id: f.field.id,
+        label: f.field.label ?? f.field.id,
+        value: f.display || "not set",
+        source: f.source === "stored" ? "set" : f.source === "seed" ? "brand context" : "default",
+        set_by: null,
+        set_at: null
+      })),
+      change_prompt_examples: examples
+    };
+    return { config: configFromEffective(eff, acosSource), rules };
+  } catch (err) {
+    return {
+      config: { ...DEFAULT_CONFIG },
+      rules: { brand_slug: slug, brand_name: name, fields: [], change_prompt_examples: examples },
+      warning: `${name}: rules fell back to defaults (${err instanceof Error ? err.message : String(err)}).`
+    };
+  }
+}
+async function fetchAssignments(dataDir, fetchImpl = fetch) {
+  const { credentials } = await loadCredentials(dataDir);
+  const base2 = credentials?.datahub?.api_base ?? credentials?.service?.api_base;
+  const out2 = /* @__PURE__ */ new Map();
+  if (!base2) return out2;
+  const call = async (force) => fetchImpl(`${base2}/api/context/assignments`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${await getValidAccessToken(dataDir, force)}`, ...intentHeader() },
+    signal: AbortSignal.timeout(15e3)
+  });
+  let res = await call(false);
+  if (res.status === 401) res = await call(true);
+  if (!res.ok) return out2;
+  const body = await res.json();
+  for (const a of body.assignments ?? []) {
+    if (!a.actor || !a.brand_slug) continue;
+    const list2 = out2.get(a.brand_slug) ?? [];
+    if (!list2.includes(a.actor)) list2.push(a.actor);
+    out2.set(a.brand_slug, list2);
+  }
+  return out2;
+}
+function eventText(e) {
+  const p = e.payload ?? {};
+  const pick2 = [e.interpretation, p.summary, p.note, p.description, p.digest].find((v) => typeof v === "string" && v.trim());
+  if (typeof pick2 === "string") return pick2.trim().slice(0, 240);
+  return e.kind.replace(/^[a-z]+\./, "").replace(/_/g, " ");
+}
+var SURFACE_LABELS = { plugin: "plugin", "claude.ai": "Claude", bids: "PPC Engine" };
+var TIMELINE_CAP = 2e3;
+var KIND_NOUNS = {
+  "action.ads_change_committed": ["ads change", "ads changes"]
+};
+function groupActivities(list2) {
+  const out2 = [];
+  for (const e of list2) {
+    const last = out2[out2.length - 1];
+    if (last && last.actor === e.actor && last.surface === e.surface && last.kind === e.kind && last.ts.slice(0, 10) === e.ts.slice(0, 10)) {
+      last.n++;
+      continue;
+    }
+    out2.push({ ...e, n: 1 });
+  }
+  return out2.map(({ n, ...e }) => {
+    if (n === 1) return e;
+    const nouns = e.kind ? KIND_NOUNS[e.kind] : void 0;
+    return { ...e, summary: nouns ? `${n} ${nouns[1]}` : `${n} changes (${e.summary})` };
+  });
+}
+function buildTimelineView(actions, stakes, comments, nowMs) {
+  const view = { actions: /* @__PURE__ */ new Map(), active: /* @__PURE__ */ new Map(), upcoming: /* @__PURE__ */ new Map(), notes: /* @__PURE__ */ new Map() };
+  const byTsDesc = (x, y) => Date.parse(y.ts) - Date.parse(x.ts);
+  for (const e of [...actions].sort(byTsDesc)) {
+    const p = e.payload ?? {};
+    const list2 = view.actions.get(e.brand_slug) ?? [];
+    const surface = typeof p.surface === "string" ? p.surface : e.client_id ? SURFACE_LABELS[e.client_id] ?? e.client_id : null;
+    list2.push({ ts: e.ts, actor: e.actor, surface, summary: eventText(e), kind: e.kind });
+    view.actions.set(e.brand_slug, list2);
+  }
+  for (const e of stakes) {
+    if (Array.isArray(e.tags) && e.tags.includes("portfolio-dashboard")) continue;
+    const start2 = Date.parse(e.ts);
+    const end = e.end_ts ? Date.parse(e.end_ts) : null;
+    const label2 = eventText(e);
+    if (start2 <= nowMs && (end === null ? nowMs - start2 <= 7 * 864e5 : end >= nowMs)) {
+      const list2 = view.active.get(e.brand_slug) ?? [];
+      list2.push(label2);
+      view.active.set(e.brand_slug, list2);
+    } else if (start2 > nowMs && start2 - nowMs <= 30 * 864e5) {
+      const list2 = view.upcoming.get(e.brand_slug) ?? [];
+      list2.push({ ts: e.ts, end_ts: e.end_ts ?? null, label: label2 });
+      view.upcoming.set(e.brand_slug, list2);
+    }
+  }
+  for (const list2 of view.upcoming.values()) list2.sort((x, y) => Date.parse(x.ts) - Date.parse(y.ts));
+  for (const e of [...comments].sort(byTsDesc)) {
+    if (!view.notes.has(e.brand_slug)) view.notes.set(e.brand_slug, { ts: e.ts, actor: e.actor, text: eventText(e) });
+  }
+  return view;
+}
+async function fetchTimeline(dataDir, nowMs, warnings) {
+  const client = createTimelineClient({ dataDirOverride: dataDir });
+  const iso = (ms) => new Date(ms).toISOString();
+  const get = async (label2, q3) => {
+    try {
+      const r = await listAllEvents(client, q3, TIMELINE_CAP);
+      if (r.ok) {
+        if (r.events.length >= TIMELINE_CAP) warnings.push(`Timeline ${label2}: the read stopped at ${TIMELINE_CAP.toLocaleString("en-US")} events, so some may be missing.`);
+        return r.events;
+      }
+      warnings.push(`Timeline ${label2} could not be read.`);
+    } catch {
+      warnings.push(`Timeline ${label2} could not be read.`);
+    }
+    return [];
+  };
+  const [actions, stakes, comments] = await Promise.all([
+    get("activity", { family: "action", since: iso(nowMs - 7 * 864e5) }),
+    get("events", { family: "structural", stakes: true, include_future: true, since: iso(nowMs - 60 * 864e5) }),
+    get("notes", { family: "comment", since: iso(nowMs - 30 * 864e5) })
+  ]);
+  return buildTimelineView(actions, stakes, comments, nowMs);
+}
+function normalizeHistory(h) {
+  const o = h && typeof h === "object" ? h : {};
+  const isMap4 = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+  return {
+    alerts_open: isMap4(o.alerts_open) ? o.alerts_open : {},
+    last_reports: isMap4(o.last_reports) ? o.last_reports : {},
+    timeline_tracks: isMap4(o.timeline_tracks) ? o.timeline_tracks : {}
+  };
+}
+function assembleData(inp) {
+  const inRun = new Set(inp.accounts.map((a) => String(a.seller_id)));
+  const kept = Object.fromEntries(Object.entries(inp.history.alerts_open).filter(([id]) => !inRun.has(id.split(":")[0])));
+  const history = { alerts_open: kept, last_reports: inp.history.last_reports, timeline_tracks: inp.history.timeline_tracks ?? {} };
+  const accounts = [];
+  const alerts = [];
+  const counts = { act: 0, watch: 0, clear: 0, stopped: 0 };
+  const through = { ads: null, retail: null, inventory: null };
+  const maxDay = (a, b) => a === null ? b : b === null ? a : a > b ? a : b;
+  for (const acc of inp.accounts) {
+    const a = acc.input;
+    const res = evaluateAccount(a, acc.config, inp.today);
+    const currency = currencyFor(acc.marketplace);
+    for (const f of ["ads", "retail", "inventory"]) through[f] = maxDay(through[f], a.through[f]);
+    if (res.severity === 2) counts.act++;
+    else if (res.severity === 1) counts.watch++;
+    else counts.clear++;
+    if (res.stale.ads || res.stale.retail) counts.stopped++;
+    const actions = inp.timeline.actions.get(acc.brand_slug) ?? [];
+    for (const al of res.alerts) {
+      const opened_on = inp.history.alerts_open[al.id] ?? inp.today;
+      history.alerts_open[al.id] = opened_on;
+      const withOpen = { ...al, opened_on };
+      alerts.push({ ...withOpen, currency, acted_on: markActedOn(withOpen, actions) });
+    }
+    const end = maxDay(a.through.ads, a.through.retail);
+    const series = end ? Array.from({ length: 14 }, (_, i) => {
+      const d = addDays2(end, i - 13);
+      return { d, sales: a.retail_daily.get(d)?.sales ?? null, spend: a.ads_daily.get(d)?.spend ?? null, ad_sales: a.ads_daily.get(d)?.ad_sales ?? null };
+    }) : [];
+    const last = inp.history.last_reports[String(a.seller_id)] ?? {};
+    accounts.push({
+      seller_id: a.seller_id,
+      brand_slug: acc.brand_slug,
+      brand_name: acc.brand_name,
+      account_name: acc.account_name,
+      marketplace: acc.marketplace,
+      account_type: acc.account_type,
+      managers: acc.managers,
+      severity: res.severity,
+      alert_count: res.alerts.length,
+      through: a.through,
+      stale: res.stale,
+      kpis: res.kpis,
+      currency,
+      series,
+      normal: res.normal,
+      top_skus: res.top_skus.slice(0, 5),
+      activities: groupActivities(actions).slice(0, 5),
+      upcoming: (inp.timeline.upcoming.get(acc.brand_slug) ?? []).slice(0, 5),
+      note: inp.timeline.notes.get(acc.brand_slug) ?? null,
+      health: a.health ?? null,
+      suppressed: a.suppressed,
+      suppressed_checked_at: last.suppressed?.checked_at ?? null
+    });
+  }
+  const sevRank = (x) => Number(x.severity ?? 0);
+  accounts.sort((x, y) => sevRank(y) - sevRank(x) || String(x.brand_name).localeCompare(String(y.brand_name)));
+  alerts.sort((x, y) => sevRank(y) - sevRank(x) || Number(y.money_at_stake ?? 0) - Number(x.money_at_stake ?? 0));
+  return {
+    data: {
+      meta: {
+        schema: 1,
+        run_id: inp.run_id,
+        generated_at: inp.generated_at,
+        data_through: through,
+        counts,
+        accounts_total: accounts.length,
+        rules: RULE_IDS.map((id) => ({ id, ...RULE_TEXT[id] })),
+        warnings: inp.warnings,
+        plugin_version: inp.plugin_version ?? null
+      },
+      accounts,
+      alerts,
+      rules: inp.rules
+    },
+    history
+  };
+}
+var REPORT_MAX_AGE_DAYS = 3;
+var RUN_MAX_AGE_MS = 2 * 60 * 6e4;
+var REPORT_REUSE_MS = 12 * 60 * 6e4;
+var SnapshotError = class extends Error {
+  constructor(kind, message) {
+    super(message);
+    this.kind = kind;
+  }
+  kind;
+};
+var AUTH_HINT = /credential|sign in|signed in|not_authenticated|session expired|session_expired|log ?in|401/i;
+async function readJson2(path2, fallback) {
+  try {
+    return JSON.parse(await readFile59(path2, "utf-8"));
+  } catch {
+    return fallback;
+  }
+}
+async function writeJsonAtomic(path2, value) {
+  await mkdir41(dirname49(path2), { recursive: true });
+  const tmp = `${path2}.${process.pid}.tmp`;
+  await writeFile41(tmp, `${JSON.stringify(value)}
+`, "utf-8");
+  await rename28(tmp, path2);
+}
+async function writeTextAtomic(path2, text) {
+  await mkdir41(dirname49(path2), { recursive: true });
+  const tmp = `${path2}.${process.pid}.tmp`;
+  await writeFile41(tmp, text, "utf-8");
+  await rename28(tmp, path2);
+}
+function pidAlive(pid) {
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+var LOCK_HARD_CAP_MS = 15 * 6e4;
+var LOCK_WRITE_GRACE_MS = 6e4;
+async function takeLock(path2, nowMs, token) {
+  await mkdir41(dirname49(path2), { recursive: true });
+  const host = hostname4();
+  const mine = JSON.stringify({ pid: process.pid, host, at: nowMs, token });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await writeFile41(path2, mine, { flag: "wx" });
+      const back = await readJson2(path2, null);
+      return back?.token === token;
+    } catch {
+      const raw = await readFile59(path2, "utf-8").catch(() => null);
+      let held = null;
+      try {
+        held = raw ? JSON.parse(raw) : null;
+      } catch {
+        held = null;
+      }
+      if (raw !== null && held === null) {
+        const mtime = await stat7(path2).then((s) => s.mtimeMs, () => null);
+        if (mtime !== null && nowMs - mtime < LOCK_WRITE_GRACE_MS) return false;
+      }
+      const young = held !== null && typeof held.at === "number" && nowMs - held.at < LOCK_HARD_CAP_MS;
+      const alive = young && (held.host && held.host !== host ? true : pidAlive(held.pid));
+      if (alive) return false;
+      const again = await readFile59(path2, "utf-8").catch(() => null);
+      if (again === raw) await unlink10(path2).catch(() => void 0);
+    }
+  }
+  return false;
+}
+async function releaseLock(path2, token) {
+  const held = await readJson2(path2, null);
+  if (held?.token === token) await unlink10(path2).catch(() => void 0);
+}
+async function pluginVersion() {
+  const v = await readJson2(pluginPath(".claude-plugin", "plugin.json"), null);
+  return v?.version ?? null;
+}
+var fresh = (iso, nowMs) => typeof iso === "string" && nowMs - Date.parse(iso) <= REPORT_MAX_AGE_DAYS * 864e5;
+function inlinePage(template, data) {
+  const json4 = JSON.stringify(data).replace(/</g, "\\u003c");
+  const at = template.lastIndexOf("</body>");
+  const tag = `<script type="application/json" id="portfolio-data">${json4}</script>
+`;
+  return at < 0 ? `${template}
+${tag}` : `${template.slice(0, at)}${tag}${template.slice(at)}`;
+}
+async function runSnapshot(opts = {}) {
+  const now = opts.now ?? Date.now;
+  const started = now();
+  const budget = opts.budgetMs ?? 4e4;
+  const out2 = opts.outDir ?? join42(resolveDataDir(opts.dataDir), "portfolio");
+  const today = new Date(started).toISOString().slice(0, 10);
+  const warnings = [];
+  const empty = { total: 0, done: 0, failed: 0, open: 0 };
+  const brandFilter = [...new Set(opts.brands ?? [])].sort();
+  const partial2 = brandFilter.length > 0;
+  const reportsOn = opts.reports !== false && !partial2;
+  const filterKey = `${brandFilter.join(",")}|${reportsOn ? "reports" : "no-reports"}`;
+  const statePath2 = join42(out2, filterKey === "|reports" ? "state.json" : `state-${createHash11("sha256").update(filterKey).digest("hex").slice(0, 8)}.json`);
+  const historyPath = join42(out2, "history.json");
+  const lockPath = join42(out2, "run.lock");
+  const lockToken = randomBytes5(8).toString("hex");
+  if (!await takeLock(lockPath, started, lockToken)) {
+    return { status: "busy", run_id: null, phase: null, reports: empty, out_dir: out2, warnings: ["Another dashboard update is running; try again in a few minutes."] };
+  }
+  try {
+    let { index } = await readIndex(opts.dataDir);
+    let discoveryError = null;
+    if (index.brands.length === 0 || isStale(index)) {
+      try {
+        index = (await runDiscoveryAndPersist({ dataDirOverride: opts.dataDir })).index;
+      } catch (err) {
+        discoveryError = err instanceof Error ? err.message : String(err);
+        warnings.push("The brand list could not be refreshed; using the saved one.");
+      }
+    }
+    const brands = filterIndex(index, "active");
+    const factList = await Promise.all(brands.map(async (b) => [b.slug, await readContextFacts(b.slug, opts.dataDir)]));
+    const facts = new Map(factList);
+    const retired = /* @__PURE__ */ new Map();
+    for (const [slug, f] of facts) retired.set(slug, f.allRetired ? "all" : f.retiredSellers);
+    const board = boardAccounts(brands, retired, partial2 ? new Set(brandFilter) : void 0);
+    if (!partial2 && board.length === 0) {
+      if (discoveryError && AUTH_HINT.test(discoveryError)) {
+        throw new SnapshotError("not_authenticated", `MixShift could not list your brands because the sign-in is missing or expired (${discoveryError}).`);
+      }
+      if (discoveryError) throw new SnapshotError("warehouse_unavailable", `MixShift could not list your brands (${discoveryError}). Try again later.`);
+      throw new SnapshotError("no_accounts", "No active brand has ads or retail data switched on, so there is nothing to show yet.");
+    }
+    const history = normalizeHistory(await readJson2(historyPath, null));
+    let state = await readJson2(statePath2, null);
+    const reusable = state !== null && Array.isArray(state.jobs) && !opts.newRun && state.phase !== "complete" && (state.filter_key ?? "|reports") === filterKey && Array.isArray(state.sellers) && state.sellers.some((id) => board.some((a) => a.seller_id === id)) && started - Date.parse(state.started_at) <= RUN_MAX_AGE_MS;
+    if (!reusable) {
+      const readAt = (id, kind) => {
+        const r = history.last_reports[String(id)] ?? {};
+        const t = kind === "health" ? r.health?.checked_at : r.suppressed?.checked_at;
+        const ms = t ? Date.parse(t) : NaN;
+        return Number.isFinite(ms) ? ms : 0;
+      };
+      const lastRead = (id) => Math.min(readAt(id, "suppressed"), readAt(id, "health"));
+      const due = (id, kind) => Boolean(opts.newRun) || started - readAt(id, kind) >= REPORT_REUSE_MS;
+      const jobs = !reportsOn ? [] : board.filter((a) => a.account_type === "SC" && a.retail_active).sort((x, y) => lastRead(x.seller_id) - lastRead(y.seller_id) || x.seller_id - y.seller_id).flatMap(
+        (a) => ["suppressed", "health"].filter((kind) => due(a.seller_id, kind)).map((kind) => ({ seller_id: a.seller_id, kind, marketplace_id: marketplaceIdFor(a.marketplace), status: "pending" }))
+      );
+      state = {
+        run_id: `${today}-${createHash11("sha256").update(String(started)).digest("hex").slice(0, 6)}`,
+        today,
+        started_at: new Date(started).toISOString(),
+        phase: jobs.length ? "reports" : "assemble",
+        jobs,
+        sellers: board.map((a) => a.seller_id),
+        filter_key: filterKey
+      };
+      await writeJsonAtomic(statePath2, state);
+    }
+    const run2 = state;
+    const summarize = (s) => ({
+      total: s.jobs.length,
+      done: s.jobs.filter((j) => j.status === "done").length,
+      failed: s.jobs.filter((j) => j.status === "failed").length,
+      open: s.jobs.filter((j) => j.status === "pending" || j.status === "starting" || j.status === "started").length
+    });
+    if (run2.phase === "reports") {
+      const left = budget - (now() - started);
+      const deps = {
+        startReport: (i) => startReport(i, { dataDirOverride: opts.dataDir }),
+        pollReport: (id) => pollReport(id, { dataDirOverride: opts.dataDir }),
+        getReportDocument: (id) => getReportDocument(id, { dataDirOverride: opts.dataDir }),
+        now,
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+        ...opts.reportDeps
+      };
+      await advanceReports(run2.jobs, deps, {
+        budgetMs: Math.max(0, left - ASSEMBLE_RESERVE_MS),
+        deadlineMs: Date.parse(run2.started_at) + REPORT_DEADLINE_MS,
+        onProgress: () => writeJsonAtomic(statePath2, run2)
+      });
+      if (reportsComplete(run2.jobs)) run2.phase = "assemble";
+      await writeJsonAtomic(statePath2, run2);
+      if (run2.phase !== "assemble" || budget - (now() - started) < ASSEMBLE_RESERVE_MS) {
+        return { status: "pending", run_id: run2.run_id, phase: run2.phase, reports: summarize(run2), out_dir: out2, partial: partial2, warnings };
+      }
+    }
+    const runDay = run2.today;
+    const runSellers = new Set(run2.sellers);
+    const runBoard = board.filter((a) => runSellers.has(a.seller_id));
+    if (!partial2 && runBoard.length === 0) {
+      throw new SnapshotError("no_accounts", "None of this run's accounts are active any more; run again to start a fresh update.");
+    }
+    for (const j of run2.jobs) {
+      const key = String(j.seller_id);
+      const rec = history.last_reports[key] ??= {};
+      if (j.status === "done" && j.kind === "health" && j.health) rec.health = j.health;
+      if (j.status === "done" && j.kind === "suppressed" && j.suppressed) rec.suppressed = { rows: j.suppressed, checked_at: j.finished_at ?? new Date(now()).toISOString() };
+      if (j.status === "failed") {
+        const acc = runBoard.find((a) => a.seller_id === j.seller_id);
+        const who = acc ? `${acc.account_name} ${acc.marketplace}` : "One account";
+        warnings.push(`${who}: the ${j.kind === "health" ? "account health" : "suppressed listings"} report was not pulled today; showing the last reading.`);
+      }
+    }
+    const sellerIds = runBoard.map((a) => a.seller_id);
+    const slugs = [...new Set(runBoard.map((a) => a.brand_slug))];
+    const [wh, timeline, managers, configList, version2] = await Promise.all([
+      sellerIds.length ? fetchWarehouse(sellerIds, runDay, { dataDirOverride: opts.dataDir }) : Promise.resolve(null),
+      fetchTimeline(opts.dataDir, now(), warnings),
+      fetchAssignments(opts.dataDir).catch(() => {
+        warnings.push("Account manager assignments could not be read.");
+        return /* @__PURE__ */ new Map();
+      }),
+      Promise.all(
+        slugs.map(
+          (slug) => brandConfig(slug, runBoard.find((a) => a.brand_slug === slug).brand_name, facts.get(slug) ?? { acosPlaceholder: false, retiredSellers: /* @__PURE__ */ new Set(), allRetired: false }, opts.dataDir)
+        )
+      ),
+      pluginVersion()
+    ]);
+    const core = (wh?.errors ?? []).filter((e) => e.family === "ads" || e.family === "retail");
+    if (core.length) {
+      const msg2 = core.map((e) => `${e.family}: ${e.message}`).join("; ");
+      if (AUTH_HINT.test(msg2)) throw new SnapshotError("not_authenticated", `MixShift could not read the warehouse because the sign-in is missing or expired (${msg2}).`);
+      throw new SnapshotError("warehouse_unavailable", `The ads or retail data could not be read, so the dashboard was not updated (${msg2}). Try again later.`);
+    }
+    for (const e of wh?.errors ?? []) warnings.push(`The ${e.family} data could not be read: ${e.message}`);
+    const configs = /* @__PURE__ */ new Map();
+    const rulesDocs = [];
+    configList.forEach((c, i) => {
+      if (c.warning) warnings.push(c.warning);
+      configs.set(slugs[i], c.config);
+      rulesDocs.push(c.rules);
+    });
+    const nowMs = now();
+    const lastDay = (m) => m && m.size ? [...m.keys()].sort().at(-1) : null;
+    const accounts = runBoard.map((acc) => {
+      const last = history.last_reports[String(acc.seller_id)] ?? {};
+      const inv = wh?.inventory.get(acc.seller_id);
+      const input = {
+        ...acc,
+        through: {
+          ads: lastDay(wh?.ads.get(acc.seller_id)),
+          retail: lastDay(wh?.retail.get(acc.seller_id)),
+          inventory: inv?.snap ?? null,
+          products: wh?.skuEnd.get(acc.seller_id) ?? null
+        },
+        ads_daily: wh?.ads.get(acc.seller_id) ?? /* @__PURE__ */ new Map(),
+        retail_daily: wh?.retail.get(acc.seller_id) ?? /* @__PURE__ */ new Map(),
+        limits: wh?.limits.get(acc.seller_id) ?? { sales: null, spend: null },
+        skus: (wh?.skus.get(acc.seller_id) ?? []).map((s) => ({ ...s, fulfillable: inv ? inv.byAsin.get(s.asin) ?? null : null })),
+        // Old readings are shown with their date but no longer raise alerts.
+        health: last.health && fresh(last.health.checked_at, nowMs) ? last.health : null,
+        suppressed: last.suppressed && fresh(last.suppressed.checked_at, nowMs) ? last.suppressed.rows : null,
+        active_events: timeline.active.get(acc.brand_slug) ?? [],
+        actions: timeline.actions.get(acc.brand_slug) ?? []
+      };
+      return { ...acc, input, config: configs.get(acc.brand_slug) ?? { ...DEFAULT_CONFIG }, managers: managers.get(acc.brand_slug) ?? [] };
+    });
+    const { data, history: nextHistory } = assembleData({
+      run_id: run2.run_id,
+      generated_at: new Date(nowMs).toISOString(),
+      today: runDay,
+      accounts,
+      rules: rulesDocs,
+      timeline,
+      history,
+      warnings,
+      plugin_version: version2
+    });
+    data.meta.partial = partial2;
+    for (const doc of data.accounts) {
+      const last = history.last_reports[String(doc.seller_id)] ?? {};
+      if (doc.health === null && last.health) doc.health = last.health;
+      if (doc.suppressed === null && last.suppressed) doc.suppressed = last.suppressed.rows;
+    }
+    const dir = join42(out2, partial2 ? "partial" : "site");
+    const dataFile = join42(dir, "data.json");
+    const pageFile = join42(dir, "index.html");
+    const inlineFile = join42(dir, "inline.html");
+    await writeJsonAtomic(dataFile, data);
+    let pageSha;
+    try {
+      const template = await readFile59(pluginPath("skills", SKILL_ID, "assets", "dashboard.html"), "utf-8");
+      await writeTextAtomic(pageFile, template);
+      await writeTextAtomic(inlineFile, inlinePage(template, data));
+      pageSha = createHash11("sha256").update(template, "utf8").digest("hex");
+    } catch {
+      warnings.push("The page template could not be copied.");
+    }
+    let timelineOutcome = { posted: 0, failed: 0, skipped: true };
+    if (!partial2 && opts.timelineWrites !== false) {
+      const inputs = accounts.filter((acc) => acc.account_type === "SC" && acc.retail_active).map((acc) => {
+        const inv = wh?.inventory.get(acc.seller_id) ?? null;
+        const invFresh = inv !== null && daysBetween2(inv.snap, runDay) <= STALE_DAYS.inventory;
+        const sup = history.last_reports[String(acc.seller_id)]?.suppressed ?? null;
+        return {
+          brand_slug: acc.brand_slug,
+          seller_id: acc.seller_id,
+          account_name: acc.account_name,
+          marketplace: acc.marketplace,
+          top_asins: rankTopSkus(acc.input.skus, acc.config).map((s) => s.asin.toUpperCase()),
+          inventory: invFresh ? inv : null,
+          suppressed: sup && fresh(sup.checked_at, nowMs) ? sup : null
+        };
+      });
+      nextHistory.timeline_tracks = stageTransitions(nextHistory.timeline_tracks ?? {}, planTransitions(nextHistory.timeline_tracks ?? {}, inputs));
+      await writeJsonAtomic(historyPath, nextHistory);
+      const client = opts.timelineDeps ? null : createTimelineClient({ dataDirOverride: opts.dataDir });
+      const deps = opts.timelineDeps ?? {
+        post: (input) => client.postEvent(input, { timeoutMs: TIMELINE_POST_TIMEOUT_MS }),
+        corroborate: (id, input) => client.corroborateEvent(id, input, { timeoutMs: TIMELINE_POST_TIMEOUT_MS }),
+        now
+      };
+      const res = await flushTransitions(nextHistory.timeline_tracks, deps, run2.run_id, {
+        deadlineMs: started + budget - 2e3,
+        maxCalls: TIMELINE_MAX_CALLS
+      });
+      nextHistory.timeline_tracks = res.open;
+      timelineOutcome = { posted: res.posted, failed: res.failed, skipped: false };
+      if (res.failed) warnings.push(`${res.failed} stock-out or suppression event(s) could not be written to the brand timeline; retryable ones are tried again on the next run.`);
+      if (res.stopped) warnings.push("Some stock-out or suppression events wait for the next run (time or call limit reached).");
+    }
+    await writeJsonAtomic(historyPath, nextHistory);
+    run2.phase = "complete";
+    await writeJsonAtomic(statePath2, run2);
+    const meta3 = data.meta;
+    return {
+      status: "complete",
+      run_id: run2.run_id,
+      phase: "complete",
+      reports: summarize(run2),
+      out_dir: out2,
+      partial: partial2,
+      data_file: dataFile,
+      page_file: pageFile,
+      inline_file: inlineFile,
+      timeline: timelineOutcome,
+      page_sha256: pageSha,
+      counts: meta3.counts,
+      accounts: accounts.length,
+      warnings
+    };
+  } finally {
+    await releaseLock(lockPath, lockToken);
+  }
+}
+
+// src/commands/portfolio.ts
+init_telemetry();
+function collect7(value, prev) {
+  return [...prev, value];
+}
+function registerPortfolioCommands(program3) {
+  const portfolio = program3.command("portfolio").description("Portfolio dashboard data across every active brand and account in the organization.");
+  portfolio.command("snapshot").description(
+    `Build today's portfolio dashboard data (site/data.json). Resumable: it works within a time budget and prints "pending" until the account health and suppressed listing reports are in; run it again until it prints "complete".`
+  ).option("--out <dir>", "output folder (default: <data dir>/portfolio)").option("--budget-seconds <n>", "stop and save within this many seconds (25 to 600, default 40)").option("--no-reports", "skip the on-demand account health and suppressed listing reports").option("--brand <slug>", "limit to one brand (repeatable)", collect7, []).option("--new", "start a new run even if today's run is unfinished", false).option("--no-timeline-writes", "do not post stock-out and suppression events to the brand timeline (dry runs)").action(async (flags, cmd) => {
+    const root = cmd.optsWithGlobals();
+    const t0 = Date.now();
+    try {
+      const budget = flags.budgetSeconds !== void 0 ? Number(flags.budgetSeconds) : 40;
+      if (!Number.isFinite(budget) || budget < 25 || budget > 600) {
+        emitError19("--budget-seconds must be a number from 25 to 600.", root);
+        return;
+      }
+      const result = await runSnapshot({
+        dataDir: root.dataDir,
+        outDir: flags.out,
+        budgetMs: budget * 1e3,
+        reports: flags.reports !== false,
+        brands: flags.brand,
+        newRun: Boolean(flags.new),
+        timelineWrites: flags.timelineWrites !== false
+      });
+      await track(
+        {
+          event_name: EventName.PortfolioSnapshot,
+          outcome: result.status === "pending" ? "deferred" : result.status === "busy" ? "skipped" : "ok",
+          duration_ms: Date.now() - t0,
+          payload: {
+            status: result.status,
+            phase: result.phase,
+            accounts: result.accounts ?? null,
+            reports_total: result.reports.total,
+            reports_failed: result.reports.failed,
+            warnings: result.warnings.length,
+            timeline_posted: result.timeline?.posted ?? 0,
+            timeline_failed: result.timeline?.failed ?? 0
+          }
+        },
+        root.dataDir
+      );
+      if (root.json) {
+        process.stdout.write(`${JSON.stringify(result)}
+`);
+        return;
+      }
+      if (result.status === "busy") {
+        process.stdout.write(`${result.warnings[0] ?? "Another dashboard update is running."}
+`);
+        return;
+      }
+      if (result.status === "pending") {
+        process.stdout.write(
+          `Still working: ${result.reports.done + result.reports.failed} of ${result.reports.total} reports finished. Run this again to continue.
+`
+        );
+        return;
+      }
+      const c = result.counts;
+      process.stdout.write(
+        `Portfolio data ready for ${result.accounts} accounts: ${c.act} act today, ${c.watch} watch, ${c.clear} clear${c.stopped ? `, ${c.stopped} with data stopped` : ""}.
+Data: ${result.data_file}
+`
+      );
+      for (const w of result.warnings) process.stderr.write(`note: ${w}
+`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const kind = err instanceof SnapshotError ? err.kind : "snapshot_failed";
+      await track(
+        { event_name: EventName.PortfolioSnapshot, outcome: "failed", duration_ms: Date.now() - t0, error_class: kind, payload: {} },
+        root.dataDir
+      );
+      emitError19(message, root, kind);
+    }
+  });
+}
+function emitError19(message, root, kind) {
+  if (root.json) {
+    process.stdout.write(`${JSON.stringify({ status: "error", ...kind ? { kind } : {}, message })}
+`);
+  } else {
+    process.stderr.write(`error: ${message}
+`);
+  }
+  process.exitCode = 1;
+}
+
 // src/commands/task.ts
 init_credentials();
 init_client2();
@@ -115092,8 +119849,8 @@ init_resolve();
 init_plugin_version();
 init_service_attribution_cache();
 init_telemetry();
-import { readdir as readdir9, stat as stat6 } from "node:fs/promises";
-import { basename as basename5, dirname as dirname48, join as join41 } from "node:path";
+import { readdir as readdir9, stat as stat8 } from "node:fs/promises";
+import { basename as basename6, dirname as dirname50, join as join43 } from "node:path";
 
 // src/lib/telemetry/effective-data-dir.ts
 var ROOT_OPTIONS_WITH_VALUE = /* @__PURE__ */ new Set(["--data-dir", "--surface"]);
@@ -115198,21 +119955,21 @@ async function walkForCredentials(dir, depth, maxDepth, found) {
     if (entry.isDirectory()) {
       if (NEVER_DESCEND.has(entry.name)) continue;
       if (childDepth > maxDepth) continue;
-      await walkForCredentials(join41(dir, entry.name), childDepth, maxDepth, found);
+      await walkForCredentials(join43(dir, entry.name), childDepth, maxDepth, found);
       continue;
     }
     if (!entry.isFile()) continue;
     if (entry.name !== "credentials") continue;
     if (childDepth > maxDepth) continue;
-    if (basename5(dir) !== "auth" || basename5(dirname48(dir)) !== ".mixshift") continue;
-    found.push(join41(dir, entry.name));
+    if (basename6(dir) !== "auth" || basename6(dirname50(dir)) !== ".mixshift") continue;
+    found.push(join43(dir, entry.name));
   }
 }
 async function sortCandidatesByMtime(paths) {
   const stated = [];
   for (const p of paths) {
     try {
-      stated.push({ path: p, mtimeMs: (await stat6(p)).mtimeMs });
+      stated.push({ path: p, mtimeMs: (await stat8(p)).mtimeMs });
     } catch {
     }
   }
@@ -115220,11 +119977,11 @@ async function sortCandidatesByMtime(paths) {
   return stated.map((s) => s.path);
 }
 function dataDirFromCredentialPath(hitPath) {
-  return dirname48(dirname48(hitPath));
+  return dirname50(dirname50(hitPath));
 }
 async function pathExists(path2) {
   try {
-    await stat6(path2);
+    await stat8(path2);
     return true;
   } catch {
     return false;
@@ -115237,7 +119994,7 @@ function classifyMintError(err) {
   }
   return "endpoint_unreachable";
 }
-function collect6(value, prev) {
+function collect8(value, prev) {
   return [...prev, value];
 }
 function registerTaskCommands(program3) {
@@ -115249,7 +120006,7 @@ function registerTaskCommands(program3) {
   ).option(
     "--brand <slug>",
     "brand slug to ensure local context.yaml for (repeatable); pulls from the org store when not already present locally",
-    collect6,
+    collect8,
     []
   ).action(async (opts, cmd) => {
     const root = cmd.optsWithGlobals();
@@ -115288,7 +120045,7 @@ async function runPreflight(brandSlugs, root) {
     } else {
       const resolvedFailure = loadFailure;
       const sessionsHits = await discoverCredentialFiles([sessionsRoot()], SESSIONS_MAX_DEPTH);
-      const cwdRoots = [process.cwd(), join41(process.cwd(), "outputs")];
+      const cwdRoots = [process.cwd(), join43(process.cwd(), "outputs")];
       const cwdHits = await discoverCredentialFiles(cwdRoots, CWD_MAX_DEPTH);
       const scanHits = [.../* @__PURE__ */ new Set([...sessionsHits, ...cwdHits])];
       scanState = { sessionsHits, scanHits };
@@ -115328,8 +120085,8 @@ async function runPreflight(brandSlugs, root) {
       )
     );
     for (const c of candidates) lines.push(`          ${c}`);
-    const pluginVersion = getPluginVersion();
-    lines.push(statusLine("ok", `plugin: v${pluginVersion}`));
+    const pluginVersion2 = getPluginVersion();
+    lines.push(statusLine("ok", `plugin: v${pluginVersion2}`));
     if (malformedResolvedWarning) {
       warnings.push(malformedResolvedWarning);
       lines.push(statusLine("warn", malformedResolvedWarning));
@@ -115574,7 +120331,7 @@ async function runPreflight(brandSlugs, root) {
     const exportLine = kind !== null ? `export MIXSHIFT_DATA_DIR=${shellQuoteSingle(dataDir)}` : null;
     const resultOut = {
       ready,
-      version: pluginVersion,
+      version: pluginVersion2,
       data_dir: dataDir,
       export_line: exportLine,
       discovered_via: discoveredVia,
@@ -115699,6 +120456,10 @@ function isCliLocate(argv) {
   return hasSubcommandLater(argv, "cli", "locate");
 }
 var CLI_ROOT_VALUE_FLAG = /^root$/;
+function isContextPropose(argv) {
+  return hasSubcommandLater(argv, "context", "propose") || hasSubcommandLater(argv, "context", "pull");
+}
+var PROPOSE_FILE_VALUE_FLAG = /^(file|out)$/;
 function isForecastSubBrand(argv) {
   return hasSubcommandLater(argv, "forecast", "sub-brand");
 }
@@ -115723,9 +120484,10 @@ function redactGeneric(argv) {
   const labels = isLabelsSearch(argv);
   const cliLocate = isCliLocate(argv);
   const assetUpload = isAdsUploadImage(argv);
-  const valueFlag = budget ? BUDGET_VALUE_FLAG : subBrand ? SUB_BRAND_VALUE_FLAG : labels ? LABELS_VALUE_FLAG : cliLocate ? CLI_ROOT_VALUE_FLAG : assetUpload ? ASSET_UPLOAD_VALUE_FLAG : null;
+  const contextPropose = isContextPropose(argv);
+  const valueFlag = budget ? BUDGET_VALUE_FLAG : subBrand ? SUB_BRAND_VALUE_FLAG : labels ? LABELS_VALUE_FLAG : cliLocate ? CLI_ROOT_VALUE_FLAG : assetUpload ? ASSET_UPLOAD_VALUE_FLAG : contextPropose ? PROPOSE_FILE_VALUE_FLAG : null;
   const redactValue = (name, value) => budget ? redactBudgetValue(name, value) : REDACTED;
-  const strictValue = !budget && (subBrand || labels || cliLocate || assetUpload);
+  const strictValue = !budget && (subBrand || labels || cliLocate || assetUpload || contextPropose);
   let budgetFlag = null;
   for (const arg of argv) {
     if (budgetFlag !== null) {
@@ -115810,7 +120572,8 @@ var OTHER_TOP_LEVEL_COMMANDS = /* @__PURE__ */ new Set([
   "timeline",
   "task",
   "help",
-  "cli"
+  "cli",
+  "portfolio"
 ]);
 var ROOT_BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["json", "verbose", "help", "version"]);
 var LABELS_BOOLEAN_FLAGS = /* @__PURE__ */ new Set([...ROOT_BOOLEAN_FLAGS, "all", "commit", "remove"]);
@@ -115913,7 +120676,8 @@ var TRACKING_SUBCOMMANDS = /* @__PURE__ */ new Set(["list", "show", "create", "a
 var TRACKING_BOOLEAN_FLAGS = /* @__PURE__ */ new Set([...ROOT_BOOLEAN_FLAGS, "replace", "yes"]);
 var TRACKING_VALUE_SHAPES = {
   view: /^(desktop|mobile)$/,
-  pages: /^[1-5]$/,
+  pages: /^[1-7]$/,
+  // 1 to TRACKING_MAX_PAGES (lib/shelf/tracking.ts)
   country: /^(us|ca|uk|de|fr|it|es|in)$/,
   surface: SURFACE_SHAPE
 };
@@ -116115,12 +120879,12 @@ function usageHint(code, message, argv, program3) {
         };
       }
     }
-    const where = r.path.length ? `mixshift ${r.path.join(" ")}` : "mixshift";
+    const where2 = r.path.length ? `mixshift ${r.path.join(" ")}` : "mixshift";
     const subs = listSubcommands(r.cmd);
     if (subs) {
       return {
         id: "command_list",
-        text: `Commands under \`${where}\`: ${subs}. Run \`${where} --help\` for details.`
+        text: `Commands under \`${where2}\`: ${subs}. Run \`${where2} --help\` for details.`
       };
     }
   }
@@ -116323,6 +121087,7 @@ registerLabelsCommands(program2);
 registerLabelsWriteCommands(program2);
 registerIntelligenceCommands(program2);
 registerForecastCommands(program2);
+registerAmcCommands(program2);
 registerReportCommands(program2);
 registerDoctorCommand(program2);
 registerHelpCommand(program2);
@@ -116330,6 +121095,7 @@ registerDemoCommand(program2);
 registerShareSkillCommand(program2);
 registerContextCommands(program2);
 registerTimelineCommands(program2);
+registerPortfolioCommands(program2);
 registerTaskCommands(program2);
 applyExitOverride(program2);
 var isTelemetryCommand = process.argv[2] === "telemetry";

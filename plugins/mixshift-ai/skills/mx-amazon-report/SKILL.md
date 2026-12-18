@@ -13,7 +13,7 @@ description: >
   summary). Read-only, routes through the bundled harness CLI. Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.5.2"
+  version: "0.5.3"
   author: "MixShift"
 trigger_phrases:
   - pull a report
@@ -821,7 +821,7 @@ stderr. Each kind also maps to a distinct exit code for terminal scripts.
 | `upstream_unavailable` | 1 | The service reached Amazon but Amazon was unavailable. Transient: retry with backoff. |
 | `listings_write_disabled` | 1 | Listings writes are switched off service-wide. Do not retry; tell the user and stop. |
 | `listings_media_write_disabled` | 1 | Listings media writes are switched off service-wide. Do not retry. |
-| `listings_write_not_enabled` | 1 | Listings writes are not enabled for this MixShift account. Contact MixShift ops. |
+| `listings_write_not_enabled` | 1 | This sign-in may not commit listing changes, and nothing was sent to Amazon. `reason` says why (for example `role`, `identity_not_verified`, `not_a_member`). Relay `friendly`: it names the fix (sign in as yourself, or an owner or admin changes your access). Previews still work. Do not retry the commit. |
 | `patch_not_allowed` | 1 | The requested listing patch is not permitted for that attribute or product type. Terminal for that patch: change the request. |
 | `change_set_not_found` | 1 | No such change set. Run the dry run again to create a fresh one. |
 | `change_set_expired` | 1 | The change set aged out before commit. Run the dry run again and commit promptly. |
@@ -829,7 +829,7 @@ stderr. Each kind also maps to a distinct exit code for terminal scripts.
 | `approval_mismatch` | 1 | The approval does not match the change set it was given for. Run the dry run again and approve the new set. |
 | `stale_approval` | 1 | The approval was superseded by a newer change set. Approve the current one. |
 | `schema_drift` | 1 | Amazon's listing schema changed underneath the change set. Run the dry run again against the current schema. |
-| `unknown` | 1 | An unexpected failure on MixShift's side. Relay the message and retry at most once; if it fails again, stop and suggest `mixshift feedback` with the report type and the time. Never loop on it. |
+| `unknown` | 1 | An unexpected failure on MixShift's side. Relay the message and retry at most once; if it fails again, stop and suggest `mixshift feedback` with the report type and the time. Never loop on it. If the output has `unrecognized_kind`, follow it and `retryable` instead of the retry above: relay `message`; with `retryable: false` do not retry (nothing was sent); with `retryable: true` wait about a minute and repeat a read once. Never resend a write whose kind is unknown. |
 
 The write-flow kinds (`patch_not_allowed` through `schema_drift`) and the four service
 availability kinds share exit code 1 for now; branch on `failure_kind` in `--json` to tell

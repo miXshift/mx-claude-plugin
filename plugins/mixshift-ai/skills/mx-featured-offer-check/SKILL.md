@@ -10,7 +10,7 @@ description: >
   runs a guided demo on your own account (demo featured offer check). Uses
   the MixShift plugin sign-in; no brand setup. Beta.
 metadata:
-  version: "0.1.1"
+  version: "0.1.2"
   author: "MixShift"
 trigger_phrases:
   - featured offer check
@@ -93,7 +93,7 @@ When `next` is null, read `report.md` (tables for you) and point the user at `re
 |---|---|---|
 | lost on delivery promise | same or higher price, and the winner promises fewer days than you at the same zip (the detail gives both) | FBA placement or inventory in that region; not a price cut |
 | lost on price | a seller is cheaper there; the offer list says who and by how much | price decision, or the reseller conversation (look the seller up with `mx-amazon-shelf`) |
-| lost, not explained by price or delivery | the winner is not cheaper and not faster than you at that zip, or the two promises were read at different zips; the detail gives both days and the zips | do not prescribe a price cut or FBA placement; say plainly the check cannot explain it, and point at what it does not see (seller metrics, stock depth, Amazon's own choice). The per-zip table still shows who wins where |
+| lost, not explained by price or delivery | the winner is not cheaper and not faster than you at that zip, or the two promises were read at different zips; the detail gives both days and the zips | do not prescribe a price cut or FBA placement; say plainly the check cannot explain it, and point at what it does not see (seller metrics, stock depth, the choice Amazon makes). The per-zip table still shows who wins where |
 | no featured offer | the Buy Box is suppressed for everyone at those locations | a lower price off Amazon or a listing issue; the case is with Amazon |
 | our offer missing | we are not in the offer list at that zip | stock or buyability; check inventory and the listing |
 | lost in unobserved segments | we win every observed zip; the losing segments' sample zips are not observation points | watch the ASIN; add zips with `--zips` if the user knows the region |

@@ -16,7 +16,7 @@ description: >
   Live reads, plus guarded listing edits (preview, then approval). Only
   sign-in needed (`mixshift auth login`).
 metadata:
-  version: "0.5.3"
+  version: "0.5.4"
   author: "MixShift"
 trigger_phrases:
   - edit a listing
@@ -724,8 +724,8 @@ after they approve that diff:
    `mixshift amazon call listings.patch_listings_item --path sku=<SKU> --change-set-file <file>`.
    The preview returns `changeSetId`, `changeSetHash` and `expiresAt` (a
    preview is good for 24 hours), and per SKU the listing's `beforeState`,
-   `patchOps` (the op names used, such as `replace`) and Amazon's validation
-   `issues`, plus any `warnings`. There is no ready-made diff: build the
+   `patchOps` (the op names used, such as `replace`) and the validation
+   `issues` Amazon returns, plus any `warnings`. There is no ready-made diff: build the
    before/after from `beforeState` and the change set you wrote, and show it
    with the issues.
 4. After they approve, commit that exact preview:
@@ -770,7 +770,7 @@ Rules that keep a write correct:
   `listings.get_listings_item` (`includedData=attributes`), change it, and send
   the COMPLETE attribute. Never send a partial nutrition object or one new
   bullet alone: whatever you leave out is removed.
-- **Send the schema's fields, not Amazon's echo.** A read of
+- **Send the schema's fields, not the echo Amazon returns.** A read of
   `nutritional_info` comes back with derived display fields (names ending in
   `_string`, such as `"35 grams"`) and can repeat an element; `diet_type`
   comes back re-ordered. Keep every value the read shows (every nutrient, every
@@ -1263,7 +1263,7 @@ stderr. Each kind also maps to a distinct exit code for terminal scripts.
 | `upstream_unavailable` | 1 | The service reached Amazon but Amazon was unavailable. Transient: retry with backoff. |
 | `listings_write_disabled` | 1 | Listings writes are switched off service-wide. Do not retry; tell the user and stop. |
 | `listings_media_write_disabled` | 1 | Listings media writes are switched off service-wide. Do not retry. |
-| `listings_write_not_enabled` | 1 | Listings writes are not enabled for this MixShift account. Contact MixShift ops. |
+| `listings_write_not_enabled` | 1 | This sign-in may not commit listing changes, and nothing was sent to Amazon. `reason` says why (for example `role`, `identity_not_verified`, `not_a_member`). Relay `friendly`: it names the fix (sign in as yourself, or an owner or admin changes your access). Previews still work. Do not retry the commit. |
 | `patch_not_allowed` | 1 | The requested listing patch is not permitted for that attribute or product type. Terminal for that patch: change the request. |
 | `change_set_not_found` | 1 | No such change set. Run the dry run again to create a fresh one. |
 | `change_set_expired` | 1 | The change set aged out before commit. Run the dry run again and commit promptly. |
@@ -1271,7 +1271,7 @@ stderr. Each kind also maps to a distinct exit code for terminal scripts.
 | `approval_mismatch` | 1 | The approval does not match the change set it was given for. Run the dry run again and approve the new set. |
 | `stale_approval` | 1 | The approval was superseded by a newer change set. Approve the current one. |
 | `schema_drift` | 1 | Amazon's listing schema changed underneath the change set. Run the dry run again against the current schema. |
-| `unknown` | 1 | An unexpected failure on MixShift's side. Relay the message and retry at most once; if it fails again, stop and suggest `mixshift feedback` with the operation and the time. Never loop on it. |
+| `unknown` | 1 | An unexpected failure on MixShift's side. Relay the message and retry at most once; if it fails again, stop and suggest `mixshift feedback` with the operation and the time. Never loop on it. If the output has `unrecognized_kind`, follow it and `retryable` instead of the retry above: relay `message`; with `retryable: false` do not retry (nothing was sent); with `retryable: true` wait about a minute and repeat a read once. Never resend a write whose kind is unknown. |
 
 The write-flow kinds (`patch_not_allowed` through `schema_drift`) and the service availability
 kinds share exit code 1 for now; branch on `failure_kind`, not the exit code, to tell them apart.

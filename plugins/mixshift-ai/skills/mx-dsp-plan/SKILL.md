@@ -13,7 +13,7 @@ description: >
   context. Builds nothing in DSP itself: the line build goes to
   mx-amazon-dsp. Requires brand context.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   author: "MixShift"
 trigger_phrases:
   - plan dsp

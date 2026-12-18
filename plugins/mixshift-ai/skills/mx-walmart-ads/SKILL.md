@@ -16,7 +16,7 @@ description: >
   says "Walmart ads". Uses the MixShift plugin sign-in, so no separate
   connector is needed. Does not require brand setup.
 metadata:
-  version: "0.1.3"
+  version: "0.1.4"
   author: "MixShift"
 trigger_phrases:
   - walmart campaigns
@@ -502,7 +502,7 @@ change log: quote it when asking MixShift about the change.
 | `upstream_auth` | 14 | Walmart refused MixShift's access for this advertiser, usually because the Ad Center partner grant was removed or never finished. Ask the user to check the Partners tab in Ad Center (MixShift listed, Campaign management Edit); if it is there, tell them to contact support@mixshift.io. Do not retry. |
 | `upstream_unavailable` | 1 | Walmart's side failed. Retry a read later. A commit with `request_outcome: "unknown"` may or may not have applied: re-list the entity to check before resending; its `audit_id` names the change-log record. |
 | `host_unreachable` | 1 | MixShift's service did not answer. Check `request_outcome`; otherwise retry shortly. |
-| `unknown` | 1 | Unexpected, on MixShift's side. Check `request_outcome`; otherwise retry at most once and relay the message. Never loop on it. |
+| `unknown` | 1 | Unexpected, on MixShift's side. Check `request_outcome`; otherwise retry at most once and relay the message. Never loop on it. If the output has `unrecognized_kind`, follow it and `retryable` instead of the retry above: relay `message`; with `retryable: false` do not retry (nothing was sent); with `retryable: true` wait about a minute and repeat a read once. Never resend a write whose kind is unknown. |
 
 An access or sign-in failure (`not_authenticated`, `session_expired`,
 `tenant_not_allowed`, `upstream_auth`) stops the whole plan, not just the call

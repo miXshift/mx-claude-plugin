@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-featured-offer-check
 display_name: "Featured Offer Check (who holds your Buy Box, where, and why)"
-version: "0.1.1"
+version: "0.1.2"
 description: >
   Check, on demand, which of your ASINs hold the Amazon featured offer (the
   Buy Box) and which do not: Amazon's own answer per shopper segment with
