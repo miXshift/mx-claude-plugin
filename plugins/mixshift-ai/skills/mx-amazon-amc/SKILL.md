@@ -221,7 +221,7 @@ mixshift amc report csv <runId>
   whole run as JSON (the path is printed); read that file for more rows. Units
   are the app's: `pct` is a whole-number percent (12.5 means 12.5%), `money` is
   dollars, and `null` is n/a, never zero.
-- `report csv` saves the raw AMC result (the app's Export CSV) when the user
+- `report csv` saves the raw AMC result (the app's Export AMC result) when the user
   wants the file. The app's computed columns (CAC, rates) are not in it.
 
 | `failure_kind` | Exit | What to do |

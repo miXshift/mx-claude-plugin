@@ -928,8 +928,11 @@ function registerDevicePollSubcommand(auth: Command): void {
       'Poll a device-code sign-in flow for up to --max-wait-ms (default ' +
         '30s). Returns {state, result?} as JSON, state one of pending, ' +
         'approved, expired (timed out or no longer known to the service) or ' +
-        'superseded (a later device-init on this machine replaced this code); ' +
-        'expired and superseded carry a plain `message` saying what to do. On ' +
+        'superseded (a later device-init on this machine replaced this code), ' +
+        'not_a_member (the organization will not let this login finish sign-in ' +
+        'on its own: stop and relay `message`) or unavailable (the service could not ' +
+        'check the organization; try again in a minute). All but pending and ' +
+        'approved carry a plain `message` saying what to do. On ' +
         'approved, persists tokens + runs post-login discovery. Used by the ' +
         'chat skill after the user completes sign-in in their browser.',
     )

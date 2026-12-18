@@ -11,7 +11,7 @@
  *   amc report run <reportId> --advertiser <id> [--window <type|YYYY-MM> | --start D --end D] [--time-zone Z]
  *                             [--option key=value ...] [--options-json '{...}']
  *   amc report get <runId> [--out <file>]                status; once complete, the tiles and tables
- *   amc report csv <runId> [--out <file>]                the raw AMC result (the app's Export CSV)
+ *   amc report csv <runId> [--out <file>]                the raw AMC result (the app's Export AMC result)
  *
  * `report run` is sent once and never retried (lib/amc-reports/client.ts): when its answer is lost the
  * failure is `outcome_unknown` and the caller checks the Reports list before running it again.
@@ -198,7 +198,7 @@ export function registerAmcCommands(program: Command): void {
 
   report
     .command('csv <runId>')
-    .description("Download a finished run's raw AMC result, the same file as Export CSV in the app.")
+    .description("Download a finished run's raw AMC result, the same file as Export AMC result in the app.")
     .option('--out <file>', 'where to save it (default ~/.mixshift/reports/amc/<the app\'s file name>)')
     .action(async (runId: string, opts: { out?: string }, cmd: Command) => {
       const root = cmd.optsWithGlobals<RootOptions>();
@@ -455,6 +455,11 @@ export function renderRun(run: RunState, retryAfter: number | undefined, savedTo
     out.push(`    | ${cols.map((c) => c.label).join(' | ')} |`);
     out.push(`    |${cols.map(() => '---').join('|')}|`);
     for (const row of rows.slice(0, ROWS_SHOWN)) out.push(`    | ${cols.map((c) => formatValue(row[c.key], c.format)).join(' | ')} |`);
+  }
+  const notices = (Array.isArray(run.notices) ? run.notices : []).filter((n): n is string => typeof n === 'string' && n.trim() !== '');
+  if (notices.length) {
+    out.push('', '  Notes:');
+    for (const n of notices) out.push(`    ${n}`);
   }
   if (savedTo) out.push('', `  The whole run (every row, with the column definitions): ${savedTo}`);
   return out.join('\n') + '\n';

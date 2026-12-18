@@ -110,7 +110,8 @@ export function registerAmazonCommands(program: Command): void {
   const amazon = program
     .command('amazon')
     .description(
-      'Pull Amazon SP-API reports on demand (read-only). Catalog-driven; ' +
+      'Pull Amazon SP-API reports on demand, and make guarded changes such as listing edits. ' +
+        'Writes preview first and need your approval. Catalog-driven; ' +
         'fetches data MixShift may not already hold, for any window you need.',
     );
 

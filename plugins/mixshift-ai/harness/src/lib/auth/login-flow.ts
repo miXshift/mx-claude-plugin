@@ -233,14 +233,21 @@ export interface PollDeviceFlowOptions {
 export interface PollDeviceFlowResult {
   /** `superseded`: a later device-init on this machine replaced this code
    *  (distinct from `expired`: the code timed out or the service lost it). */
-  state: 'pending' | 'approved' | 'expired' | 'superseded';
+  state:
+    | 'pending'
+    | 'approved'
+    | 'expired'
+    | 'superseded'
+    | 'not_a_member'
+    | 'unavailable';
   /** Set when state === 'approved'. Carries the same shape as
    *  runAuthLogin's result; tokens are already persisted to disk. */
   result?: AuthLoginResult;
-  /** Set when state is 'expired' or 'superseded': the service's error code,
-   *  or `device_code_superseded`. */
+  /** Set when state is 'expired', 'superseded', 'not_a_member' or 'unavailable':
+   *  the service's error code, or `device_code_superseded`. */
   error?: string;
-  /** Set when state is 'expired' or 'superseded': what to do next, in plain words. */
+  /** Set when state is 'expired', 'superseded', 'not_a_member' or 'unavailable':
+   *  what to do next, in plain words. For `not_a_member` it is the service's own message. */
   message?: string;
 }
 
@@ -263,11 +270,16 @@ export async function pollDeviceFlow(
   // First poll fires immediately (no initial wait) so a fast user gets
   // the answer right away.
   let firstAttempt = true;
+  // Set when the service answered 503 sign_in_unavailable (it could not read the
+  // organization). The code is not dead: keep asking after Retry-After.
+  let unavailable = false;
+  let waitMs = pollIntervalMs;
   while (Date.now() - startedAt < maxWaitMs) {
     if (!firstAttempt) {
-      await new Promise((r) => setTimeout(r, pollIntervalMs));
+      await new Promise((r) => setTimeout(r, waitMs));
     }
     firstAttempt = false;
+    waitMs = pollIntervalMs;
 
     const poll = await devicePoll(apiBase, opts.deviceCode);
     if (superseded && (!poll.ok || poll.state === 'pending')) {
@@ -277,13 +289,37 @@ export async function pollDeviceFlow(
         message: supersededCodeMessage(superseded),
       };
     }
+    if (!poll.ok && poll.error === 'not_a_member') {
+      return {
+        state: 'not_a_member',
+        error: 'not_a_member',
+        message: poll.message?.trim() ? poll.message : NOT_A_MEMBER_FALLBACK_MESSAGE,
+      };
+    }
+    if (!poll.ok && poll.error === 'sign_in_unavailable') {
+      unavailable = true;
+      const remaining = maxWaitMs - (Date.now() - startedAt);
+      waitMs = Math.max(
+        pollIntervalMs,
+        Math.min(poll.retryAfterMs ?? pollIntervalMs, Math.max(remaining, 0)),
+      );
+      continue;
+    }
     if (!poll.ok) {
+      if (unavailable) {
+        return {
+          state: 'unavailable',
+          error: 'sign_in_unavailable',
+          message: SIGN_IN_UNAVAILABLE_MESSAGE,
+        };
+      }
       return {
         state: 'expired',
         error: poll.error,
         message: EXPIRED_CODE_MESSAGE,
       };
     }
+    unavailable = false;
     if (poll.state === 'approved') {
       // Build a ResolvedOptions-shaped view so we can reuse the
       // existing helpers (toDatahubCreds, post-login discovery).
@@ -370,7 +406,9 @@ export async function pollDeviceFlow(
     // state === 'pending'; loop until maxWaitMs.
   }
 
-  return { state: 'pending' };
+  return unavailable
+    ? { state: 'pending', message: SIGN_IN_UNAVAILABLE_MESSAGE }
+    : { state: 'pending' };
 }
 
 async function deviceInitFetch(
@@ -886,7 +924,19 @@ interface DevicePollPending {
 interface DevicePollFailure {
   ok: false;
   error: string;
+  /** The service's plain-words message (not_a_member, sign_in_unavailable). */
+  message?: string;
+  /** From the Retry-After header of a 503 sign_in_unavailable answer. */
+  retryAfterMs?: number;
 }
+
+/** Used only if the service refuses with not_a_member and sends no message. */
+const NOT_A_MEMBER_FALLBACK_MESSAGE =
+  "This team login can't finish sign-in on its own. Sign in with your own work account, or ask MixShift to add you to your organization.";
+
+/** Said when the service could not check the organization and the code ran out before it could. */
+export const SIGN_IN_UNAVAILABLE_MESSAGE =
+  'Sign-in was temporarily unavailable, so nothing was signed in. Run device-init again and try again in a minute.';
 
 type DevicePollResponse =
   | DevicePollApproved
@@ -918,9 +968,23 @@ async function runDeviceLogin(
   process.stdout.write(deviceLoginInstructions(init.loginUrl, init.deviceCode));
 
   const startedAt = Date.now();
+  let sawUnavailable = false;
   while (Date.now() - startedAt < DEVICE_POLL_TIMEOUT_MS) {
     await new Promise((r) => setTimeout(r, DEVICE_POLL_INTERVAL_MS));
     const poll = await devicePoll(opts.apiBase, init.deviceCode);
+    if (!poll.ok && poll.error === 'not_a_member') {
+      throw new Error(
+        poll.message?.trim() ? poll.message : NOT_A_MEMBER_FALLBACK_MESSAGE,
+      );
+    }
+    if (!poll.ok && poll.error === 'sign_in_unavailable') {
+      sawUnavailable = true;
+      // Not a dead code: wait out Retry-After and ask again until the code's own timeout.
+      await new Promise((r) =>
+        setTimeout(r, Math.min(poll.retryAfterMs ?? 0, DEVICE_POLL_TIMEOUT_MS)),
+      );
+      continue;
+    }
     if (!poll.ok) {
       throw new Error(`Device-code poll failed: ${poll.error}`);
     }
@@ -944,6 +1008,9 @@ async function runDeviceLogin(
       };
     }
     // state === 'pending'; loop
+  }
+  if (sawUnavailable) {
+    throw new Error('Sign-in was temporarily unavailable, so nothing was signed in. Try again in a minute.');
   }
   throw new Error(
     `Device-code login timed out after ${DEVICE_POLL_TIMEOUT_MS / 60000} minutes. ` +
@@ -990,7 +1057,14 @@ async function devicePoll(
   const looksJson = contentType.includes('json');
   if (looksJson) {
     try {
-      return (await res.json()) as DevicePollResponse;
+      const body = (await res.json()) as DevicePollResponse;
+      if (!body.ok && body.error === 'sign_in_unavailable') {
+        const secs = Number.parseInt(res.headers.get('retry-after') ?? '', 10);
+        if (Number.isFinite(secs) && secs >= 0) {
+          return { ...body, retryAfterMs: secs * 1000 };
+        }
+      }
+      return body;
     } catch {
       // Fall through to the throw below if JSON parse fails.
     }

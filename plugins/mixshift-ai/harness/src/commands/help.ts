@@ -74,7 +74,7 @@ const CATALOG: HubGroup[] = [
       { id: 'mx-data-explore', say: 'explore my data', what: 'query, sample, and export the warehouse to CSV' },
       { id: 'mx-labels', say: 'what item label fields do we have', what: 'item and campaign labels: see, set, clear and undo them (not sub-brands)' },
       { id: 'mx-amazon-report', say: 'pull a Brand Analytics report', what: 'fetch SP-API reports on demand, any window' },
-      { id: 'mx-amazon-retail', say: 'look up this ASIN', what: 'live catalog, inventory, orders, pricing lookups' },
+      { id: 'mx-amazon-retail', say: 'look up this ASIN', what: 'live catalog, inventory, orders and pricing lookups, plus listing edits you approve after a preview' },
     ],
   },
   {
