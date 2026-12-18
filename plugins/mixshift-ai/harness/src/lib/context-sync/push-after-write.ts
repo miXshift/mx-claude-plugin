@@ -73,6 +73,7 @@
 import { push } from './engine.js';
 import { createContextSyncClient, type ContextSyncClient } from './client.js';
 import { brandDirExists, isSafeBrandSlug } from './local.js';
+import { loadState, saveState } from './state.js';
 import { DEADLINE, raceDeadline } from '../utils/deadline.js';
 import { runBudgetedStakeLeg, type StakeLegSummary } from '../timeline/stake-sync.js';
 import type { TimelineClient } from '../timeline/client.js';
@@ -194,8 +195,49 @@ export async function pushAfterWrite(
   // the copy and the per-brand dedup. See emitNotice for why STDERR + why a
   // print is right here (unlike the silent autosync preflight).
   emitNotice(brandSlug, result, options.notify ?? true);
+  await markFailedPush(brandSlug, result, options.dataDirOverride, env);
   await emitPushTelemetry(brandSlug, result, Date.now() - t0, options.dataDirOverride);
   return result;
+}
+
+/** Bound for the awaited ledger mark below (local disk only). */
+export const LEDGER_MARK_BUDGET_MS = 500;
+
+/**
+ * AC3 of mx-ops#120: a write whose publish failed leaves a visible pending
+ * state. Marks `last_push: failed` on the brand's ledger when the push
+ * failed, timed out, or published with per-doc errors; the session-start
+ * hook lists such brands, and the next clean push or two-way sync clears it
+ * (engine.ts). Only for a safe slug whose brand dir exists, so it never
+ * creates a dir. Bounded and never throws.
+ */
+async function markFailedPush(
+  brandSlug: string,
+  result: PushAfterWriteResult,
+  dataDirOverride: string | undefined,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
+  const failed = result.published ? result.errors > 0 : result.reason === 'failed';
+  if (!failed) return;
+  try {
+    if (!isSafeBrandSlug(brandSlug)) return;
+    await raceDeadline(
+      (async () => {
+        if (!(await brandDirExists(brandSlug, dataDirOverride))) return;
+        const state = await loadState(brandSlug, dataDirOverride);
+        state.last_push = { outcome: 'failed', at: new Date().toISOString() };
+        await saveState(brandSlug, state, dataDirOverride);
+      })(),
+      LEDGER_MARK_BUDGET_MS,
+    );
+  } catch (err) {
+    debugLog(
+      env,
+      `push-after-write(${brandSlug}): ledger mark failed: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
 }
 
 /**
@@ -407,7 +449,18 @@ function noticeLineFor(brandSlug: string, result: PushAfterWriteResult): string 
     const staked = result.stake_events?.created ?? 0;
     const stakeNote =
       staked > 0 ? ` Recorded ${staked} brand event(s) on the team timeline.` : '';
-    // Published but nothing actually moved (all noop / conflict / server-side):
+    // mx-ops#120: a diverged doc is never silent. It was not shared (push
+    // never overwrites a doc the team also changed), so say so and name the
+    // command that shows it.
+    const conflictNote =
+      result.conflicts > 0
+        ? ` ${result.conflicts} doc(s) have diverged from your team's copy and were not shared; ` +
+          `your work is saved locally. Run \`mixshift context status --brand ${brandSlug}\`.`
+        : '';
+    if (shared <= 0 && result.conflicts > 0) {
+      return `Could not share ${brandSlug} to your team:${conflictNote}${stakeNote}`;
+    }
+    // Published but nothing actually moved (all noop / server-side):
     // no news to report, unless events landed.
     if (shared <= 0 && staked <= 0) return null;
     if (shared <= 0) {
@@ -415,7 +468,7 @@ function noticeLineFor(brandSlug: string, result: PushAfterWriteResult): string 
       // after the colon (do not trim it away).
       return `✓ ${brandSlug}:${stakeNote}`;
     }
-    return `✓ Shared ${brandSlug} to your team's brand context (${shared} doc(s)).${stakeNote}`;
+    return `✓ Shared ${brandSlug} to your team's brand context (${shared} doc(s)).${conflictNote}${stakeNote}`;
   }
   switch (result.reason) {
     case 'disabled':

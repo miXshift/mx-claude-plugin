@@ -36,6 +36,7 @@ import {
   readLocalDocs,
 } from './local.js';
 import {
+  ledgerDivergedDocs,
   loadState,
   resolveLedgerIdentity,
   saveState,
@@ -453,6 +454,41 @@ function collisionReport(pair: DocPair): DocActionReport {
   );
 }
 
+/**
+ * Record what a FULL pull/push/sync run learned on the ledger (mx-ops#120):
+ * the doc keys it reported as conflicts become `diverged_docs` (recomputed,
+ * so a resolved doc drops off), and a push or two-way sync with no per-doc
+ * errors clears a `last_push` the write hook marked 'failed'. A partial run
+ * (push with onlyKeys) saw only some docs, so it changes neither.
+ * Returns true when the ledger changed.
+ */
+function recordRunMarkers(
+  state: ContextSyncState,
+  reports: readonly DocActionReport[],
+  run: { full: boolean; publishes: boolean },
+): boolean {
+  if (!run.full) return false;
+  let changed = false;
+  const conflicts = [
+    ...new Set(reports.filter((r) => r.action === 'conflict').map((r) => r.key as string)),
+  ].sort();
+  const before = ledgerDivergedDocs(state);
+  if (conflicts.length !== before.length || conflicts.some((k, i) => k !== before[i])) {
+    if (conflicts.length > 0) state.diverged_docs = conflicts;
+    else delete state.diverged_docs;
+    changed = true;
+  }
+  if (
+    run.publishes &&
+    state.last_push?.outcome === 'failed' &&
+    !reports.some((r) => r.action === 'error')
+  ) {
+    state.last_push = { outcome: 'success', at: new Date().toISOString() };
+    changed = true;
+  }
+  return changed;
+}
+
 function reportFor(pair: DocPair, action: DocActionReport['action'], detail?: string): DocActionReport {
   return {
     key: pair.key,
@@ -700,6 +736,9 @@ export async function pull(
     }
   }
 
+  if (recordRunMarkers(built.state, reports, { full: true, publishes: false })) {
+    stateChanged = true;
+  }
   if (stateChanged) await saveState(brandSlug, built.state, options.dataDirOverride);
   return { ok: true, brand: brandSlug, reports };
 }
@@ -813,6 +852,14 @@ export async function push(
     }
   }
 
+  if (
+    recordRunMarkers(built.state, reports, {
+      full: options.onlyKeys === undefined,
+      publishes: true,
+    })
+  ) {
+    stateChanged = true;
+  }
   if (stateChanged) await saveState(brandSlug, built.state, options.dataDirOverride);
   return { ok: true, brand: brandSlug, reports };
 }
@@ -879,6 +926,9 @@ export async function sync(
     }
   }
 
+  if (recordRunMarkers(built.state, reports, { full: true, publishes: true })) {
+    stateChanged = true;
+  }
   if (stateChanged) await saveState(brandSlug, built.state, options.dataDirOverride);
   return { ok: true, brand: brandSlug, reports };
 }
