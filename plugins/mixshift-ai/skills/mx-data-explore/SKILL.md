@@ -390,7 +390,7 @@ Read the plugin's `shared/sql-library/LIB-TRAFFIC-01.sql` (sessions, page views,
 ASIN, top 500 ASINs by sessions), put the seller, the two dates and the ASIN (or NULL for all) into
 it as literals, and run it as a custom query (Pattern 4). From 2026-01-01 the table also has a
 traffic-only row (blank `Sku`, normally 0 units) for each product-day with traffic and no orders.
-Those rows land about two days after a day's SKU rows, so end the range two days back (as
+Those rows land about two days after the day itself, so end the range two days back (as
 `business_reports_dpst_date` windows do) or treat the latest day as selling days only; a range on
 or after 2026-01-01 ending two days back covers every day with traffic. Before 2026-01-01 the table
 generally has rows only on days a product sold, so those are sessions on selling days (a seller

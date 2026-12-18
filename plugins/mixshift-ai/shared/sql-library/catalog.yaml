@@ -500,7 +500,7 @@ queries:
       only the sales columns are summed. From 2026-01-01 the table also
       has a traffic-only row (blank Sku, normally 0 units) for each
       product-day with traffic and no orders; those rows land about two
-      days after a day's SKU rows, so end a range two days back or treat
+      days after the day itself, so end a range two days back or treat
       the latest day as selling days only. Before 2026-01-01 it generally
       has rows only on days a SKU sold (a seller connected after
       2026-12-09 can have traffic-only rows for its whole initial pull);

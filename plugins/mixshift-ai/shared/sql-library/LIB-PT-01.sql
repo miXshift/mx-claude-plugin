@@ -18,7 +18,7 @@
 -- only on days a SKU sold, so sessions there are sessions on selling days
 -- (survivorship bias). From 2026-01-01 it also carries a traffic-only row
 -- (blank Sku, normally 0 units) for each product-day with traffic and no
--- orders, landing about two days after the day's SKU rows, so a window on
+-- orders, landing about two days after the day itself, so a window on
 -- or after that date that ends two days back has the product's sessions on
 -- every day with traffic; the latest day or two are selling days only. A
 -- prior window before 2026-01-01 against a test window after it does not

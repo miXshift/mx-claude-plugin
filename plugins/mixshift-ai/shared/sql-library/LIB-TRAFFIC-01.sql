@@ -31,7 +31,7 @@
 --    are that day's figures for the product (the title comes from the
 --    catalog and can be blank). A product-day that already has a SKU row
 --    gets no traffic-only row, so each day is still counted once. The
---    traffic-only rows for a day land about two days after its SKU rows, so
+--    traffic-only rows for a day land about two days after the day itself (its SKU rows come the next day), so
 --    the latest day or two have SKU rows only (selling days). End a range
 --    two days back, as business_reports_dpst_date windows do, or treat the
 --    latest day as selling days only.
