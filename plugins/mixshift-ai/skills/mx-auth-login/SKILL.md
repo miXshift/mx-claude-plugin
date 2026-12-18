@@ -71,7 +71,7 @@ Two-phase device-code orchestration. Cowork's Bash tool kills processes at ~45s,
 
 In plain words, for the person in any session, remote or not: they say "sign in to MixShift"; you get a link and a code; they open the link and enter the code. This works in remote and cloud sessions (Claude Code on the web, the claude.ai app, Cowork) because nothing has to reach back to this machine. Do not run `mixshift auth login` from chat: it waits on a browser on this machine, which a remote session does not have. (In a remote session it now switches to a link and a code by itself, and its browser wait gives up after 5 minutes, but it still blocks the Bash call and hides the link until it ends.)
 
-**Run `device-init` once per sign-in.** Each run issues a new code and the plugin stops waiting on the earlier one. Re-run it only when `device-poll` says `expired` or `superseded`, or the person asks for a new link.
+**Run `device-init` once per sign-in.** Each run issues a new code and the plugin stops waiting on the earlier one. Re-run it only when `device-poll` says `expired`, `superseded`, `not_a_member` (after the person agrees to sign in as themselves) or `unavailable`, or the person asks for a new link.
 
 **Step A1 — Initialize the sign-in:**
 
@@ -125,8 +125,8 @@ Default max-wait is 30s (fits comfortably under Cowork's Bash timeout). The CLI 
 - `{ "state": "pending" }` — user hasn't completed sign-in yet. Ask politely (*"Still finishing? I'll check again."*) and re-call `device-poll` with the same `device_code`. Repeat up to a few times before bailing.
 - `{ "state": "expired", "error": "<reason>", "message": "..." }`: device code is no longer valid (codes last 10 minutes, and a restart of the sign-in service also drops them). Restart from Step A1 with a fresh `device-init` and send the new link and code: *"That sign-in link expired. Here is a new one."*
 - `{ "state": "superseded", "error": "device_code_superseded", "message": "..." }`: you polled an older code that a later `device-init` replaced. Poll the newest `device_code` instead; if you no longer have it, run Step A1 again and send the new link and code.
-- `{ "state": "not_a_member", "error": "not_a_member", "message": "..." }`: the organization does not let this shared team login sign in on its own. Stop polling, relay the `message` as it is, and do not run `device-init` again for the same login.
-- `{ "state": "unavailable", "error": "sign_in_unavailable", "message": "..." }`: the service could not check the organization just now, so nothing was signed in. Relay the `message`, then run Step A1 again after a minute. A `pending` that carries this same `message` means the check is still failing; keep polling the same code.
+- `{ "state": "not_a_member", "error": "not_a_member", "message": "..." }`: the organization does not let this login finish sign-in on its own. Stop polling and relay the `message` as it is. If the person wants to sign in as themselves, run Step A1 again and have them pick Sign in with Google or Microsoft on the page, not a shared team login.
+- `{ "state": "unavailable", "error": "sign_in_unavailable", "message": "..." }`: the service could not check the organization just now, so nothing was signed in, and that code is used up. Stop polling and relay the `message`; after a minute, start a new sign-in (Step A1).
 - `{ "ok": false, "error": "<message>" }`: the poll request itself couldn't reach `mcp.mixshift.io` (network/sandbox), not a sign-in state. Don't keep polling; go to **"If the sandbox is blocking sign-in"** below.
 
 One more case arrives in chat rather than in the poll JSON: the user reports the sign-in page rejected them with "Invalid email or password". If they are confident they have a MixShift account, have them retry (typo, stale password manager entry). If they are not sure they have an account at all, stop retrying and use **"No MixShift account yet"** below.

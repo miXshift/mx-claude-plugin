@@ -931,7 +931,7 @@ function registerDevicePollSubcommand(auth: Command): void {
         'superseded (a later device-init on this machine replaced this code), ' +
         'not_a_member (the organization will not let this login finish sign-in ' +
         'on its own: stop and relay `message`) or unavailable (the service could not ' +
-        'check the organization; try again in a minute). All but pending and ' +
+        'check the organization; start a new sign-in in a minute). All but pending and ' +
         'approved carry a plain `message` saying what to do. On ' +
         'approved, persists tokens + runs post-login discovery. Used by the ' +
         'chat skill after the user completes sign-in in their browser.',

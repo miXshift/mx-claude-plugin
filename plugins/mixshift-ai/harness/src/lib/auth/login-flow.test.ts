@@ -1151,48 +1151,22 @@ describe('device-init / device-poll :: superseded codes (mx-ops#508)', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('sign_in_unavailable keeps polling after Retry-After and then collects the approval', async () => {
-      const fetchMock = pollWith([
-        () =>
-          new Response(JSON.stringify({ ok: false, error: 'sign_in_unavailable', reason: 'org_unreadable', message: 'try again' }), {
-            status: 503,
-            headers: { 'content-type': 'application/json', 'retry-after': '0' },
-          }),
-        () => jsonResponse(200, { ...validExchangeBody(), state: 'approved' }),
-      ]);
-      const r = await poll('AAAA-1111');
-      expect(r.state).toBe('approved');
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-    });
+    const unavailable503 = () =>
+      new Response(JSON.stringify({ ok: false, error: 'sign_in_unavailable', reason: 'org_unreadable', message: 'try again' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json', 'retry-after': '30' },
+      });
 
-    it('sign_in_unavailable followed by a dead code says sign-in was unavailable, not that the code expired', async () => {
-      pollWith([
-        () =>
-          new Response(JSON.stringify({ ok: false, error: 'sign_in_unavailable' }), {
-            status: 503,
-            headers: { 'content-type': 'application/json', 'retry-after': '0' },
-          }),
-        () => jsonResponse(410, { ok: false, error: 'device_code_unknown_or_expired' }),
-      ]);
+    it('sign_in_unavailable is final: the code is already used up, so it stops at once and does not wait', async () => {
+      const fetchMock = pollWith([unavailable503, () => jsonResponse(410, { ok: false, error: 'device_code_unknown_or_expired' })]);
+      const t0 = Date.now();
       const r = await poll('AAAA-1111');
+      expect(Date.now() - t0).toBeLessThan(500);
       expect(r.state).toBe('unavailable');
       expect(r.error).toBe('sign_in_unavailable');
-      expect(r.message).toMatch(/temporarily unavailable/);
-      expect(r.message).toMatch(/Try again in a minute|try again in a minute/);
-      expect(r.message).not.toMatch(/has expired/);
-    });
-
-    it('a window that ends while sign-in is still unavailable stays pending with that note', async () => {
-      pollWith([
-        () =>
-          new Response(JSON.stringify({ ok: false, error: 'sign_in_unavailable' }), {
-            status: 503,
-            headers: { 'content-type': 'application/json', 'retry-after': '0' },
-          }),
-      ]);
-      const r = await poll('AAAA-1111');
-      expect(r.state).toBe('pending');
-      expect(r.message).toMatch(/temporarily unavailable/);
+      expect(r.message).toBe('Sign-in is briefly unavailable and nothing was signed in. Try again in a minute.');
+      expect(r.message).not.toMatch(/expired|device-init/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('an actual expiry is unchanged', async () => {
@@ -1201,6 +1175,25 @@ describe('device-init / device-poll :: superseded codes (mx-ops#508)', () => {
       expect(r.state).toBe('expired');
       expect(r.message).toMatch(/has expired/);
     });
+
+    it('the terminal flow stops at once on sign_in_unavailable with the unavailable message', async () => {
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('/auth/device/init')) {
+          return jsonResponse(200, {
+            ok: true,
+            deviceCode: 'dev-code-1',
+            loginUrl: 'https://mcp.test/login',
+            expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+          });
+        }
+        return unavailable503();
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        runAuthLogin({ personLabel: 'a@b.test', mode: 'device', apiBase: 'https://mcp.test', dataDirOverride: testDir, postLoginDiscovery: false }),
+      ).rejects.toThrow('Sign-in is briefly unavailable and nothing was signed in. Try again in a minute.');
+      expect(fetchMock.mock.calls.filter((c) => String(c[0]).endsWith('/auth/device/poll'))).toHaveLength(1);
+    }, 10_000);
 
     it('the terminal flow prints the not_a_member message as its error', async () => {
       vi.stubGlobal(
