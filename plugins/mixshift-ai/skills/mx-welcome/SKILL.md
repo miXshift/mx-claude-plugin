@@ -104,7 +104,7 @@ Don't ask for their work email first, and don't pass `--person-label`: the sign-
    Always send the code in the same message as the link; never wait to be asked. Google and Microsoft sign-in always end on a step that asks for it.
 
    Include one heads-up with the link: after they approve, the page may say "return to your CLI". That just means come back to this chat and say "done"; there is no separate CLI step.
-3. **Poll for approval when they confirm.** When the user says they're done, run `mixshift auth device-poll <device_code>`. On `pending` re-poll politely; on `expired` restart from step 1; on `superseded` poll the newest code from step 1 (or restart step 1 if you no longer have it); on `approved` move to verification.
+3. **Poll for approval when they confirm.** When the user says they're done, run `mixshift auth device-poll <device_code>`. On `pending` re-poll politely; on `expired` restart from step 1; on `superseded` poll the newest code from step 1 (or restart step 1 if you no longer have it); on `not_a_member` or `unavailable` stop, relay the `message` as it is, and follow the matching state in the mx-auth-login skill; on `approved` move to verification.
 4. **Verify + bottom line.** Run `mixshift data query --sql "SELECT 1"` to confirm the warehouse is reachable, then show a concise success message + 1-2 things they can try next.
 
 For the detailed dispatch logic (Bash path vs MCP path on claude.ai, error envelopes, specific fallbacks), defer to the `mx-auth-login` skill's SKILL.md — those rules apply here verbatim. The welcome's job is just to remove the "say 'sign in to mixshift'" middleman so the new user gets a sign-in link without having to know any magic phrase.

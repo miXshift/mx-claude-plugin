@@ -9,7 +9,7 @@
  *                                          definitions, options, window rules, and the caller's advertisers
  *   POST /api/amc/reports/{reportId}/runs  start a run of one report for one advertiser (amc:run)
  *   GET  /api/amc/runs/{runId}             status; once complete, the KPI tiles and tables the app shows
- *   GET  /api/amc/runs/{runId}/csv         the raw AMC result, the app's Export CSV
+ *   GET  /api/amc/runs/{runId}/csv         the raw AMC result, the app's Export AMC result
  *
  * A run start is NEVER retried here. AMC may accept a submit whose answer is lost (a gateway 504
  * `amc_run_outcome_unknown`, any other 5xx the app or gateway did not mark as "nothing was started", or a
@@ -338,7 +338,8 @@ export interface RunState {
   error?: string | null;
   kpis: RunKpi[];
   sections: RunSection[];
-  notices?: unknown[];
+  /** Lines the app shows with the tables, such as what the rows leave out (lib/amc/omitted.ts). */
+  notices?: string[];
   pollError?: string | null;
   downloadPending?: boolean;
   [k: string]: unknown;
@@ -408,7 +409,7 @@ export async function getRun(
   return { ok: true, run, ...(retryAfter !== undefined ? { retryAfter } : {}) };
 }
 
-/** The raw AMC result of a finished run (the app's Export CSV), bytes unchanged. */
+/** The raw AMC result of a finished run (the app's Export AMC result), bytes unchanged. */
 export async function getRunCsv(
   runId: string,
   opts: AmcClientOptions = {},

@@ -1125,6 +1125,97 @@ describe('device-init / device-poll :: superseded codes (mx-ops#508)', () => {
     );
   });
 
+  describe('refusals from the poll (gateway v0.3.21)', () => {
+    const NOT_A_MEMBER =
+      "This team login can't finish sign-in on its own. Sign in with your own work account, or ask MixShift to add you to your organization.";
+
+    function pollWith(answers: Array<() => Response>) {
+      let i = 0;
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('/auth/device/poll')) return answers[Math.min(i++, answers.length - 1)]!();
+        throw new Error(`unexpected fetch: ${url}`);
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    }
+
+    it('not_a_member stops polling and carries the service message, not the expired-code text', async () => {
+      const fetchMock = pollWith([
+        () => jsonResponse(401, { ok: false, error: 'not_a_member', reason: 'not_a_member', message: NOT_A_MEMBER }),
+      ]);
+      const r = await poll('AAAA-1111');
+      expect(r.state).toBe('not_a_member');
+      expect(r.error).toBe('not_a_member');
+      expect(r.message).toBe(NOT_A_MEMBER);
+      expect(r.message).not.toMatch(/expired/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    const unavailable503 = () =>
+      new Response(JSON.stringify({ ok: false, error: 'sign_in_unavailable', reason: 'org_unreadable', message: 'try again' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json', 'retry-after': '30' },
+      });
+
+    it('sign_in_unavailable is final: the code is already used up, so it stops at once and does not wait', async () => {
+      const fetchMock = pollWith([unavailable503, () => jsonResponse(410, { ok: false, error: 'device_code_unknown_or_expired' })]);
+      const t0 = Date.now();
+      const r = await poll('AAAA-1111');
+      expect(Date.now() - t0).toBeLessThan(500);
+      expect(r.state).toBe('unavailable');
+      expect(r.error).toBe('sign_in_unavailable');
+      expect(r.message).toBe('Sign-in is briefly unavailable and nothing was signed in. Try again in a minute.');
+      expect(r.message).not.toMatch(/expired|device-init/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('an actual expiry is unchanged', async () => {
+      pollWith([() => jsonResponse(410, { ok: false, error: 'device_code_unknown_or_expired' })]);
+      const r = await poll('AAAA-1111');
+      expect(r.state).toBe('expired');
+      expect(r.message).toMatch(/has expired/);
+    });
+
+    it('the terminal flow stops at once on sign_in_unavailable with the unavailable message', async () => {
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('/auth/device/init')) {
+          return jsonResponse(200, {
+            ok: true,
+            deviceCode: 'dev-code-1',
+            loginUrl: 'https://mcp.test/login',
+            expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+          });
+        }
+        return unavailable503();
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        runAuthLogin({ personLabel: 'a@b.test', mode: 'device', apiBase: 'https://mcp.test', dataDirOverride: testDir, postLoginDiscovery: false }),
+      ).rejects.toThrow('Sign-in is briefly unavailable and nothing was signed in. Try again in a minute.');
+      expect(fetchMock.mock.calls.filter((c) => String(c[0]).endsWith('/auth/device/poll'))).toHaveLength(1);
+    }, 10_000);
+
+    it('the terminal flow prints the not_a_member message as its error', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(async (url: string) => {
+          if (url.endsWith('/auth/device/init')) {
+            return jsonResponse(200, {
+              ok: true,
+              deviceCode: 'dev-code-1',
+              loginUrl: 'https://mcp.test/login',
+              expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+            });
+          }
+          return jsonResponse(401, { ok: false, error: 'not_a_member', message: NOT_A_MEMBER });
+        }),
+      );
+      await expect(
+        runAuthLogin({ personLabel: 'a@b.test', mode: 'device', apiBase: 'https://mcp.test', dataDirOverride: testDir, postLoginDiscovery: false }),
+      ).rejects.toThrow(NOT_A_MEMBER);
+    }, 10_000);
+  });
+
   it('a replaced code the person already approved is still collected, and the next init has nothing to replace', async () => {
     fakeService(['AAAA-1111', 'BBBB-2222', 'CCCC-3333'], { 'AAAA-1111': 'approved' });
     await init();

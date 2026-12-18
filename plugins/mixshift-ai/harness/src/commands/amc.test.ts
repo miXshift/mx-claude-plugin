@@ -62,6 +62,16 @@ describe('renderRun', () => {
     expect(text).toMatch(/\/tmp\/R8-run_A\.json/);
   });
 
+  it('prints each notice of a finished run, so what the rows leave out is not hidden', () => {
+    const notice = 'Not in any exposure group: $120.50 of spend and 4,000 impressions, from ads AMC could not tie to a shopper.';
+    const text = renderRun({ ...base, notices: [notice, 'A second line.'] }, undefined, undefined);
+    expect(text).toContain('Notes:');
+    expect(text).toContain(`    ${notice}`);
+    expect(text).toContain('    A second line.');
+    expect(renderRun(base, undefined, undefined)).not.toContain('Notes:');
+    expect(renderRun({ ...base, notices: [] }, undefined, undefined)).not.toContain('Notes:');
+  });
+
   it('a running run says when to check again', () => {
     const text = renderRun({ ...base, status: 'running', kpis: [], sections: [] }, 5, undefined);
     expect(text).toMatch(/is running/);

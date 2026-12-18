@@ -220,8 +220,10 @@ mixshift amc report csv <runId>
 - `report get` prints the tiles and the first rows of each table and saves the
   whole run as JSON (the path is printed); read that file for more rows. Units
   are the app's: `pct` is a whole-number percent (12.5 means 12.5%), `money` is
-  dollars, and `null` is n/a, never zero.
-- `report csv` saves the raw AMC result (the app's Export CSV) when the user
+  dollars, and `null` is n/a, never zero. The output also has a "Notes:" block
+  (the run's `notices`): it says what the report's rows leave out, such as spend
+  and impressions no row holds. Pass it on whenever you quote the totals.
+- `report csv` saves the raw AMC result (the app's Export AMC result) when the user
   wants the file. The app's computed columns (CAC, rates) are not in it.
 
 | `failure_kind` | Exit | What to do |

@@ -233,14 +233,21 @@ export interface PollDeviceFlowOptions {
 export interface PollDeviceFlowResult {
   /** `superseded`: a later device-init on this machine replaced this code
    *  (distinct from `expired`: the code timed out or the service lost it). */
-  state: 'pending' | 'approved' | 'expired' | 'superseded';
+  state:
+    | 'pending'
+    | 'approved'
+    | 'expired'
+    | 'superseded'
+    | 'not_a_member'
+    | 'unavailable';
   /** Set when state === 'approved'. Carries the same shape as
    *  runAuthLogin's result; tokens are already persisted to disk. */
   result?: AuthLoginResult;
-  /** Set when state is 'expired' or 'superseded': the service's error code,
-   *  or `device_code_superseded`. */
+  /** Set when state is 'expired', 'superseded', 'not_a_member' or 'unavailable':
+   *  the service's error code, or `device_code_superseded`. */
   error?: string;
-  /** Set when state is 'expired' or 'superseded': what to do next, in plain words. */
+  /** Set when state is 'expired', 'superseded', 'not_a_member' or 'unavailable':
+   *  what to do next, in plain words. For `not_a_member` it is the service's own message. */
   message?: string;
 }
 
@@ -263,9 +270,10 @@ export async function pollDeviceFlow(
   // First poll fires immediately (no initial wait) so a fast user gets
   // the answer right away.
   let firstAttempt = true;
+  const waitMs = pollIntervalMs;
   while (Date.now() - startedAt < maxWaitMs) {
     if (!firstAttempt) {
-      await new Promise((r) => setTimeout(r, pollIntervalMs));
+      await new Promise((r) => setTimeout(r, waitMs));
     }
     firstAttempt = false;
 
@@ -275,6 +283,22 @@ export async function pollDeviceFlow(
         state: 'superseded',
         error: 'device_code_superseded',
         message: supersededCodeMessage(superseded),
+      };
+    }
+    if (!poll.ok && poll.error === 'not_a_member') {
+      return {
+        state: 'not_a_member',
+        error: 'not_a_member',
+        message: poll.message?.trim() ? poll.message : NOT_A_MEMBER_FALLBACK_MESSAGE,
+      };
+    }
+    if (!poll.ok && poll.error === 'sign_in_unavailable') {
+      // The service consumes the code before it checks the organization, so every later poll
+      // would answer 410: this answer is final. Waiting on Retry-After cannot collect an approval.
+      return {
+        state: 'unavailable',
+        error: 'sign_in_unavailable',
+        message: SIGN_IN_UNAVAILABLE_MESSAGE,
       };
     }
     if (!poll.ok) {
@@ -886,7 +910,17 @@ interface DevicePollPending {
 interface DevicePollFailure {
   ok: false;
   error: string;
+  /** The service's plain-words message (not_a_member, sign_in_unavailable). */
+  message?: string;
 }
+
+/** Used only if the service refuses with not_a_member and sends no message. */
+const NOT_A_MEMBER_FALLBACK_MESSAGE =
+  "This team login can't finish sign-in on its own. Sign in with your own work account, or ask MixShift to add you to your organization.";
+
+/** Relayed to the person when the service could not check the organization (the code is already used up). */
+export const SIGN_IN_UNAVAILABLE_MESSAGE =
+  'Sign-in is briefly unavailable and nothing was signed in. Try again in a minute.';
 
 type DevicePollResponse =
   | DevicePollApproved
@@ -921,6 +955,15 @@ async function runDeviceLogin(
   while (Date.now() - startedAt < DEVICE_POLL_TIMEOUT_MS) {
     await new Promise((r) => setTimeout(r, DEVICE_POLL_INTERVAL_MS));
     const poll = await devicePoll(opts.apiBase, init.deviceCode);
+    if (!poll.ok && poll.error === 'not_a_member') {
+      throw new Error(
+        poll.message?.trim() ? poll.message : NOT_A_MEMBER_FALLBACK_MESSAGE,
+      );
+    }
+    if (!poll.ok && poll.error === 'sign_in_unavailable') {
+      // The code is already used up on the service: stop at once.
+      throw new Error(SIGN_IN_UNAVAILABLE_MESSAGE);
+    }
     if (!poll.ok) {
       throw new Error(`Device-code poll failed: ${poll.error}`);
     }
@@ -990,7 +1033,8 @@ async function devicePoll(
   const looksJson = contentType.includes('json');
   if (looksJson) {
     try {
-      return (await res.json()) as DevicePollResponse;
+      const body = (await res.json()) as DevicePollResponse;
+      return body;
     } catch {
       // Fall through to the throw below if JSON parse fails.
     }
