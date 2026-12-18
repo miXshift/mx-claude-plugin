@@ -11,7 +11,7 @@ description: >
   only that the user has signed in (`mixshift auth login`) and optionally
   knows a SellerID or brand slug.
 metadata:
-  version: "0.1.6"
+  version: "0.1.7"
   author: "MixShift"
 trigger_phrases:
   - explore my data

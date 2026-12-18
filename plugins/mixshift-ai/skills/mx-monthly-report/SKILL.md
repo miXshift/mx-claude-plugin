@@ -1,6 +1,6 @@
 ---
 name: mx-monthly-report
-version: 1.4.5
+version: 1.4.6
 description: >
   Generates and publishes a monthly Amazon advertising performance report for a brand
   in MixShift's canonical analytical voice. Covers MoM and YoY comparisons, H-Bridge efficiency analysis,
@@ -352,7 +352,7 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick the
 // /tmp/mpr-sidecar-input.json
 {
   "skill": "mx-monthly-report",
-  "skill_version": "1.4.5",
+  "skill_version": "1.4.6",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",
