@@ -57,7 +57,13 @@ describe('business_reports_dpst_sku table guidance', () => {
     expect(gotchas).toMatch(/SUM\(BuyBoxPercentage \* PageViews\) \/ SUM\(PageViews\)/);
     expect(gotchas).toMatch(/Keep SellerID in the key/);
     expect(gotchas).toMatch(/best single day/);
-    expect(gotchas).toMatch(/Selling days only/);
+    expect(gotchas).toMatch(/Two periods\. From 2026-01-01/);
+    expect(gotchas).toMatch(/Before 2026-01-01 rows exist only on days a SKU sold/);
+    expect(gotchas).toMatch(/traffic-only row/);
+    expect(gotchas).toMatch(/Sku = '' \(blank\)/);
+    expect(gotchas).toMatch(/Blank-SKU rows/);
+    expect(t!.description).toMatch(/From 2026-01-01 it also has a traffic-only row/);
+    expect(t!.description).not.toMatch(/only on days the SKU sold\)/);
     expect(gotchas).toMatch(/never by adding the SKU rows/);
     expect(gotchas).toMatch(/business_reports_dpst_date/);
   });
@@ -66,7 +72,7 @@ describe('business_reports_dpst_sku table guidance', () => {
 describe('wording: how Amazon delivers the report, never a fault in it', () => {
   it('holds across the table notes, both queries, their catalog entries and the changelog fragment', async () => {
     const t = await describeTable('business_reports_dpst_sku');
-    const catalog = await readFile(pluginPath('shared', 'sql-library', 'catalog.yaml'), 'utf8');
+    const catalog = (await readFile(pluginPath('shared', 'sql-library', 'catalog.yaml'), 'utf8')).replace(/\r\n/g, '\n');
     const entry = (id: string) => catalog.slice(catalog.indexOf(`- id: ${id}\n`), catalog.indexOf('\n\n', catalog.indexOf(`- id: ${id}\n`)));
     // The fragment is folded into CHANGELOG.md and deleted at the release cut;
     // until then a moved or renamed fragment must not be skipped silently.
@@ -118,13 +124,30 @@ describe('LIB-TRAFFIC-01', () => {
     expect(sql).toMatch(/ORDER BY sessions DESC, asin/); // deterministic paging
   });
 
-  it('labels the conversion and Buy Box columns as selling-day figures and shows the coverage', async () => {
+  it('names the conversion and Buy Box columns as rates over the days with a row and shows the coverage', async () => {
     const sql = code(await librarySql('LIB-TRAFFIC-01.sql'));
-    expect(sql).toContain('AS unit_session_pct_selling_days');
-    expect(sql).toContain('AS buy_box_pct_selling_days');
-    expect(sql).toContain('AS days_with_sales');
+    // True for any range: every day with traffic from 2026-01-01, selling days only before it.
+    expect(sql).toContain('AS unit_session_pct_row_days');
+    expect(sql).toContain('AS buy_box_pct_row_days');
+    expect(sql).toMatch(/COUNT\(\*\)\s+AS days_with_traffic/);
+    expect(sql).toMatch(/SUM\(CASE WHEN d\.UnitsOrdered > 0 THEN 1 ELSE 0 END\)\s+AS days_with_sales/);
     expect(sql).toMatch(/DATEDIFF\(:end_date, :start_date\) \+ 1\s+AS days_in_range/);
+    // Never a name that claims every day or only selling days.
     expect(sql).not.toMatch(/AS (unit_session_pct|buy_box_pct)\b/);
+    expect(sql).not.toMatch(/AS (unit_session_pct|buy_box_pct)_(selling_days|all_days)\b/);
+  });
+
+  it('explains both periods and the blank-SKU traffic-only rows in the query comments and catalog', async () => {
+    const c = comments(await librarySql('LIB-TRAFFIC-01.sql'));
+    expect(c).toMatch(/From 2026-01-01 the table also carries a traffic-only row/);
+    expect(c).toMatch(/Sku is blank/);
+    expect(c).toMatch(/Before 2026-01-01 the SKU-level report from Amazon lists a product only/);
+    expect(c).toMatch(/days_with_traffic/);
+    const catalog = (await readFile(pluginPath('shared', 'sql-library', 'catalog.yaml'), 'utf8')).replace(/\r\n/g, '\n');
+    const e = catalog.slice(catalog.indexOf('- id: LIB-TRAFFIC-01\n'), catalog.indexOf('\n\n', catalog.indexOf('- id: LIB-TRAFFIC-01\n')));
+    expect(e).toMatch(/traffic-only row/);
+    expect(e).toMatch(/unit_session_pct_row_days/);
+    expect(e).not.toMatch(/Rows exist only on selling days/);
   });
 });
 

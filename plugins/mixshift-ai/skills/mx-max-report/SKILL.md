@@ -614,18 +614,24 @@ demand forecast; Seller Central is a trailing window) and the Intelligence run s
 cover computed by hand on a vendor account inverted a real finding in the field.
 
 **Account traffic and conversion come from the account daily table, never from summing
-the per-ASIN roll-up.** On Seller Central, `business_reports_dpst_sku` emits a row only on
-ASIN-days that SOLD something: verified on three separate accounts (27K+ rows over twelve
-months, zero rows with UnitsOrdered = 0), so a per-ASIN sessions sum drops exactly the
-non-converting traffic and biases every conversion rate upward, worst in the declining
-months you most need to explain. On one real account the roll-up basis read sessions
--45% YoY and conversion UP when the account table read -12% and conversion DOWN. The
-battery already foots account traffic on `business_reports_dpst_date`; keep it that way,
-label any per-ASIN or per-group session figure as "sessions on selling days", and treat
-the ENGINE's traffic and conversion bridge legs as decomposition shape rather than
-quotable account rates until the engine foots them on the account table (routed).
-Confirm it per account with one read-only count of zero-unit rows on the per-item table, and
-record the query in the run record. Per-ASIN and per-group sessions from the battery and the
+the per-ASIN roll-up.** On Seller Central, `business_reports_dpst_sku` has two periods. Before
+2026-01-01 it has a row only on ASIN-days that SOLD something (checked on three separate accounts:
+27K+ rows over twelve months, zero rows with UnitsOrdered = 0), so a per-ASIN sessions sum for
+those days leaves out the non-converting traffic and biases every conversion rate upward, worst in
+the declining months you most need to explain. On one real account the roll-up basis read sessions
+-45% YoY and conversion UP when the account table read -12% and conversion DOWN. From 2026-01-01 the
+table also carries a traffic-only row (blank `Sku`, 0 units) for each product-day with traffic and no
+orders, so a per-ASIN sum for a window on or after that date covers every day with traffic; a
+year-over-year comparison that reaches back before 2026-01-01 still compares unlike periods.
+Account traffic stays on `business_reports_dpst_date`, which is the account's own figure and
+the one that foots to the account report from Amazon. The battery already foots account
+traffic there; keep it that way, label a per-ASIN or per-group session figure for a window before
+2026-01-01 as "sessions on selling days" (from 2026-01-01 label it as per-ASIN sessions, summed
+from the product rows), and treat the ENGINE's traffic and conversion bridge legs as
+decomposition shape rather than quotable account rates until the engine foots them on the
+account table (routed). Confirm it per account with one read-only count of zero-unit rows
+(UnitsOrdered = 0) on the per-item table for the window: none means selling days only, some means
+traffic-only rows are loaded. Record the query in the run record. Per-ASIN and per-group sessions from the battery and the
 engine count each product's traffic once per day (Amazon repeats a product's sessions, page views
 and Buy Box on each of its SKU rows); if you ever total that table by hand, collapse it to one row
 per ASIN per day first, as `shared/sql-library/LIB-TRAFFIC-01.sql` does.

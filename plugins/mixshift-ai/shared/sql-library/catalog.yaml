@@ -466,7 +466,7 @@ queries:
 
   - id: LIB-PT-01
     file: LIB-PT-01.sql
-    purpose: Price-test ASIN-level sales/units/sessions comparison between two windows (one row per ASIN that sold in either window, each product's sessions counted once per day).
+    purpose: Price-test ASIN-level sales/units/sessions comparison between two windows (one row per ASIN with a row in either window, each product's sessions counted once per day).
     consumers: [mx-daily-health-check, mx-monthly-report]
     tier: 1
     notes: |
@@ -488,7 +488,7 @@ queries:
 
   - id: LIB-TRAFFIC-01
     file: LIB-TRAFFIC-01.sql
-    purpose: Sessions, page views, units and sales per ASIN for one Seller Central seller over a date range (optional single-ASIN filter), from business_reports_dpst_sku with each product's traffic counted once per day; unit session % and Buy Box % over selling days only.
+    purpose: Sessions, page views, units and sales per ASIN for one Seller Central seller over a date range (optional single-ASIN filter), from business_reports_dpst_sku with each product's traffic counted once per day; unit session % and Buy Box % over the days the product has a row (every day with traffic from 2026-01-01, selling days only before it).
     consumers: [mx-data-explore]
     tier: 1
     notes: |
@@ -497,9 +497,16 @@ queries:
       end_date (inclusive days), asin (one ASIN or NULL). Amazon reports
       traffic per product and the SKU-level table repeats it on each SKU
       row of the product, so traffic is MAX'd per (seller, ASIN, day) and
-      only the sales columns are summed. Rows exist only on selling days,
-      so the conversion and Buy Box columns are selling-day figures, not
-      the product's rate; account totals come from
+      only the sales columns are summed. From 2026-01-01 the table also
+      has a traffic-only row (blank Sku, 0 units) for each product-day
+      with traffic and no orders; before 2026-01-01 it has rows only on
+      days a SKU sold. unit_session_pct_row_days and buy_box_pct_row_days
+      are rates over the days the product has a row: every day with
+      traffic for a range on or after 2026-01-01, selling days only for
+      any part before it (those read high for slow sellers), so split a
+      range that crosses 2026-01-01 or say so. days_with_traffic counts
+      the days with a row, days_with_sales the days with units above 0,
+      days_in_range the requested days. Account totals come from
       business_reports_dpst_date. Not a skill sql_ids entry: it is read on
       demand, not prefetched.
 

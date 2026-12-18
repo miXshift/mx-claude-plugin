@@ -13,10 +13,16 @@
 --
 -- Source: business_reports_dpst_sku — total ordered product sales
 -- (organic + ad). Do NOT use business_reports_dpst_item (legacy/dormant,
--- last data 2021). Do NOT compute CVR at the ASIN level — sessions are
--- only reported on conversion days, creating survivorship bias.
+-- last data 2021). Do NOT compute CVR at the ASIN level from a window that
+-- starts before 2026-01-01: before that date the table has rows only on
+-- days a SKU sold, so sessions there are sessions on selling days
+-- (survivorship bias). From 2026-01-01 it also carries a traffic-only row
+-- (blank Sku, 0 units) for each product-day with traffic and no orders, so
+-- a window on or after that date has the product's sessions on every day
+-- with traffic. Those rows take the title from the catalog, which can be
+-- blank, and the title pattern below matches per row.
 --
--- One row per ASIN that sold in either window, with each product's
+-- One row per ASIN that has a row in either window, with each product's
 -- sessions counted once per day. Amazon reports sessions per product
 -- (ASIN); this SKU-level table repeats them on each of the product's SKU
 -- rows for the day, while Amount and UnitsOrdered are each SKU's own. So
