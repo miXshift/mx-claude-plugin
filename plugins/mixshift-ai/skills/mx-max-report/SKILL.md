@@ -621,8 +621,9 @@ those days leaves out the non-converting traffic and biases every conversion rat
 the declining months you most need to explain. On one real account the roll-up basis read sessions
 -45% YoY and conversion UP when the account table read -12% and conversion DOWN. From 2026-01-01 the
 table also carries a traffic-only row (blank `Sku`, 0 units) for each product-day with traffic and no
-orders, so a per-ASIN sum for a window on or after that date covers every day with traffic; a
-year-over-year comparison that reaches back before 2026-01-01 still compares unlike periods.
+orders, so a per-ASIN sum for a window on or after that date covers every day with traffic,
+except the latest day or two (those rows land about two days after the SKU rows, so end the window
+two days back); a year-over-year comparison that reaches back before 2026-01-01 still compares unlike periods.
 Account traffic stays on `business_reports_dpst_date`, which is the account's own figure and
 the one that foots to the account report from Amazon. The battery already foots account
 traffic there; keep it that way, label a per-ASIN or per-group session figure for a window before

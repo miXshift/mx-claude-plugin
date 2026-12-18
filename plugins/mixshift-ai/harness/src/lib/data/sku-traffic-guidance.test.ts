@@ -58,7 +58,7 @@ describe('business_reports_dpst_sku table guidance', () => {
     expect(gotchas).toMatch(/Keep SellerID in the key/);
     expect(gotchas).toMatch(/best single day/);
     expect(gotchas).toMatch(/Two periods\. From 2026-01-01/);
-    expect(gotchas).toMatch(/Before 2026-01-01 rows exist only on days a SKU sold/);
+    expect(gotchas).toMatch(/Before 2026-01-01 rows generally exist only on days a SKU sold/);
     expect(gotchas).toMatch(/traffic-only row/);
     expect(gotchas).toMatch(/Sku = '' \(blank\)/);
     expect(gotchas).toMatch(/Blank-SKU rows/);
@@ -129,7 +129,7 @@ describe('LIB-TRAFFIC-01', () => {
     // True for any range: every day with traffic from 2026-01-01, selling days only before it.
     expect(sql).toContain('AS unit_session_pct_row_days');
     expect(sql).toContain('AS buy_box_pct_row_days');
-    expect(sql).toMatch(/COUNT\(\*\)\s+AS days_with_traffic/);
+    expect(sql).toMatch(/COUNT\(\*\)\s+AS days_with_row/);
     expect(sql).toMatch(/SUM\(CASE WHEN d\.UnitsOrdered > 0 THEN 1 ELSE 0 END\)\s+AS days_with_sales/);
     expect(sql).toMatch(/DATEDIFF\(:end_date, :start_date\) \+ 1\s+AS days_in_range/);
     // Never a name that claims every day or only selling days.
@@ -142,12 +142,40 @@ describe('LIB-TRAFFIC-01', () => {
     expect(c).toMatch(/From 2026-01-01 the table also carries a traffic-only row/);
     expect(c).toMatch(/Sku is blank/);
     expect(c).toMatch(/Before 2026-01-01 the SKU-level report from Amazon lists a product only/);
-    expect(c).toMatch(/days_with_traffic/);
+    expect(c).toMatch(/days_with_row is the number of days with a row/);
+    expect(c).toMatch(/about two days after/);
+    expect(c).toMatch(/Sku = ''/);
     const catalog = (await readFile(pluginPath('shared', 'sql-library', 'catalog.yaml'), 'utf8')).replace(/\r\n/g, '\n');
     const e = catalog.slice(catalog.indexOf('- id: LIB-TRAFFIC-01\n'), catalog.indexOf('\n\n', catalog.indexOf('- id: LIB-TRAFFIC-01\n')));
     expect(e).toMatch(/traffic-only row/);
     expect(e).toMatch(/unit_session_pct_row_days/);
+    expect(e).toMatch(/latest day or two/);
     expect(e).not.toMatch(/Rows exist only on selling days/);
+  });
+});
+
+describe('LIB-TRAFFIC-01 output columns named in guidance exist in the SQL', () => {
+  it('every unit_session_pct_*, buy_box_pct_*, days_* column a skill, data-tables.yaml or the catalog names is a column of the query', async () => {
+    const sql = code(await librarySql('LIB-TRAFFIC-01.sql'));
+    const aliases = new Set([...sql.matchAll(/\bAS\s+(\w+)/g)].map((m) => m[1]!));
+    const skillsDir = pluginPath('skills');
+    const files = [
+      pluginPath('shared', 'data-tables.yaml'),
+      pluginPath('shared', 'sql-library', 'catalog.yaml'),
+      pluginPath('shared', 'sql-library', 'LIB-TRAFFIC-01.sql'),
+    ];
+    for (const s of await readdir(skillsDir)) files.push(`${skillsDir}/${s}/SKILL.md`);
+    const named = /\b(?:unit_session_pct_\w+|buy_box_pct_\w+|days_with_(?:row|sales|traffic)|days_in_range)\b/g;
+    let seen = 0;
+    for (const f of files) {
+      const text = await readFile(f, 'utf8').catch(() => '');
+      for (const m of text.matchAll(named)) {
+        seen++;
+        expect(aliases.has(m[0]), `${f}: ${m[0]}`).toBe(true);
+      }
+    }
+    expect(seen).toBeGreaterThan(8);
+    for (const a of ['unit_session_pct_row_days', 'buy_box_pct_row_days', 'days_with_row', 'days_with_sales', 'days_in_range']) expect(aliases.has(a), a).toBe(true);
   });
 });
 

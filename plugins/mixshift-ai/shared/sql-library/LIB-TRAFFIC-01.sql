@@ -26,29 +26,37 @@
 -- How to read the days. Which days have a row depends on the period:
 --  * From 2026-01-01 the table also carries a traffic-only row for each
 --    product-day that had traffic and no orders: Sku is blank (''),
---    UnitsOrdered, Amount and the other sales columns are 0, and Sessions,
---    PageViews, BuyBoxPercentage and the other traffic columns are that
---    day's figures for the product (the title comes from the catalog and
---    can be blank). A product-day that already has a SKU row gets no
---    traffic-only row, so each day is still counted once. From 2026-01-01
---    every day with traffic is a row day.
+--    UnitsOrdered, Amount and the other sales columns are normally 0, and
+--    Sessions, PageViews, BuyBoxPercentage and the other traffic columns
+--    are that day's figures for the product (the title comes from the
+--    catalog and can be blank). A product-day that already has a SKU row
+--    gets no traffic-only row, so each day is still counted once. The
+--    traffic-only rows for a day land about two days after its SKU rows, so
+--    the latest day or two have SKU rows only (selling days). End a range
+--    two days back, as business_reports_dpst_date windows do, or treat the
+--    latest day as selling days only.
 --  * Before 2026-01-01 the SKU-level report from Amazon lists a product only
---    on days a SKU sold, and those days are the only rows: sessions there
---    are sessions on selling days.
+--    on days a SKU sold, and those days are generally the only rows:
+--    sessions there are sessions on selling days. A seller connected after
+--    2026-12-09 can have traffic-only rows for its whole initial pull, up
+--    to 13 months back. Per seller, count the rows with Sku = '' in the
+--    window to see which case you have.
 -- So the columns unit_session_pct_row_days and buy_box_pct_row_days are the
--- product's rates over the days it has a row. For a range that starts on or
--- after 2026-01-01 that is every day with traffic. A range that starts
--- before 2026-01-01 mixes the two: selling days only for the earlier part,
--- so for that part they read high for slow sellers (a day the product lost
--- the Buy Box and sold nothing has no row). Quote them as rates over the
--- days with a row, and for a range that crosses 2026-01-01 split it at that
--- date or say so. days_with_traffic counts the days with a row,
--- days_with_sales the days with units above 0, days_in_range the requested
--- days (which can run past the latest day loaded). A short days_with_traffic
--- next to days_in_range after 2026-01-01 means days without traffic or days
--- not loaded yet. For all days before 2026-01-01, pull the Sales and Traffic
--- report at CHILD grain (mx-amazon-report). The sum over ASINs need not
--- equal the account's sessions: for account sessions and conversion use
+-- product's rates over the days it has a row. For a range on or after
+-- 2026-01-01 and ending two days back that is every day with traffic. A
+-- range that starts before 2026-01-01 mixes the two: selling days only for
+-- the earlier part, so for that part they read high for slow sellers (a day
+-- the product lost the Buy Box and sold nothing has no row). Quote them as
+-- rates over the days with a row, and for a range that crosses 2026-01-01
+-- split it at that date or say so.
+-- days_with_row is the number of days with a row: from 2026-01-01 every day
+-- with traffic, except the latest day or two; before that, the selling
+-- days. days_with_sales is the days with units above 0, days_in_range the
+-- requested days (which can run past the latest day loaded). A short
+-- days_with_row next to days_in_range means days without traffic, or days
+-- not loaded yet. For all days before 2026-01-01, pull the Sales and
+-- Traffic report at CHILD grain (mx-amazon-report). The sum over ASINs need
+-- not equal the account's sessions: for account sessions and conversion use
 -- business_reports_dpst_date. Any filter on Sku or SKU-level ratio must
 -- allow for the blank-SKU rows.
 -- LIMIT 500 returns the top ASINs by sessions: totals over the result are
@@ -65,7 +73,7 @@ SELECT
                                                                   AS unit_session_pct_row_days,
     ROUND(100 * SUM(d.BuyBoxPercentage * d.PageViews)
           / NULLIF(SUM(d.PageViews), 0), 1)                       AS buy_box_pct_row_days,
-    COUNT(*)                                                      AS days_with_traffic,
+    COUNT(*)                                                      AS days_with_row,
     SUM(CASE WHEN d.UnitsOrdered > 0 THEN 1 ELSE 0 END)           AS days_with_sales,
     DATEDIFF(:end_date, :start_date) + 1                          AS days_in_range
 FROM (

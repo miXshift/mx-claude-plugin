@@ -14,13 +14,19 @@
 -- Source: business_reports_dpst_sku — total ordered product sales
 -- (organic + ad). Do NOT use business_reports_dpst_item (legacy/dormant,
 -- last data 2021). Do NOT compute CVR at the ASIN level from a window that
--- starts before 2026-01-01: before that date the table has rows only on
--- days a SKU sold, so sessions there are sessions on selling days
+-- starts before 2026-01-01: before that date the table generally has rows
+-- only on days a SKU sold, so sessions there are sessions on selling days
 -- (survivorship bias). From 2026-01-01 it also carries a traffic-only row
--- (blank Sku, 0 units) for each product-day with traffic and no orders, so
--- a window on or after that date has the product's sessions on every day
--- with traffic. Those rows take the title from the catalog, which can be
--- blank, and the title pattern below matches per row.
+-- (blank Sku, normally 0 units) for each product-day with traffic and no
+-- orders, landing about two days after the day's SKU rows, so a window on
+-- or after that date that ends two days back has the product's sessions on
+-- every day with traffic; the latest day or two are selling days only. A
+-- prior window before 2026-01-01 against a test window after it does not
+-- compare like sessions. From 2026-01-01 the query can also return ASINs
+-- with 0 units in both windows (traffic only): drop them before any
+-- ASP-based classification. A traffic-only row takes its title from the
+-- catalog; the title pattern below matches per row, so a row whose title is
+-- blank or does not match is left out.
 --
 -- One row per ASIN that has a row in either window, with each product's
 -- sessions counted once per day. Amazon reports sessions per product

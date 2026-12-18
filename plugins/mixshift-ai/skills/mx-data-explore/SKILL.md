@@ -389,16 +389,21 @@ the traffic columns per (SellerID, ChildAsin, day), SUM the sales columns, then 
 Read the plugin's `shared/sql-library/LIB-TRAFFIC-01.sql` (sessions, page views, units and sales per
 ASIN, top 500 ASINs by sessions), put the seller, the two dates and the ASIN (or NULL for all) into
 it as literals, and run it as a custom query (Pattern 4). From 2026-01-01 the table also has a
-traffic-only row (blank `Sku`, 0 units) for each product-day with traffic and no orders, so a range
-on or after that date covers every day with traffic; before 2026-01-01 it has rows only on days a
-product sold, so those are sessions on selling days. `unit_session_pct_row_days` and
-`buy_box_pct_row_days` are rates over the days the product has a row: every day with traffic from
-2026-01-01, selling days only before it (that part reads high for slow sellers). Split a range that
-crosses 2026-01-01 or say so, and read `days_with_traffic`, `days_with_sales` (days with units above
-0) and `days_in_range` together. For all days before 2026-01-01, pull the Sales and Traffic report
-at CHILD grain (mx-amazon-report); for account sessions and conversion use
-`business_reports_dpst_date`. A filter on `Sku` or a SKU-level ratio must allow for the blank-SKU
-rows. See also `mixshift data describe business_reports_dpst_sku`.
+traffic-only row (blank `Sku`, normally 0 units) for each product-day with traffic and no orders.
+Those rows land about two days after a day's SKU rows, so end the range two days back (as
+`business_reports_dpst_date` windows do) or treat the latest day as selling days only; a range on
+or after 2026-01-01 ending two days back covers every day with traffic. Before 2026-01-01 the table
+generally has rows only on days a product sold, so those are sessions on selling days (a seller
+connected after 2026-12-09 can have traffic-only rows for its whole initial pull; count `Sku = ''`
+rows in the window per seller to see which). `unit_session_pct_row_days` and
+`buy_box_pct_row_days` are rates over the days the product has a row (that part before 2026-01-01
+reads high for slow sellers). Split a range that crosses 2026-01-01 or say so. `days_with_row` is
+the number of days with a row: from 2026-01-01 every day with traffic, except the latest day or
+two; before, the selling days. Read it with `days_with_sales` (days with units above 0) and
+`days_in_range`. For all days before 2026-01-01, pull the Sales and Traffic report at CHILD grain
+(mx-amazon-report); for account sessions and conversion use `business_reports_dpst_date`. A filter
+on `Sku` or a SKU-level ratio must allow for the blank-SKU rows. See also
+`mixshift data describe business_reports_dpst_sku`.
 
 ### Pattern 4 — Custom query
 ```
