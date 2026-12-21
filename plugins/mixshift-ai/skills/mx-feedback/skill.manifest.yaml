@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: feedback
 display_name: Send Feedback to MixShift
-version: "0.2.2"
+version: "0.3.0"
 description: >
   Entry point for sending feedback to MixShift, and for catching complaints or
   frustration about the plugin even when the user does not say "feedback" (e.g.
@@ -64,5 +64,5 @@ notes: >
   Checks sign-in before filing (`mixshift auth status --json`) so the
   feedback is attributed to the person; if they are not signed in, it offers
   sign-in (`mixshift auth login`, via the mx-auth-login skill) first. The CLI
-  still accepts an anonymous submission by design, so a user who declines
-  sign-in can still send it.
+  requires a stored sign-in or service credential (mx-ops#736): with neither it
+  refuses with exit 1 and sends nothing.

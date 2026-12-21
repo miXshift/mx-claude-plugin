@@ -6,7 +6,11 @@
  * Resolution order:
  *   1. profile.user.email            — set during onboarding / mirrored from login
  *   2. credentials.datahub.person_label — self-attested per-employee actor email
- *   3. undefined                     — caller proceeds ANONYMOUSLY, does NOT abort
+ *   3. undefined                     — no email; this function does NOT abort
+ *
+ * `mixshift feedback` checks separately that a credential is stored (a
+ * datahub sign-in or a service credential) and refuses without one
+ * (mx-ops#736); this function only picks the email for a credential that is.
  *
  * Why this exists: `mixshift feedback` used to throw at a hard email gate when
  * profile.user.email was empty (e.g. a service-credential or token session that
@@ -18,7 +22,7 @@
  * A successfully loaded datahub block always carries `person_label` (the schema
  * requires it), so that is the credential-store identity. Service (machine)
  * credentials carry no email at all, so unattended runs resolve to undefined
- * here and the caller sends anonymously.
+ * here and the event is attributed to the service credential instead.
  *
  * Never throws: a missing OR malformed profile/credentials file degrades to the
  * next source (or undefined), so this can sit in front of a must-not-fail path.

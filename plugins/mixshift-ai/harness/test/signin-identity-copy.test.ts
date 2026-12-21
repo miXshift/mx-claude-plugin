@@ -4,9 +4,9 @@
  *      `--person-label`, or to use a shared team login to sign in: who someone
  *      is comes only from their own Google or Microsoft sign-in.
  *   2. mx-feedback's Prerequisites check sign-in (`mixshift auth status --json`)
- *      and offer `mixshift auth login` (mx-auth-login) before filing, and no
- *      longer claim the CLI rejects feedback without an email (an anonymous
- *      submission is accepted by design).
+ *      and offer `mixshift auth login` (mx-auth-login) before filing. Since
+ *      mx-ops#736 the CLI refuses feedback with no stored credential, so the
+ *      skill says sign-in is required and never offers an anonymous send.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -74,15 +74,21 @@ describe('mx-ops#650: mx-feedback checks sign-in before filing', () => {
     expect(pre).toContain('mx-auth-login');
   });
 
-  it('no longer claims the CLI rejects feedback without an email', () => {
-    expect(flat(skill('mx-feedback'))).not.toMatch(/harness rejects feedback/i);
-    expect(pre).toMatch(/accepts feedback without a sign-in by design/);
+  it('says feedback requires a sign-in and never offers an anonymous send (mx-ops#736)', () => {
+    expect(pre).toMatch(/Sending feedback requires a sign-in/);
+    expect(pre).toMatch(/do not run `mixshift feedback`/);
+    expect(pre).not.toMatch(/file it anyway/i);
+    expect(pre).not.toMatch(/accepts feedback without a sign-in/i);
+    expect(flat(skill('mx-feedback'))).not.toMatch(/goes without a name/i);
+    expect(flat(read(join(SKILLS, 'mx-feedback', 'skill.manifest.yaml')))).not.toMatch(
+      /accepts an anonymous submission/i,
+    );
   });
 
   it('keeps the skill and manifest versions in step', () => {
     const v = skill('mx-feedback').match(/^\s+version: "([^"]+)"/m)?.[1];
     const m = read(join(SKILLS, 'mx-feedback', 'skill.manifest.yaml')).match(/^version: "([^"]+)"/m)?.[1];
-    expect(v).toBe('0.2.2');
+    expect(v).toBe('0.3.0');
     expect(m).toBe(v);
   });
 });

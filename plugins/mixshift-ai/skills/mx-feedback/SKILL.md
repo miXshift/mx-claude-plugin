@@ -14,7 +14,7 @@ description: >
   wants to solve a setup problem, that is mx-help; this skill is for reporting and
   venting, not troubleshooting.
 metadata:
-  version: "0.2.2"
+  version: "0.3.0"
   author: "MixShift"
 trigger_phrases:
   - send feedback
@@ -164,14 +164,14 @@ capability that was missing>"   --category capability_gap   --skill <current-ski
 
 ## Prerequisites
 
-Check sign-in before filing, so the feedback is attributed to the person who sent it and MixShift can reply to them.
+Sending feedback requires a sign-in. The CLI sends feedback only when a MixShift sign-in or a service credential is stored on this machine, so the feedback is attributed and MixShift can reply. With neither, `mixshift feedback` sends nothing, exits 1 and prints "Not signed in" (with `--json`: `"code": "not_authenticated"`).
 
 1. Run `mixshift auth status --json` (read-only: it never signs in or prompts).
 2. If `signed_in` is `true`, go on to the Flow below.
-3. If `signed_in` is `false` (or the command printed "Not signed in"), tell the user and offer to sign them in first: *"You're not signed in to MixShift, so this would go in without your name and we couldn't reply to you. Want me to sign you in first? It takes about 30 seconds."* If they say yes, run the mx-auth-login skill (Path A: `mixshift auth device-init`, then `mixshift auth device-poll`; in a terminal, `mixshift auth login`), then come back here and file the feedback.
-4. If they would rather not sign in, file it anyway. The CLI accepts feedback without a sign-in by design and sends it without a name; it never rejects feedback for a missing email. Never drop feedback because the user is not signed in.
+3. If `signed_in` is `false` (or the command printed "Not signed in"), tell the user feedback needs a sign-in and offer to do it now: *"You're not signed in to MixShift, and feedback needs a sign-in so the team knows who sent it and can reply. Want me to sign you in? It takes about 30 seconds."* If they say yes, run the mx-auth-login skill (Path A: `mixshift auth device-init`, then `mixshift auth device-poll`; in a terminal, `mixshift auth login`), then come back here and file the feedback.
+4. If they would rather not sign in, do not run `mixshift feedback`: it would refuse. Keep their message as they wrote it, tell them it was not sent, and that they can send it after signing in or email it to support@mixshift.io.
 
-In a scheduled task or any unattended run, do not start a sign-in; file the feedback as it is (capability gaps have their own no-send rule above).
+In a scheduled task or any unattended run, do not start a sign-in. A run with a service credential can file as usual (capability gaps have their own no-send rule above); a run with no stored credential cannot send feedback, so note it in the run output and move on.
 
 ## Flow
 
@@ -212,7 +212,7 @@ mixshift feedback "<the user's message>" --category <category> [--skill <id>] [-
 ```
 
 The harness:
-1. Attributes it to the signed-in person, read from the sign-in token (no sign-in: it goes without a name).
+1. Attributes it to the signed-in person, read from the sign-in token (no stored sign-in or service credential: it refuses and sends nothing).
 2. Posts a structured message to MixShift's Discord ops channel (real-time human attention).
 3. Logs the feedback to Supabase (analyzable feedback firehose).
 4. Returns success / failure.
@@ -221,7 +221,7 @@ If the CLI succeeds, confirm to the user:
 
 > ✓ Sent to MixShift ops. Thanks — this goes to the engineering team and we'll look at it. If it's a bug, we'll usually have an answer within a couple business days; feature requests get triaged into the roadmap.
 
-If the CLI fails (network blip, malformed input), surface the error and offer to retry. Don't silently drop feedback.
+If the CLI fails (network blip, malformed input), surface the error and offer to retry. If it fails with "Not signed in", go back to Prerequisites step 3. Don't silently drop feedback.
 
 ### Step 4 — Continue the session
 
