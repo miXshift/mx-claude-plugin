@@ -12,9 +12,11 @@ starts at 0.5.39; earlier versions predate the changelog.
   so days with sessions but no orders were missing from per-ASIN traffic in
   MixShift data, while account totals always had them. Since December 9 the daily
   pull adds those days from the child-ASIN report as rows with a blank SKU and
-  zero units, about two days after each day, and as of December 18 the one-time fill back to January 1, 2026 has
-  landed for every account but two, which finish over the weekend. Where days were
-  added, past per-ASIN sessions and page views rose, and rates built on them, such
+  zero units, about two days after each day. As of December 21 the one-time fill
+  back to January 1, 2026 is complete for accounts that sell in one marketplace;
+  for accounts that sell in several marketplaces under one Amazon seller account it
+  reached the first marketplace, and the remaining marketplaces fill by December 24.
+  Where days were added, past per-ASIN sessions and page views rose, and rates built on them, such
   as unit session percentage and conversion, went down, because those days carry
   traffic but no orders. Rows for a real SKU and account totals did not change.
   Claude now reads per-ASIN conversion over every day with traffic from January 1,
