@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { resolveActorEmail } from '../lib/auth/actor-email.js';
+import { loadCredentials } from '../lib/auth/credentials.js';
 import { track, maybeFlush, EventName } from '../lib/telemetry/index.js';
 
 interface RootOptions {
@@ -21,11 +22,15 @@ interface RootOptions {
  * the local queue and gets retried on the next CLI invocation — feedback
  * is never lost, just delayed.
  *
- * Identity is best-effort (see resolveActorEmail): we attach the user's email
- * when we can resolve one (profile, else the credential person_label), but a
- * missing identity NEVER blocks the send — feedback goes out anonymously
- * rather than being lost at an email gate (which used to downgrade it to a
- * bare cli.command_run row).
+ * Sign-in is required (mx-ops#736): feedback is sent only when a stored
+ * credential is on this machine, a human sign-in (datahub) or a service
+ * credential. With neither, the command refuses with exit 1, emits no
+ * feedback.submitted event, and tells the user to sign in. An anonymous row
+ * carries no email, person_label or org_id, so nobody can reply to it and the
+ * gateway's identity backfill (which joins on email) cannot recover it.
+ * Beyond the credential gate, the email is best-effort (see
+ * resolveActorEmail): a stored credential with no resolvable email (a service
+ * credential) still sends.
  *
  * Note: this command intentionally keeps its mid-handler `maybeFlush()`
  * call (unlike every other command, which lets cli.ts's finally-block
@@ -49,6 +54,24 @@ export const FEEDBACK_CATEGORIES = [
 ] as const;
 
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
+
+/** What a user with no stored credential is told (mx-ops#736). */
+export const NOT_SIGNED_IN =
+  'Not signed in. Feedback needs a MixShift sign-in so the team can see who sent it and reply. ' +
+  'Run `mixshift auth login` (or the mx-auth-login skill), then send it again. Nothing was sent.';
+
+/**
+ * True when this data dir holds a human sign-in (datahub) or a service
+ * credential. A missing or unreadable credentials file counts as none.
+ */
+async function hasStoredCredential(dataDir?: string): Promise<boolean> {
+  try {
+    const { credentials } = await loadCredentials(dataDir);
+    return Boolean(credentials?.datahub || credentials?.service);
+  } catch {
+    return false;
+  }
+}
 
 export function registerFeedbackCommand(program: Command): void {
   program
@@ -109,12 +132,30 @@ export function registerFeedbackCommand(program: Command): void {
           return;
         }
 
+        // Require a stored credential before anything is queued (mx-ops#736).
+        // Checked before track(), so a refused send leaves nothing in the local
+        // queue to go out later without an identity.
+        if (!(await hasStoredCredential(root.dataDir))) {
+          if (root.json) {
+            process.stdout.write(
+              JSON.stringify(
+                { status: 'error', code: 'not_authenticated', message: NOT_SIGNED_IN },
+                null,
+                2,
+              ) + '\n',
+            );
+          } else {
+            process.stderr.write(`error: ${NOT_SIGNED_IN}\n`);
+          }
+          process.exitCode = 1;
+          return;
+        }
+
         try {
-          // Resolve the best-known identity, but NEVER block on it: feedback is
-          // a solicited send, so a missing email must not drop the message. (It
-          // used to throw here, downgrading feedback to a generic
-          // cli.command_run row.) Falls back profile -> credential
-          // person_label -> anonymous.
+          // Resolve the best-known email for the `attributed` flag. A stored
+          // credential is already required above; the email itself stays
+          // best-effort (a service credential carries none). Falls back
+          // profile -> credential person_label -> undefined.
           const userEmail = await resolveActorEmail(root.dataDir);
 
           await track(
