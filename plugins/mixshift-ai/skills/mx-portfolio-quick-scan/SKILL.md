@@ -360,7 +360,7 @@ Compose the input JSON (write to a temp file, then invoke the harness):
 // /tmp/pqs-sidecar-input.json
 {
   "skill": "mx-portfolio-quick-scan",
-  "skill_version": "1.1.5",
+  "skill_version": "1.1.6",
   "brand_slug": "portfolio",
   "run_kind": "portfolio",
   "data_date": "YYYY-MM-DD",

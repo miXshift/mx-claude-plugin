@@ -935,12 +935,12 @@ operations. The v3 SP writes above do not build one.
 - **Spend and results: read the warehouse first.** Review Requests campaigns
   load into `campaign` and `campaignmetric` for every agency account, refreshed
   daily (`CampaignType` `reviewRequests`, daily campaign-level rows only). For
-  spend, impressions or clicks on days the account has rows, query
-  `campaignmetric`: do not create a unified report
+  spend, impressions or clicks on days the account has rows, query the warehouse
+  with `mx-data-explore`: do not create a unified report
   (`reporting_v1.create_report`) for them, and never add a unified-report figure
-  to days the warehouse covers. A unified report is for what the warehouse does
-  not hold: ad group, target or ad level, hourly grain, or days before the
-  account's first row.
+  for these campaigns to days the warehouse covers. A unified report is for what
+  the warehouse does not hold: ad group, target or ad level, hourly grain, days
+  before the account's first row, or the most recent day or two until they load.
 - **Addressing, preview and results:** see "Unified Campaign Management calls"
   below; the same rules apply to Full-Funnel.
 
@@ -976,13 +976,18 @@ Every item carries `adProduct` `FULL_FUNNEL`.
   `ff.update_*` operations.
 - **Spend and results: read the warehouse first.** Full-Funnel campaigns load
   into `campaign` and `campaignmetric` for every agency account, refreshed daily
-  (`CampaignType` `fullFunnel`, daily campaign-level rows only). For spend and
-  results on days the account has rows, query `campaignmetric`: do not create a
-  unified report (`reporting_v1.create_report`) for them, and never add a
-  unified-report figure to days the warehouse covers. A unified report, where
-  these campaigns appear as `FULL_FUNNEL`, is for what the warehouse does not
-  hold: ad group, target or ad level, hourly grain, or days before the account's
-  first row.
+  (`CampaignType` `fullFunnel`, daily campaign-level rows only). The loaded
+  figures are spend, impressions, clicks, sales, orders and units (one sales
+  figure, held in both the 7-day and 14-day columns). Reach, detail page views,
+  new-to-brand, video and add-to-cart columns hold 0 on these rows because they
+  are not loaded, so a 0 there is not a result. For the loaded figures on days
+  the account has rows, query the warehouse with `mx-data-explore`: do not
+  create a unified report (`reporting_v1.create_report`) for them, and never add
+  a unified-report figure for these campaigns to days the warehouse covers. A
+  unified report, where these campaigns appear as `FULL_FUNNEL`, is for what the
+  warehouse does not hold: the other metrics, ad group, target or ad level,
+  hourly grain, days before the account's first row, or the most recent day or
+  two until they load.
 - **Addressing, preview and results:** see "Unified Campaign Management calls"
   below.
 
@@ -1268,11 +1273,13 @@ the places are taken right now, so I'm waiting and will try again."
 - **Check the warehouse before you create one.** Daily campaign metrics for
   Sponsored Products, Brands and Display, and for Full-Funnel and Review
   Requests campaigns, are already in `campaignmetric`. When the question is a
-  total or a trend over days the account has rows for, query the warehouse
-  instead: it answers at once and leaves the shared places free. Create a report
-  for what the warehouse does not hold, such as hourly grain, DSP older than 90
-  days, months before the account's first row, or fields the warehouse does not
-  carry.
+  total or a trend over days the account has rows for, query the warehouse with
+  `mx-data-explore` instead: it answers at once and leaves the shared places
+  free. Create a report for what the warehouse does not hold, such as hourly
+  grain, DSP older than 90 days, dates before the account's first row, the most
+  recent day or two until they load, or fields the warehouse does not carry
+  (Full-Funnel rows hold spend, impressions, clicks, sales, orders and units
+  only).
 - **Two shapes, same handling.** MixShift may refuse before sending: `paced`
   with a `retry_after_ms` and a message that another report is running. Or
   Amazon refuses: `throttled` with `concurrency_cap: true`. An older CLI build
