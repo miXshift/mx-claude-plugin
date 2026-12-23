@@ -1,6 +1,6 @@
 ---
 name: mx-portfolio-quick-scan
-version: 1.1.5
+version: 1.1.6
 description: >
   Multi-account daily triage. Produces one status card per account answering a single question:
   do I need to log into the platform today? GREEN / YELLOW / RED verdict per account based on
@@ -28,6 +28,8 @@ sample_output: |
 standalone: true
 handoff_optional: true
 changelog:
+  - version: 1.1.6
+    change: "Documentation currency: Full-Funnel and Review Requests now load for every agency account, refreshed daily."
   - version: 1.1.5
     change: "Documentation currency: Full-Funnel and Review Requests loading text now says most agency accounts, refreshed daily, not yet every one."
   - version: 1.1.4
@@ -119,7 +121,7 @@ Flag:
 - `account_wide_fallback`, or the field is missing: show it as "TACOS (ACCOUNT-WIDE, not <slug>)", give the reason the DHC report states (or "the health check did not record a brand-level TACOS" when the field is missing), and do not set `tacos_above_target` or `tacos_approaching_target` for that account: the whole account's TACOS is not the sub-brand's.
 Never compute a sub-brand's TACOS in this skill from account-wide sales. If a by-hand figure is needed, use `shared/sql-library/LIB-BRAND-SALES-01.sql` as mx-data-explore Pattern 3c describes.
 
-Full-Funnel and Review Requests campaigns load into `campaign` and `campaignmetric` for most agency accounts, refreshed daily, but not yet for every account (`CampaignType` `fullFunnel` and `reviewRequests`), at campaign level only: daily campaign metrics, with no ad group, keyword, target or search-term rows. Their history goes back to when these ad types first became available for the account (backfilled once; an account added after that backfill may start later), so earlier months have no rows for these types: say a month has no rows for them, not that their spend was zero, and do not guess why. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, these campaign types have no rows before that day: say so, and say when a change between periods may partly come from them having rows in one period and not the other. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total, not on routine runs, get their spend from the unified reporting from Amazon (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
+Full-Funnel and Review Requests campaigns load into `campaign` and `campaignmetric` for every agency account, refreshed daily (`CampaignType` `fullFunnel` and `reviewRequests`), at campaign level only: daily campaign metrics, with no ad group, keyword, target or search-term rows. Their history goes back to when these ad types first became available for the account (backfilled once; an account added after that backfill may start later), so earlier months have no rows for these types: say a month has no rows for them, not that their spend was zero, and do not guess why. Check each account separately before you rely on a total: `SELECT CampaignType, MIN(DateKey), MAX(DateKey), SUM(Cost) FROM campaignmetric WHERE SellerID = <seller id> AND CampaignType IN ('fullFunnel', 'reviewRequests') GROUP BY CampaignType`. Where the account has rows covering the period, a total summed from `campaignmetric` already includes them: do not create a unified report for these campaigns, and never add a unified-report figure to days the warehouse covers. If the account's earliest row is later than the start of a period you report or compare against, these campaign types have no rows before that day: say so, and say when a change between periods may partly come from them having rows in one period and not the other. If the account has no rows and you have reason to think it runs these campaigns (the user says so, or the ad console total is higher), say spend, ACOS and TACOS may read low, and only when the user asks for the full total, not on routine runs, get their spend from the unified reporting from Amazon (`reporting_v1.create_report`; see `mx-amazon-ads`) for the dates the warehouse does not cover, and say which of the two campaign types the report returned. Unified report slots are shared across everyone on MixShift, so run at most two at a time and reuse a report you already pulled.
 
 ### Step 3 — Goal Reporting Mode (MANDATORY)
 

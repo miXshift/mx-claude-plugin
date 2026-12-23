@@ -16,7 +16,7 @@ description: >
   Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.2.12"
+  version: "0.2.13"
   author: "MixShift"
 trigger_phrases:
   - live campaign state
@@ -932,6 +932,15 @@ operations. The v3 SP writes above do not build one.
   `sp.query_review_request_ad_groups`, `sp.query_review_request_targets`,
   `sp.query_review_request_ads`, and the matching `sp.update_review_request_*`
   operations.
+- **Spend and results: read the warehouse first.** Review Requests campaigns
+  load into `campaign` and `campaignmetric` for every agency account, refreshed
+  daily (`CampaignType` `reviewRequests`, daily campaign-level rows only). For
+  spend, impressions or clicks on days the account has rows, query
+  `campaignmetric`: do not create a unified report
+  (`reporting_v1.create_report`) for them, and never add a unified-report figure
+  to days the warehouse covers. A unified report is for what the warehouse does
+  not hold: ad group, target or ad level, hourly grain, or days before the
+  account's first row.
 - **Addressing, preview and results:** see "Unified Campaign Management calls"
   below; the same rules apply to Full-Funnel.
 
@@ -964,8 +973,16 @@ Every item carries `adProduct` `FULL_FUNNEL`.
 - **Amazon sets the bids** inside a Full-Funnel campaign, so it takes no keyword
   or target bid schedule.
 - **Read back and edit** with the `ff.query_*` operations and the matching
-  `ff.update_*` operations. Full-Funnel campaigns also appear in the unified
-  report as `FULL_FUNNEL`.
+  `ff.update_*` operations.
+- **Spend and results: read the warehouse first.** Full-Funnel campaigns load
+  into `campaign` and `campaignmetric` for every agency account, refreshed daily
+  (`CampaignType` `fullFunnel`, daily campaign-level rows only). For spend and
+  results on days the account has rows, query `campaignmetric`: do not create a
+  unified report (`reporting_v1.create_report`) for them, and never add a
+  unified-report figure to days the warehouse covers. A unified report, where
+  these campaigns appear as `FULL_FUNNEL`, is for what the warehouse does not
+  hold: ad group, target or ad level, hourly grain, or days before the account's
+  first row.
 - **Addressing, preview and results:** see "Unified Campaign Management calls"
   below.
 
@@ -1248,6 +1265,14 @@ user's request. Say so in one or two sentences, for example: "Amazon allows only
 a couple of these reports to run at once across all MixShift customers, and
 the places are taken right now, so I'm waiting and will try again."
 
+- **Check the warehouse before you create one.** Daily campaign metrics for
+  Sponsored Products, Brands and Display, and for Full-Funnel and Review
+  Requests campaigns, are already in `campaignmetric`. When the question is a
+  total or a trend over days the account has rows for, query the warehouse
+  instead: it answers at once and leaves the shared places free. Create a report
+  for what the warehouse does not hold, such as hourly grain, DSP older than 90
+  days, months before the account's first row, or fields the warehouse does not
+  carry.
 - **Two shapes, same handling.** MixShift may refuse before sending: `paced`
   with a `retry_after_ms` and a message that another report is running. Or
   Amazon refuses: `throttled` with `concurrency_cap: true`. An older CLI build
