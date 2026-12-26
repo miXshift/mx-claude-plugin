@@ -13,7 +13,7 @@ description: >
   summary). Read-only, routes through the bundled harness CLI. Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.5.3"
+  version: "0.5.4"
   author: "MixShift"
 trigger_phrases:
   - pull a report
@@ -304,7 +304,10 @@ The four `pricing` commands are a sibling surface with their own flags and
 conventions; the full synopsis lives in "Product Pricing pulls" below.
 
 - `report start` returns a `run_id` immediately (it does NOT wait for the
-  document).
+  document). **Only a start that succeeded has one.** A start that failed
+  (throttled, paced, refused) prints `"status": "error"` and a `failure_kind`,
+  and no `run_id`: no report was requested, so there is nothing to poll. Check
+  every start before you poll; see "Check every start for a run_id" below.
 - `report poll <runId>` returns `{ ready, status }`. **Gate on `ready`
   (boolean), never on the `status` string.**
 - `report get <runId>` fetches the document once ready. It is safe to call
@@ -370,6 +373,71 @@ run for minutes, which blows past the chat Bash ceiling. Use it when you know
 you are in a terminal session (not Cowork, not claude.ai). In chat, always use
 start / poll / get separately.
 
+### Check every start for a run_id (before you poll)
+
+A report exists only if `report start` returned a `run_id`. Read the answer of
+**every** start before you poll anything:
+
+- **`run_id` present** (`"status": "ok"`): the report is requested. Poll that
+  `run_id`.
+- **No `run_id`** (`"status": "error"` with a `failure_kind`, or exit code not
+  0): **the start failed and no report was requested. Do not poll.** There is
+  nothing to wait for, and `report poll` / `report get` refuse anything that is
+  not a run id. Read `failure_kind`:
+  - `throttled` or `paced` (exit 8): Amazon or MixShift held the start back.
+    Wait `retry_after_ms` (about 30 seconds if it is absent), then **start the
+    same report again**, and check that answer the same way. A throttled start
+    is never a run in progress.
+  - Any other kind: follow the failure table below (fix the request, sign in,
+    and so on). Do not start it again unchanged.
+- **Never pass an empty value, the word `undefined`, or a variable you did not
+  check to `report poll` or `report get`.** If you have no `run_id` for a
+  report, tell the user that report did not start and why, instead of saying
+  it is generating.
+
+### Starting several reports
+
+When the user wants several reports (several types, windows, merchants or ASIN
+groups), **start them one by one and check each `run_id` before you start the
+next.** Do not fire several starts at once in a background or parallel script
+that never reads their answers: Amazon throttles starts that arrive together,
+and the ones that were throttled come back with no `run_id`.
+
+1. Start the first report and read its answer.
+2. If it has a `run_id`, write it down next to the report it belongs to. If it
+   came back `throttled` or `paced`, wait `retry_after_ms` and start that same
+   report again before moving on. If it failed any other way, record the
+   failure for that report and move on.
+3. Start the next report, and repeat.
+4. Poll only the reports that have a `run_id`. Tell the user which reports
+   started and which did not, and why.
+
+In chat, make each start its own tool call so it returns well inside the Bash
+ceiling; when a start is throttled, tell the user and start it again on a later
+call after the wait. In a real terminal, a script can do the same in sequence:
+
+```bash
+# One at a time: start, check run_id, start again after a throttle, then the next.
+for type in GET_MERCHANT_LISTINGS_ALL_DATA GET_FBA_MYI_UNSUPPRESSED_INVENTORY_DATA; do
+  while :; do
+    out=$(mixshift amazon report start --legacy-seller-id <id> --type "$type" --json)
+    run_id=$(printf '%s' "$out" | sed -n 's/.*"run_id": "\([^"]*\)".*/\1/p')
+    if [ -n "$run_id" ]; then echo "$type $run_id"; break; fi   # started: keep this run_id
+    kind=$(printf '%s' "$out" | sed -n 's/.*"failure_kind": "\([^"]*\)".*/\1/p')
+    case "$kind" in
+      throttled|paced)                                          # not started: wait, start again
+        ms=$(printf '%s' "$out" | sed -n 's/.*"retry_after_ms": \([0-9]*\).*/\1/p')
+        sleep $(( ${ms:-30000} / 1000 + 1 )) ;;
+      *) echo "$type did not start ($kind): no run_id, nothing to poll" >&2; break ;;
+    esac
+  done
+done
+```
+
+(Both example types are snapshots, which take no window. For a type that
+needs one, add `--start` / `--end` and any `--option`; check `describe-report`
+for its window rule.) Then poll each printed `run_id`.
+
 ## Set duration expectations before you start (do this every time)
 
 Report generation is genuinely slow on Amazon's side, and users who aren't
@@ -383,15 +451,19 @@ the first sign of duration be silence.
 this report type, say so up front: this one is slow even by report-pull
 standards, you expect to see `429`/`throttled` responses while polling, and
 that is Amazon rate-limiting, not a failure. The right behavior on a
-`throttled` response is to back off and keep polling patiently, not to treat
-it as an error or stop.
+`throttled` response **while polling a `run_id`** is to back off and keep
+polling patiently, not to treat it as an error or stop. A `throttled` answer
+to `report start` is different: it has no `run_id`, so no report was
+requested. Wait `retry_after_ms` and start it again (see "Check every start
+for a run_id").
 
 **Never suggest canceling a pull just because it is slow.** This is an
 established team rule: slowness alone is not a reason to stop. The only
 legitimate reason to stop polling a run is a real terminal outcome:
 `failure_kind: report_fatal` (Amazon returned FATAL/CANCELLED) or another
-genuine error surfaced by the harness. `IN_QUEUE`, `IN_PROGRESS`, and
-`throttled` are all normal mid-flight states; keep going.
+genuine error surfaced by the harness. Once a run has a `run_id`,
+`IN_QUEUE`, `IN_PROGRESS`, and `throttled` are all normal mid-flight states;
+keep going.
 
 **Give periodic progress updates while polling**, especially across a string
 of turns: restate what you're waiting on, how long it's been, and the last
@@ -698,7 +770,9 @@ You:  1. Resolve merchant (Brand Registry required, same as above).
          any other reportOptions call. For a longer list in chat, either ask
          the user to run it from a real terminal with `report run`, or split
          the ASIN list into <=200-char groups yourself and run separate
-         start/poll/get cycles per group, saving each to its own file.
+         start/poll/get cycles per group, saving each to its own file. Start
+         the groups one by one and check each start for its run_id (see
+         "Starting several reports"); poll only the groups that have one.
 ```
 
 ### Pattern 4 - Vendor report
@@ -809,7 +883,8 @@ stderr. Each kind also maps to a distinct exit code for terminal scripts.
 | `profile_not_authorized` | 14 | Amazon denies this profile to the advertising login the merchant is mapped to. The MixShift credential is fine, so re-authorizing changes nothing. **Terminal**: check that the advertising login has access to that advertiser in Amazon Ads, or contact MixShift support to re-map it. |
 | `spapi_not_configured` | 6 | SP-API pulls are not enabled for this MixShift account. Contact MixShift ops. |
 | `merchant_not_found` | 7 | The `--seller-id` matched no merchant. If you hold the numeric warehouse SellerID, rerun with it as `--legacy-seller-id <id>`; otherwise re-run `amazon merchants` and pass that row's `legacySellerId` as `--legacy-seller-id`. |
-| `throttled` | 8 | Amazon is rate-limiting. This is NORMAL, especially on Brand Analytics search-terms pulls, not a failure: wait and keep polling patiently with backoff (a `retry_after_ms` may be present). Never suggest canceling the pull because of a `throttled` response; it is not a reason to stop. |
+| `throttled` | 8 | Amazon is rate-limiting. This is NORMAL, especially on Brand Analytics search-terms pulls, not a failure. **On `report poll` / `report get` of a `run_id` you hold:** wait and keep polling patiently with backoff (a `retry_after_ms` may be present). Never suggest canceling the pull because of a `throttled` response; it is not a reason to stop. **On `report start`:** there is no `run_id` and no report was requested, so there is nothing to poll: wait `retry_after_ms` (about 30 seconds if absent) and start the same report again. |
+| `paced` | 8 | MixShift held the call back before sending it (for example, another report of that kind is running). Nothing reached Amazon. Wait `retry_after_ms`, then send the same call again. On `report start` there is no `run_id` until a start succeeds: never poll a paced start. |
 | `report_fatal` | 9 | Amazon returned FATAL / CANCELLED. **Read `amazon_error` first** (in `--json`; in text mode it is printed as "Amazon's reason" under the failure line). It is Amazon's own words about your request and usually names the one parameter to change: a date that must be a Sunday, a span over the maximum, a missing option, the valid value for an option, or "This report is now deprecated." Change exactly what it names before any retry; never resend the same parameters. If there is no `amazon_error`, or it is only Amazon's generic "double check that your parameters are valid" text, that names nothing: say so to the user, check `describe-report` for the window and option rules, and fix those. Otherwise the report type may not apply to this merchant. The headline may not say which way the report ended, so read the status (the `status:` line under the failure, or `report_status` in `--json`). A CANCELLED with no `amazon_error` (newer service versions add `reason: report_cancelled`) means Amazon cancelled the request without saying why: usually it had no data for that request and window, which is an answer, not a failure or an access problem. Amazon also cancels a repeat request for a report type it allows only once in a set period; if the same request ran shortly before, say that instead. If no status is shown, treat it as FATAL. Do not retry a cancelled request unchanged; check `describe-report` notes for what "no data" means for that report. |
 | `host_unreachable` | 1 | The service is unreachable. Check the network and retry. |
 | `download_failed` | 1 | The report document download stalled or dropped and did not finish after the built-in retries. The report itself is still ready, so just run the same `report get <runId> --out <file>` again in a moment. Not a report or auth problem. |
@@ -988,6 +1063,12 @@ These supersede other instructions:
   `--seller-id` before sending anything and prints that rerun. On the pricing
   subcommands the same value is spelled `--amazon-seller-id`; there is no
   `--seller-id` flag there.
+- **No `run_id`, no poll.** Check the answer of every `report start` for a
+  `run_id` before polling. A start without one failed and requested nothing:
+  if it was `throttled` or `paced`, wait `retry_after_ms` and start it again;
+  otherwise follow the failure table. Keep polling through `throttled` only
+  for a report that has a `run_id`. Start several reports one by one, checking
+  each `run_id`, never in a parallel script that ignores the answers.
 - **Gate report runs on `ready`, not the status string.** `IN_PROGRESS`,
   `IN_QUEUE`, `DONE`, `FATAL`, `CANCELLED` are surfaced for UX, but done-ness
   is the boolean `ready`.
