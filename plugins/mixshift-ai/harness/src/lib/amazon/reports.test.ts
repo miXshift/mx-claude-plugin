@@ -1338,12 +1338,12 @@ describe('refused writes (mx-ops#778)', () => {
     const many = Array.from({ length: MAX_REFUSED_ENTRIES + 5 }, (_, i) => ({
       index: i,
       code: 'E',
-      reason: `bad\u001b[31m item‮ ${i}`,
+      reason: `bad\u001b[31m item\u202E ${i}`,
     }));
     const f = toReportFailure({ ok: false, kind: 'ads_write_refused', refusedItems: many }, 400);
     expect(f.refusedItems).toHaveLength(MAX_REFUSED_ENTRIES);
     expect(f.refusedItemsTruncated).toBe(true);
-    expect(f.refusedItems![0]!.reason).not.toMatch(/[\u001b‮]/);
+    expect(f.refusedItems![0]!.reason).not.toMatch(/[\u001b\u202E]/);
     expect(failureContractLines(f).join('\n')).toContain('refused more items than are listed');
   });
 
