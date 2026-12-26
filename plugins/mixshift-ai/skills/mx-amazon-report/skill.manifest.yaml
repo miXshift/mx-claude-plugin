@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-amazon-report
 display_name: Amazon Report Pull
-version: "0.5.3"
+version: "0.5.4"
 description: >
   Pull Amazon SP-API reports on demand, directly from Amazon, for any
   merchant and window. The report analogue of mx-data-explore: a
@@ -83,6 +83,13 @@ notes: >
   boolean `ready`, never the status string; exit code 10 means "not
   ready yet" and is NOT an error. Default to `--out` so documents of any
   size stream to disk (the no-`--out` stdout copy is capped ~25 MB).
+
+  No run_id, no poll: check every `report start` answer for a run_id.
+  A start without one (throttled, paced, refused) requested nothing, so
+  never poll it; after throttled or paced, wait retry_after_ms and start
+  it again. Keep polling through throttled only for a report that has a
+  run_id. Start several reports one by one, checking each run_id, never
+  in a parallel script that ignores the start answers.
 
   Merchant identity: `--seller-id` is the amazonSellerId from
   `mixshift amazon merchants`, never the numeric warehouse SellerID.
