@@ -191,6 +191,10 @@ export type ReportFailureKind =
   | 'quote_changed' // 409 - the live fee moved since the preview; nothing confirmed
   | 'option_not_offered' // 409 - Amazon no longer offers that option; nothing confirmed
   | 'idempotency_key_conflict' // 409 - the key was used for a different request
+  // --- refused writes (mx-ops#748, mx-ops#778): Amazon answered NO item by item; nothing was changed ---
+  | 'ads_write_refused' // 400 - every item of an Ads commit refused; +refusedItems (index, code, reason)
+  | 'listings_write_refused' // 400 - every SKU of a listings commit INVALID or ERROR; +perSku
+  | 'inbound_write_failed' // 400 - Amazon ended an FBA inbound operation FAILED; +operationProblems
   // --- local-only (this module) ---
   | 'not_authenticated' // no datahub creds on disk; run `mixshift auth login`
   | 'session_expired' // 401 even after a forced refresh
@@ -297,6 +301,60 @@ export interface ReportFailure {
    *  It is about the caller's own request, so it goes to the caller and into
    *  `--json`, never into telemetry. */
   amazonMessage?: string;
+  // --- a refused write (mx-ops#778): what Amazon said about each item ---
+  /** The gateway's one-line count ("0 of 2 items applied; 2 refused. ..."). */
+  summary?: string;
+  /** On `ads_write_refused`: each refused item with Amazon's code and reason. */
+  refusedItems?: RefusedWriteItem[];
+  /** True when Amazon refused more items than `refusedItems` lists. */
+  refusedItemsTruncated?: boolean;
+  /** On `listings_write_refused`: each SKU's verdict with Amazon's issues or the send's detail. */
+  perSku?: SkuVerdict[];
+  /** On `inbound_write_failed`: Amazon's problems with the operation. */
+  operationProblems?: OperationProblem[];
+  /** The audit row of the refused write (ids only). */
+  auditId?: string;
+  /** On `listings_write_refused`: the change set that ended FAILED. */
+  changeSetId?: string;
+  /** On `inbound_write_failed`: Amazon's operation id and its final status. */
+  operationId?: string;
+  operationStatus?: string;
+}
+
+/** One item of an Ads write Amazon refused (the gateway's `refusedItems`). */
+export interface RefusedWriteItem {
+  /** Position in the change set as sent; null when Amazon's answer did not say. */
+  index: number | null;
+  /** Amazon's error code or type, or null. */
+  code: string | null;
+  /** Amazon's own words for the item. */
+  reason: string;
+}
+
+/** One issue Amazon raised on a listing SKU. */
+export interface SkuIssue {
+  code: string | null;
+  message: string | null;
+  severity: string | null;
+  attributeNames?: string[];
+}
+
+/** One SKU's verdict in a listings commit (the gateway's `perSku`). */
+export interface SkuVerdict {
+  sku: string;
+  /** INVALID (Amazon refused it), ERROR (failed before or at the send), ACCEPTED, ... */
+  status: string | null;
+  issues?: SkuIssue[];
+  /** The transport's message on an ERROR verdict. */
+  detail?: string;
+}
+
+/** One problem Amazon reported on an FBA inbound operation (`operationProblems`). */
+export interface OperationProblem {
+  code: string | null;
+  severity: string | null;
+  message: string | null;
+  details?: string;
 }
 
 export interface ListMerchantsResult {
@@ -1686,6 +1744,10 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set<ReportFailureKind>([
   'quote_changed',
   'option_not_offered',
   'idempotency_key_conflict',
+  // Refused writes (gateway v0.3.29 / v0.3.33; mx-ops#778).
+  'ads_write_refused',
+  'listings_write_refused',
+  'inbound_write_failed',
   // The gateway's pre-Amazon refusal (P2, 2026-10-15; listed here in P5).
   'invalid_request',
   'unknown',
@@ -1854,12 +1916,93 @@ export function failureContractJson(f: ReportFailure): Record<string, unknown> {
     invalid_params: f.invalidParams,
     suggested_operations: f.suggestedOperations,
     amazon,
+    // A refused write (mx-ops#778): what Amazon said about each item.
+    summary: f.summary,
+    refused_items: f.refusedItems,
+    refused_items_truncated: f.refusedItemsTruncated,
+    per_sku: f.perSku?.map((s) => ({
+      sku: s.sku,
+      status: s.status,
+      ...(s.issues
+        ? {
+            issues: s.issues.map((i) => ({
+              code: i.code,
+              message: i.message,
+              severity: i.severity,
+              ...(i.attributeNames ? { attribute_names: i.attributeNames } : {}),
+            })),
+          }
+        : {}),
+      ...(s.detail !== undefined ? { detail: s.detail } : {}),
+    })),
+    operation_problems: f.operationProblems,
+    audit_id: f.auditId,
+    change_set_id: f.changeSetId,
+    operation_id: f.operationId,
+    operation_status: f.operationStatus,
   };
+}
+
+/** Kinds whose failure is Amazon refusing a committed write item by item. */
+const REFUSED_WRITE_KINDS: ReadonlySet<ReportFailureKind> = new Set<ReportFailureKind>([
+  'ads_write_refused',
+  'listings_write_refused',
+  'inbound_write_failed',
+]);
+
+/** "code: reason", leaving out whichever part Amazon did not give. */
+function codeAndText(code: string | null | undefined, text: string | null | undefined): string {
+  if (code && text) return `${code}: ${text}`;
+  return code || text || '(Amazon gave no reason)';
+}
+
+/** One line per refused item, SKU or operation problem, for text output. Each
+ *  names the item (position or SKU) and Amazon's code and reason. */
+export function refusedWriteLines(f: ReportFailure): string[] {
+  const lines: string[] = [];
+  for (const item of f.refusedItems ?? []) {
+    const where = item.index === null ? 'item (position not given)' : `item ${item.index}`;
+    lines.push(`  ${where}: ${codeAndText(item.code, item.reason)}`);
+  }
+  if (f.refusedItemsTruncated) lines.push('  (Amazon refused more items than are listed here.)');
+  for (const s of f.perSku ?? []) {
+    const head = `  SKU ${s.sku}${s.status ? ` (${s.status})` : ''}`;
+    if (s.issues && s.issues.length > 0) {
+      for (const i of s.issues) {
+        const sev = i.severity ? `[${i.severity}] ` : '';
+        const attrs = i.attributeNames && i.attributeNames.length > 0 ? ` (attributes: ${i.attributeNames.join(', ')})` : '';
+        lines.push(`${head}: ${sev}${codeAndText(i.code, i.message)}${attrs}`);
+      }
+    } else if (s.detail) {
+      lines.push(`${head}: ${s.detail}`);
+    } else {
+      lines.push(`${head}: (no reason given)`);
+    }
+  }
+  for (const p of f.operationProblems ?? []) {
+    const sev = p.severity ? `[${p.severity}] ` : '';
+    lines.push(`  problem: ${sev}${codeAndText(p.code, p.message)}${p.details ? ` (${p.details})` : ''}`);
+  }
+  return lines;
 }
 
 /** The same fields as lines for text output (stderr, under the headline). */
 export function failureContractLines(f: ReportFailure): string[] {
   const lines: string[] = [];
+  const refused = refusedWriteLines(f);
+  if (refused.length > 0) {
+    lines.push("  What Amazon said:");
+    lines.push(...refused.map((l) => `  ${l}`));
+  }
+  if (REFUSED_WRITE_KINDS.has(f.kind)) {
+    if (f.auditId) lines.push(`  audit: ${f.auditId}`);
+    if (f.changeSetId) lines.push(`  change set: ${f.changeSetId}`);
+    if (f.operationId) lines.push(`  operation: ${f.operationId}${f.operationStatus ? ` (${f.operationStatus})` : ''}`);
+    lines.push(
+      '  Nothing was changed at Amazon. Fix what is named above and preview again; ' +
+        'sending it unchanged is refused again.',
+    );
+  }
   if (f.fix) lines.push(`  fix: ${f.fix}`);
   if (f.docsUrl && !(f.fix ?? '').includes(f.docsUrl)) lines.push(`  docs: ${f.docsUrl}`);
   if (f.suggestedOperations && f.suggestedOperations.length > 0) {
@@ -1884,6 +2027,11 @@ export function failureContractTelemetry(f: ReportFailure): Record<string, unkno
     ...(f.source !== undefined && CONTRACT_WORD.test(f.source) ? { source: f.source } : {}),
     ...(f.retryable !== undefined ? { retryable: f.retryable } : {}),
     ...(f.fix !== undefined ? { has_fix: true } : {}),
+    // A refused write: how many items Amazon named, a count only (the reasons
+    // are the caller's own data and never go to telemetry).
+    ...(f.refusedItems || f.perSku || f.operationProblems
+      ? { refused_count: (f.refusedItems?.length ?? 0) + (f.perSku?.length ?? 0) + (f.operationProblems?.length ?? 0) }
+      : {}),
   };
 }
 
@@ -2043,6 +2191,35 @@ export function toReportFailure(
       : {}),
     ...(typeof json.automaticRetry === 'boolean' ? { automaticRetry: json.automaticRetry } : {}),
     ...(json.concurrencyCap === true ? { concurrencyCap: true } : {}),
+    ...refusedWriteFields(json),
+  };
+}
+
+/** What a refused write carries (mx-ops#778): Amazon's answer per item, SKU or
+ *  operation, and the ids to find the write again. Read on any kind, so an
+ *  envelope from a newer gateway keeps its reasons even before its kind is known. */
+function refusedWriteFields(json: Record<string, unknown>): Partial<ReportFailure> {
+  const summary = cleanServerText(json.summary);
+  const refusedItems = parseRefusedItems(json.refusedItems);
+  const perSku = parsePerSku(json.perSku);
+  const operationProblems = parseOperationProblems(json.operationProblems);
+  const auditId = cleanProposalToken(json.auditId);
+  const changeSetId = cleanProposalToken(json.changeSetId);
+  const operationId = cleanProposalToken(json.operationId);
+  const operationStatus = cleanProposalToken(json.operationStatus);
+  return {
+    ...(summary !== undefined ? { summary } : {}),
+    ...(refusedItems !== undefined ? { refusedItems } : {}),
+    ...(json.refusedItemsTruncated === true ||
+    (Array.isArray(json.refusedItems) && json.refusedItems.length > MAX_REFUSED_ENTRIES)
+      ? { refusedItemsTruncated: true }
+      : {}),
+    ...(perSku !== undefined ? { perSku } : {}),
+    ...(operationProblems !== undefined ? { operationProblems } : {}),
+    ...(auditId !== undefined ? { auditId } : {}),
+    ...(changeSetId !== undefined ? { changeSetId } : {}),
+    ...(operationId !== undefined ? { operationId } : {}),
+    ...(operationStatus !== undefined ? { operationStatus } : {}),
   };
 }
 
@@ -2096,6 +2273,106 @@ function parseDrift(
     out.push(row);
   }
   return out.length > 0 ? out : undefined;
+}
+
+/** Most refused items, SKUs or problems carried and printed (the gateway caps at 200 too). */
+export const MAX_REFUSED_ENTRIES = 200;
+
+function textOrNull(v: unknown): string | null {
+  return cleanServerText(typeof v === 'number' ? String(v) : v) ?? null;
+}
+
+/** The gateway's `refusedItems` (`{ index, code, reason }`, Amazon's words),
+ *  bounded and made inert for a terminal. */
+export function parseRefusedItems(v: unknown): RefusedWriteItem[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: RefusedWriteItem[] = [];
+  for (const item of v.slice(0, MAX_REFUSED_ENTRIES)) {
+    if (typeof item !== 'object' || item === null) continue;
+    const o = item as Record<string, unknown>;
+    out.push({
+      index: typeof o.index === 'number' && Number.isInteger(o.index) && o.index >= 0 ? o.index : null,
+      code: textOrNull(o.code),
+      reason: textOrNull(o.reason) ?? textOrNull(o.message) ?? 'Amazon refused this item without a reason.',
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/** The gateway's `perSku` on a refused listings commit: each SKU's verdict,
+ *  with Amazon's issues (INVALID) or the transport's detail (ERROR). */
+export function parsePerSku(v: unknown): SkuVerdict[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: SkuVerdict[] = [];
+  for (const item of v.slice(0, MAX_REFUSED_ENTRIES)) {
+    if (typeof item !== 'object' || item === null) continue;
+    const o = item as Record<string, unknown>;
+    const sku = textOrNull(o.sku);
+    if (sku === null) continue;
+    const issues = Array.isArray(o.issues)
+      ? o.issues
+          .slice(0, 50)
+          .filter((i): i is Record<string, unknown> => typeof i === 'object' && i !== null)
+          .map((i) => {
+            const attrs = Array.isArray(i.attributeNames)
+              ? i.attributeNames.slice(0, 20).map(textOrNull).filter((a): a is string => a !== null)
+              : [];
+            return {
+              code: textOrNull(i.code),
+              message: textOrNull(i.message),
+              severity: textOrNull(i.severity),
+              ...(attrs.length > 0 ? { attributeNames: attrs } : {}),
+            };
+          })
+      : [];
+    const detail = cleanServerText(o.detail);
+    out.push({
+      sku,
+      status: textOrNull(o.status),
+      ...(issues.length > 0 ? { issues } : {}),
+      ...(detail !== undefined ? { detail } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/** The gateway's `operationProblems` on a FAILED inbound operation
+ *  (Amazon's `{ code, severity, message, details }`). */
+export function parseOperationProblems(v: unknown): OperationProblem[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: OperationProblem[] = [];
+  for (const item of v.slice(0, MAX_REFUSED_ENTRIES)) {
+    if (typeof item !== 'object' || item === null) continue;
+    const o = item as Record<string, unknown>;
+    const details = cleanServerText(o.details);
+    out.push({
+      code: textOrNull(o.code),
+      severity: textOrNull(o.severity),
+      message: textOrNull(o.message),
+      ...(details !== undefined ? { details } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/** The gateway's preview/commit `warnings` (`string[]`; its own notes, such as
+ *  the DSP location warning). Strings only, bounded, inert for a terminal. */
+export function parseWarnings(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v
+    .slice(0, 50)
+    .map((w) =>
+      typeof w === 'object' && w !== null
+        ? cleanServerText((w as Record<string, unknown>).message)
+        : cleanServerText(w),
+    )
+    .filter((w): w is string => w !== undefined);
+  return out.length > 0 ? out : undefined;
+}
+
+/** Text lines for preview warnings (stderr). */
+export function warningLines(warnings: string[] | undefined): string[] {
+  return (warnings ?? []).map((w) => `  warning: ${w}`);
 }
 
 /** Pass through the `candidates` array the service attaches to a multi-
@@ -2308,6 +2585,12 @@ function defaultFriendly(kind: ReportFailureKind, surface?: AmazonSurface): stri
         'request itself, not a MixShift or Amazon outage. Retrying it ' +
         'unchanged will not help.'
       );
+    case 'ads_write_refused':
+      return 'Amazon refused every item of this write. Nothing was changed at Amazon.';
+    case 'listings_write_refused':
+      return 'Amazon applied no SKU of this listings change. Nothing was changed at Amazon.';
+    case 'inbound_write_failed':
+      return 'Amazon ended this inbound operation FAILED. Nothing was applied.';
     case 'invalid_request':
       return (
         `${requestLabel(surface)} was refused by MixShift before anything was ` +

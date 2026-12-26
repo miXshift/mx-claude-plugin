@@ -57,6 +57,8 @@ import {
   failureContractJson,
   failureContractLines,
   failureContractTelemetry,
+  refusedWriteLines,
+  warningLines,
   type ReportFailure,
 } from '../lib/amazon/reports.js';
 import {
@@ -555,6 +557,12 @@ function registerCall(ads: Command): void {
             ...(result.auditId ? { audit_id: result.auditId } : {}),
             ...(result.beforeState !== undefined ? { before_state: result.beforeState } : {}),
             ...(result.preview !== undefined ? { preview: result.preview } : {}),
+            ...(result.warnings ? { warnings: result.warnings } : {}),
+            ...(result.summary ? { summary: result.summary } : {}),
+            ...(result.outcome ? { outcome: result.outcome } : {}),
+            ...(result.refusedItems ? { refused_items: result.refusedItems } : {}),
+            ...(result.refusedItemsTruncated ? { refused_items_truncated: true } : {}),
+            ...(result.itemWarnings ? { item_warnings: result.itemWarnings } : {}),
             ...(result.payload !== undefined ? { payload: result.payload } : {}),
             ...(creativeMap ? { creative_map: creativeMap } : {}),
           });
@@ -566,6 +574,7 @@ function registerCall(ads: Command): void {
             `\n✓ DRY RUN ${result.operation} (profile ${result.profileId}): ` +
               `${result.itemsCount ?? '?'} item(s) validated, nothing applied.\n` +
               (result.auditId ? `  audit: ${result.auditId}\n` : '') +
+              linesBlock(warningLines(result.warnings)) +
               `  Re-run with ${commitHint} AFTER the user confirms this change set.\n` +
               (opts.forOrder
                 ? `  On commit, each created ad is recorded as built for order ${opts.forOrder} (on this machine only).\n`
@@ -576,10 +585,29 @@ function registerCall(ads: Command): void {
             JSON.stringify({ preview: result.preview, beforeState: result.beforeState }, null, 2) + '\n',
           );
         } else if (result.dryRun === false) {
+          const refusedLines = refusedWriteLines({
+            ok: false,
+            kind: 'unknown',
+            friendly: '',
+            ...(result.refusedItems ? { refusedItems: result.refusedItems } : {}),
+            ...(result.refusedItemsTruncated ? { refusedItemsTruncated: true } : {}),
+          });
           process.stderr.write(
             `\n✓ COMMITTED ${result.operation} (profile ${result.profileId}): ` +
               `${result.itemsCount ?? '?'} item(s) sent. audit: ${result.auditId ?? 'n/a'}\n` +
-              '  Amazon responds per item; check success/error arrays below.\n\n',
+              (result.summary
+                ? `  ${result.summary}\n`
+                : '  Amazon responds per item; check success/error arrays below.\n') +
+              (refusedLines.length > 0 ? `  Refused by Amazon:\n${linesBlock(refusedLines.map((l) => `  ${l}`))}` : '') +
+              (result.itemWarnings && result.itemWarnings.length > 0
+                ? `  Applied, with warnings from Amazon:\n${linesBlock(
+                    refusedWriteLines({ ok: false, kind: 'unknown', friendly: '', refusedItems: result.itemWarnings }).map(
+                      (l) => `  ${l}`,
+                    ),
+                  )}`
+                : '') +
+              linesBlock(warningLines(result.warnings)) +
+              '\n',
           );
           process.stdout.write(JSON.stringify(result.payload, null, 2) + '\n');
           if (creativeMap) process.stderr.write(`\n${creativeMap.message}\n`);
@@ -620,6 +648,10 @@ function registerCall(ads: Command): void {
             { dataDirOverride: root.dataDir },
           ).catch(() => undefined);
         }
+        // A gateway older than mx-gateway#769 answers a commit Amazon refused in
+        // full with 200 and outcome REFUSED. Nothing changed, so it still exits
+        // non-zero (mx-ops#778); the output above already lists the reasons.
+        if (result.dryRun === false && result.outcome === 'REFUSED') process.exitCode = 1;
         return;
       } catch (err) {
         emitError(err, !!root.json);
@@ -1284,6 +1316,11 @@ async function trackAds(
 
 function writeJson(obj: unknown): void {
   process.stdout.write(JSON.stringify(obj, null, 2) + '\n');
+}
+
+/** Lines joined for stderr, each ending in a newline; empty for none. */
+function linesBlock(lines: string[]): string {
+  return lines.map((l) => `${l}\n`).join('');
 }
 
 function emitFailure(failure: ReportFailure, json: boolean, nextStep?: string): void {

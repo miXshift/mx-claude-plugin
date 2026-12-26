@@ -41,6 +41,10 @@
 
 import {
   amazonRequest,
+  cleanServerText,
+  parseRefusedItems,
+  parseWarnings,
+  type RefusedWriteItem,
   type ReportClientOptions,
   type ReportFailure,
 } from './reports.js';
@@ -153,6 +157,18 @@ export interface AdsCallSuccess {
   beforeState?: unknown;
   /** Dry runs only: the validated change set echoed back. */
   preview?: unknown;
+  /** Write calls: the gateway's own notes on the change (for example the DSP
+   *  location warning). Shown on the preview and the commit, never dropped. */
+  warnings?: string[];
+  /** Commits only: "N of M items applied; K refused" (mx-ops#748). */
+  summary?: string;
+  /** Commits only: APPLIED, PARTIAL or REFUSED. */
+  outcome?: string;
+  /** Commits only: items Amazon refused, with its code and reason (a PARTIAL commit). */
+  refusedItems?: RefusedWriteItem[];
+  refusedItemsTruncated?: boolean;
+  /** Commits only: items Amazon applied but reported errors on. */
+  itemWarnings?: RefusedWriteItem[];
 }
 
 // ---------------------------------------------------------------------------
@@ -272,6 +288,13 @@ export async function adsCall(
       message: 'ads call response missing operation echo',
     };
   }
+  const raw = r.json as Record<string, unknown>;
+  const warnings = parseWarnings(raw.warnings);
+  const summary = cleanServerText(raw.summary);
+  const outcome =
+    typeof raw.outcome === 'string' && /^[A-Z_]{1,20}$/.test(raw.outcome) ? raw.outcome : undefined;
+  const refusedItems = parseRefusedItems(raw.refusedItems);
+  const itemWarnings = parseRefusedItems(raw.itemWarnings);
   return {
     ok: true,
     operation: json.operation,
@@ -284,6 +307,12 @@ export async function adsCall(
     ...(typeof json.auditId === 'string' ? { auditId: json.auditId } : {}),
     ...(json.beforeState !== undefined ? { beforeState: json.beforeState } : {}),
     ...(json.preview !== undefined ? { preview: json.preview } : {}),
+    ...(warnings !== undefined ? { warnings } : {}),
+    ...(summary !== undefined ? { summary } : {}),
+    ...(outcome !== undefined ? { outcome } : {}),
+    ...(refusedItems !== undefined ? { refusedItems } : {}),
+    ...(raw.refusedItemsTruncated === true ? { refusedItemsTruncated: true } : {}),
+    ...(itemWarnings !== undefined ? { itemWarnings } : {}),
   };
 }
 

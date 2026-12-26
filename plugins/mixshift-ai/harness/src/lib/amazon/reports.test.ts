@@ -24,6 +24,11 @@ import {
   SQP_ASIN_OPTION_CHAR_LIMIT,
   THROTTLE_BACKOFF_CAP_MS,
   THROTTLE_BACKOFF_FLOOR_MS,
+  toReportFailure,
+  failureContractJson,
+  failureContractLines,
+  parseWarnings,
+  MAX_REFUSED_ENTRIES,
   type ReportClientOptions,
   type ReportFailureKind,
 } from './reports.js';
@@ -1272,11 +1277,110 @@ describe('exitCodeForKind', () => {
       idempotency_key_conflict: 1,
       schema_drift: 1,
       too_many_items: 1,
+      // Refused writes (mx-ops#778): non-zero, and the same 1 they returned
+      // while unlisted (as `unknown`), so no script's branch changes. Branch on
+      // failure_kind; an own code is a skill-table change for its own pass.
+      ads_write_refused: 1,
+      listings_write_refused: 1,
+      inbound_write_failed: 1,
       unknown: 1,
     };
     for (const [kind, code] of Object.entries(documented)) {
       expect(exitCodeForKind(kind as ReportFailureKind)).toBe(code);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Refused writes (mx-ops#778): the kinds are known and Amazon's reasons are
+// carried. These helpers are what `ads`, `dsp`, `amazon` and `amazon call`
+// all print a failure with.
+// ---------------------------------------------------------------------------
+
+describe('refused writes (mx-ops#778)', () => {
+  it.each(['ads_write_refused', 'listings_write_refused', 'inbound_write_failed'] as const)(
+    '%s is a known kind, not unknown, and has its own fallback wording',
+    (kind) => {
+      const f = toReportFailure({ ok: false, kind }, 400, 'ads');
+      expect(f.kind).toBe(kind);
+      expect(f.unrecognizedKind).toBeUndefined();
+      expect(f.friendly).toContain('Nothing was');
+      expect(exitCodeForKind(f.kind)).not.toBe(0);
+    },
+  );
+
+  it('copies refusedItems and prints each with position, code and reason', () => {
+    const f = toReportFailure(
+      {
+        ok: false,
+        kind: 'ads_write_refused',
+        friendly: '0 of 2 items applied; 2 refused. Nothing was changed at Amazon.',
+        auditId: 'aud-1',
+        refusedItems: [
+          { index: 0, code: 'missingValueError', reason: 'sku is required' },
+          { index: null, code: null, reason: 'no position given' },
+        ],
+      },
+      400,
+    );
+    expect(f.refusedItems).toEqual([
+      { index: 0, code: 'missingValueError', reason: 'sku is required' },
+      { index: null, code: null, reason: 'no position given' },
+    ]);
+    const lines = failureContractLines(f).join('\n');
+    expect(lines).toContain('item 0: missingValueError: sku is required');
+    expect(lines).toContain('item (position not given): no position given');
+    expect(lines).toContain('audit: aud-1');
+    expect(failureContractJson(f)).toMatchObject({ refused_items: f.refusedItems, audit_id: 'aud-1' });
+  });
+
+  it('makes Amazon text inert for a terminal and bounds the list', () => {
+    const many = Array.from({ length: MAX_REFUSED_ENTRIES + 5 }, (_, i) => ({
+      index: i,
+      code: 'E',
+      reason: `bad\u001b[31m item\u202E ${i}`,
+    }));
+    const f = toReportFailure({ ok: false, kind: 'ads_write_refused', refusedItems: many }, 400);
+    expect(f.refusedItems).toHaveLength(MAX_REFUSED_ENTRIES);
+    expect(f.refusedItemsTruncated).toBe(true);
+    expect(f.refusedItems![0]!.reason).not.toMatch(/[\u001b\u202E]/);
+    expect(failureContractLines(f).join('\n')).toContain('refused more items than are listed');
+  });
+
+  it('copies perSku and operationProblems', () => {
+    const listings = toReportFailure(
+      {
+        ok: false,
+        kind: 'listings_write_refused',
+        changeSetId: 'cs-1',
+        perSku: [{ sku: 'S1', status: 'INVALID', issues: [{ code: 'C', message: 'm', severity: 'ERROR' }] }],
+      },
+      400,
+    );
+    expect(listings.perSku).toEqual([{ sku: 'S1', status: 'INVALID', issues: [{ code: 'C', message: 'm', severity: 'ERROR' }] }]);
+    expect(failureContractLines(listings).join('\n')).toContain('SKU S1 (INVALID): [ERROR] C: m');
+
+    const inbound = toReportFailure(
+      { ok: false, kind: 'inbound_write_failed', operationProblems: [{ code: 'MissingPrep' }] },
+      400,
+    );
+    expect(inbound.operationProblems).toEqual([{ code: 'MissingPrep', severity: null, message: null }]);
+    expect(failureContractLines(inbound).join('\n')).toContain('problem: MissingPrep');
+  });
+
+  it('keeps the reasons on an envelope whose kind this build does not know yet', () => {
+    const f = toReportFailure(
+      { ok: false, kind: 'some_future_refusal', refusedItems: [{ index: 0, code: 'X', reason: 'why' }] },
+      400,
+    );
+    expect(f.unrecognizedKind).toBe('some_future_refusal');
+    expect(failureContractLines(f).join('\n')).toContain('item 0: X: why');
+  });
+
+  it('parseWarnings keeps strings (and a message object), drops the rest', () => {
+    expect(parseWarnings(['a', '', 3, { message: 'b' }, null])).toEqual(['a', 'b']);
+    expect(parseWarnings('a')).toBeUndefined();
+    expect(parseWarnings([])).toBeUndefined();
   });
 });
 
