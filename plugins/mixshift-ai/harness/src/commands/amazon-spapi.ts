@@ -48,6 +48,8 @@ import {
   failureContractJson,
   failureContractLines,
   failureContractTelemetry,
+  parseWarnings,
+  warningLines,
   type ReportFailure,
 } from '../lib/amazon/reports.js';
 import { track, EventName } from '../lib/telemetry/index.js';
@@ -537,6 +539,9 @@ function registerCall(amazon: Command): void {
           ...(result.marketplaceId ? { marketplace_id: result.marketplaceId } : {}),
           ...(result.write ? { write_mode: opts.commit ? 'commit' : 'dry_run' } : {}),
         });
+        // The gateway's own notes on a write preview or commit: in both output
+        // modes, at the top level, not only inside the write answer.
+        const warnings = parseWarnings(result.write?.warnings);
         if (root.json) {
           writeJson({
             status: 'ok',
@@ -544,12 +549,15 @@ function registerCall(amazon: Command): void {
             amazon_seller_id: result.amazonSellerId,
             legacy_seller_id: result.legacySellerId,
             marketplace_id: result.marketplaceId,
+            ...(warnings ? { warnings } : {}),
             payload: result.payload,
             ...(result.write ? { write: result.write } : {}),
           });
         } else {
           process.stderr.write(
-            `\n✓ ${result.operation} (${result.amazonSellerId} / ${result.marketplaceId})\n\n`,
+            `\n✓ ${result.operation} (${result.amazonSellerId} / ${result.marketplaceId})\n` +
+              warningLines(warnings).map((l) => `${l}\n`).join('') +
+              '\n',
           );
           process.stdout.write(
             JSON.stringify(result.write ?? result.payload, null, 2) + '\n',

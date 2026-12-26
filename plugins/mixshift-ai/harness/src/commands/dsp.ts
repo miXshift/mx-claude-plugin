@@ -35,6 +35,7 @@ import {
   failureContractJson,
   failureContractLines,
   failureContractTelemetry,
+  warningLines,
   type ReportFailure,
 } from '../lib/amazon/reports.js';
 import { checkDspReadiness, renderReadiness, type ReadinessCall } from '../lib/ads/dsp-readiness.js';
@@ -571,7 +572,13 @@ function registerSupplyPreset(dsp: Command): void {
 
         const outDir = resolve(opts.outDir ?? join(resolveDataDir(root.dataDir), 'dsp'));
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const previews: Array<{ bodyFile: string; items: number; auditId?: string; commit: string }> = [];
+        const previews: Array<{
+          bodyFile: string;
+          items: number;
+          auditId?: string;
+          warnings?: string[];
+          commit: string;
+        }> = [];
         if (plan.batches.length) await mkdir(outDir, { recursive: true });
         for (const [i, targetIds] of plan.batches.entries()) {
           const bodyFile = join(outDir, `supply-${opts.preset}-${opts.advertiserId}-${stamp}-${i + 1}.json`);
@@ -608,6 +615,9 @@ function registerSupplyPreset(dsp: Command): void {
             bodyFile,
             items: res.itemsCount ?? targetIds.length,
             ...(res.auditId ? { auditId: res.auditId } : {}),
+            // The gateway's own notes on the preview (e.g. removing the last
+            // LOCATION target): shown in both output modes, never dropped.
+            ...(res.warnings ? { warnings: res.warnings } : {}),
             commit: commitCommand(
               selector,
               opts.advertiserId,
@@ -637,7 +647,9 @@ function registerSupplyPreset(dsp: Command): void {
           process.stdout.write(
             `\nDRY RUN dsp.delete_targets: ${p.items} target(s) validated, nothing removed.` +
               (p.auditId ? ` audit: ${p.auditId}` : '') +
-              `\n  body: ${p.bodyFile}\n  After the user confirms, apply with:\n    ${p.commit}\n`,
+              `\n  body: ${p.bodyFile}\n` +
+              warningLines(p.warnings).map((l) => `${l}\n`).join('') +
+              `  After the user confirms, apply with:\n    ${p.commit}\n`,
           );
         }
       } catch (err) {
