@@ -573,6 +573,9 @@ Fresher than the warehouse's stored suggestions, straight from Amazon:
   | `ASIN_ACCESSORY_RELATED` | `COMPLEMENTS`, no value |
   | `ASIN_SAME_AS` | `PAT_ASIN`, value = the ASIN |
 
+  Other target types (category, brand, expanded ASIN, keyword group) have no
+  checked translation here: leave them out and say so.
+
 - `sp.budget_recommendations`: Amazon's suggested daily budget and estimated
   missed opportunities. Body `{ "campaignIds": ["..."] }`, max **100**.
 - `sp.keyword_recommendations`: ranked keyword ideas with themed bid
