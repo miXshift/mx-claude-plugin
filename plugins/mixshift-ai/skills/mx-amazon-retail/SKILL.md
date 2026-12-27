@@ -16,7 +16,7 @@ description: >
   Live reads, plus guarded listing edits (preview, then approval). Only
   sign-in needed (`mixshift auth login`).
 metadata:
-  version: "0.5.4"
+  version: "0.5.5"
   author: "MixShift"
 trigger_phrases:
   - edit a listing
@@ -598,6 +598,9 @@ Gotchas:
   is required (ISO 8601); optional `postedBefore`, `marketplaceId`,
   `transactionStatus` (DEFERRED, RELEASED), `nextToken`. No marketplace is
   injected, so **omit `marketplaceId` to get every marketplace in the region**.
+  The `nextToken` is long (about 800 characters): copy it from the saved `--json`
+  answer in full, never from text shown on screen. `Invalid nextToken` means it was cut or
+  changed; read the previous page again for a fresh one.
 - **`finances.list_financial_event_groups` is v0 and uses PascalCase query
   params**: `FinancialEventGroupStartedAfter`, `FinancialEventGroupStartedBefore`,
   `MaxResultsPerPage` (max 100), `NextToken`. The v0 event-LIST operations are
