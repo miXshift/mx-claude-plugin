@@ -15,7 +15,7 @@ description: >
   what-is-this per call. Uses the MixShift plugin sign-in. Does not require
   brand setup. Beta.
 metadata:
-  version: "0.3.4"
+  version: "0.3.5"
   author: "MixShift"
 trigger_phrases:
   - shelf data
@@ -459,6 +459,12 @@ the organic movement of the ASIN the user asked about (one event per read).
 `shelf product <asin>`: title, bullets, details, images, best-seller ranks,
 rating and review count, "bought in past month", the badge, the Buy Box block,
 "customers say". Beta: say so when a field is missing rather than inferring it.
+
+**`rating: 0` with `reviews: 0` means "not read", not "no reviews".** It can come
+back for a child of a variation family whose page shows the reviews the family
+shares. Say the review count could not be read for that ASIN, ask the user to check
+the product page, and never use the zero in a decision, such as which
+products need a Review Requests budget.
 
 ## Demo ("demo Amazon shelf")
 

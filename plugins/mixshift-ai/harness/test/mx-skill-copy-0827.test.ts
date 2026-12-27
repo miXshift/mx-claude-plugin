@@ -1,0 +1,40 @@
+/**
+ * Copy guard for the DSP forecast, location lookup, portfolio and shelf review
+ * text (mx-ops#751, #779, #780, #781). Each line pins the one sentence that
+ * stops a wrong answer, not the wording around it.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SKILLS = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills');
+const skill = (id: string) => readFileSync(join(SKILLS, id, 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+
+describe('skill copy: DSP forecast, portfolios, shelf reviews', () => {
+  it('the DSP forecast says paused line items need the what-if, and to read error first', () => {
+    const s = skill('mx-amazon-dsp');
+    expect(s).toContain('dsp.retrieve_campaign_forecast');
+    expect(s).toMatch(/ORDER_FORECAST_NO_ACTIVE_LINES` comes with placeholder numbers: never quote/);
+    expect(s).toContain('"replanningSettings":{"adGroups":[{"adGroupId":"<id>","state":"ENABLED"}]}');
+    expect(s).toContain('**Read `error` first**');
+  });
+
+  it('a country id comes from dsp.list_geo_locations, never from the planning search', () => {
+    const s = skill('mx-amazon-dsp');
+    expect(s).toMatch(/dsp\.list_geo_locations.*`category` is `COUNTRY`/);
+    expect(s).toContain('Do not use an id from `dsp.search_us_locations`');
+    expect(s).not.toContain('MixShift has no lookup from a country name');
+  });
+
+  it('a portfolio cap is explained before the user confirms', () => {
+    const s = skill('mx-amazon-ads');
+    for (const op of ['portfolios.create', 'portfolios.update', 'portfolios.budget_usage']) expect(s).toContain(op);
+    expect(s).toMatch(/stops \*\*every\*\* campaign in the portfolio/);
+    expect(s).toContain('say "no cap", never the number');
+  });
+
+  it('0 stars with 0 reviews is not read as no reviews', () => {
+    expect(skill('mx-amazon-shelf')).toContain('means "not read", not "no reviews".');
+  });
+});

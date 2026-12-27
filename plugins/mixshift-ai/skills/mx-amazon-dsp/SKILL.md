@@ -16,7 +16,7 @@ description: >
   pacing. Previewed; applied on confirmation. Console only: other
   creatives, "Automatically create responsive ads". No brand setup, only sign-in.
 metadata:
-  version: "0.8.2"
+  version: "0.8.3"
   author: "MixShift"
 trigger_phrases:
   - pull a dsp report
@@ -53,6 +53,9 @@ trigger_phrases:
   - add audiences to a dsp line item
   - attach creatives to dsp line items
   - what audiences is this line item targeting
+  - will this dsp order deliver
+  - dsp forecast
+  - why is this dsp order underpacing
 ---
 
 # Amazon DSP: reporting, account reads, edits and builds
@@ -126,6 +129,7 @@ Trigger for either half of the surface.
 - "Audit our DSP account"
 - "What is our DSP advertiser id?"
 - "Which audiences is this line item targeting?"
+- "Will this order spend its budget?" / "Why is this order underpacing?"
 
 **A DSP change or build** (edit what exists, or build new):
 
@@ -517,6 +521,71 @@ does not exist.
   before it returns, so a sweep costs minutes of wall clock and tells you nothing
   new.
 
+### Will this order deliver? (forecast and alerts)
+
+The user story: *"Before I launch, or when an order is behind, tell me whether
+it can spend its budget and what is holding it back."* These are reads: nothing
+on the order changes.
+
+`dsp.retrieve_campaign_forecast` returns the forecast Amazon makes for **one order per
+call**, per flight. The order must already exist.
+
+```bash
+mixshift ads call dsp.retrieve_campaign_forecast --legacy-seller-id <id> \
+  --path advertiserId=<dspAdvertiserId> --json --body '{"campaignForecastDescriptions":[{
+    "campaignId":"<id>",
+    "enabledFeatures":{"metrics":{"allMetrics":true},"insights":true,"deliveryMetrics":true}}]}'
+```
+
+- **Before launch, paused line items are not forecast.** The warning
+  `ORDER_FORECAST_NO_ACTIVE_LINES` comes with placeholder numbers: never quote
+  them. Ask again with the line items switched on in the what-if, which saves
+  nothing: add `"replanningSettings":{"adGroups":[{"adGroupId":"<id>","state":"ENABLED"}]}`
+  next to `campaignId`, one entry per line item.
+- **For one line item**, list **every** line item of the order there (read them
+  with `dsp.query_ad_groups`, all pages): that one `ENABLED`, the others
+  `PAUSED`. One call per line item. Their figures do not add up to the order,
+  because line items compete for the same shoppers.
+- **Read `error` first**: an HTTP 207 is a completed call, not a forecast. Then
+  `deliverInFullConfidence` (HIGH, MEDIUM, LOW, or UNAVAILABLE, which means no
+  forecast, not zero) and `metrics`: `TAS` is what can be spent, `EREA` and
+  `EIMP` are expected reach and impressions, `CPM` is the eCPM. Quote the
+  `LIFETIME` value, with its low to high range. A 0 for CPM or impressions beside a
+  real `TAS` means no estimate.
+- It is a model estimate, not a promise. Say so once.
+
+For a line item that does not exist yet, `dsp.create_reach_forecasts` sizes it from
+its inventory, dates, frequency cap and targets. Despite its name it changes
+nothing in the account. Amazon runs one at a time.
+
+For an order that is already live and behind, read the alerts the DSP console shows:
+
+| Operation | Answers |
+|---|---|
+| `dsp.list_campaign_guidance` | Alerts on orders (up to 50 ids): underpacing, no spend, rejected creatives, restrictive bids or caps |
+| `dsp.list_ad_group_guidance`, `dsp.list_advertiser_guidance` | The same for line items, or the whole advertiser |
+| `dsp.get_campaign_insights` | What drives delivery on an order |
+| `dsp.list_frequency_distribution`, `dsp.list_frequency_savings` | How often shoppers saw the ads, and what a cap would save |
+| `dsp.list_creative_moderations`, `dsp.list_creative_component_moderations` | Creative review results with the reasons |
+
+No alert is not proof that delivery is fine: compare spend with the flight's
+budget as well.
+
+### More DSP lookups (deals, frequency groups, inventory, studies)
+
+The catalog also reads bid rules, flights, frequency groups, deals, inventory
+groups and exchanges, apps, domain lists, inherited brand safety settings,
+conversion definitions, and brand lift, audience research and other measurement
+studies. Browse them instead of guessing a name:
+
+```bash
+mixshift ads operations --family "DSP Lookups" --json
+```
+
+They are **read only**: MixShift cannot create or change any of these yet, so say
+that the change is made in the DSP console. Some need access Amazon grants per
+advertiser, and a refusal there is about access, not about the advertiser id.
+
 ### What is NOT available
 
 Building orders (campaigns), line items (ad groups), targets, tracked products,
@@ -694,7 +763,7 @@ other state before the call, and only a separate `dsp.update_*` change to
 | Operation | Creates | Cap per call |
 |---|---|---|
 | `dsp.create_campaigns` | Campaigns (orders): name, flights with budgets, goal KPI, bid strategy, budget allocation, frequency caps, budget caps, agency fee, PO number | **5** |
-| `dsp.create_ad_groups` | Line items in existing campaigns: inventory type, dates, budget, bid, pacing, creative rotation, targeting settings (viewability, audience match type, location basis `userLocationSignal`) | **20** |
+| `dsp.create_ad_groups` | Line items in existing campaigns: inventory type, dates, budget, bid, pacing, creative rotation, targeting settings (viewability, audience match type, location basis `userLocationSignal`). An `ONLINE_VIDEO` line item also needs `targetingSettings.videoCompletionTier`: ask which completion rate the user wants, and take the values from the operation's notes | **20** |
 | `dsp.create_targets` | Targeting on line items: audiences, locations, domains, devices, apps, day parts, content and inventory targets; `negative: true` excludes. Audiences in one group are joined by OR, include groups by AND, and the exclusion group excludes a shopper in ANY of its audiences; `inGroupOperator` / `acrossGroupOperator` are read-only in Amazon's API (sending ANY changes nothing, and an exclusion group can read back ALL) | 200 |
 | `dsp.delete_targets` | Removes targets by id (a DSP target has no paused state); keeps a snapshot of each in the audit row | **1,000** |
 | `dsp.create_ad_associations` | Attaches EXISTING creatives to line items (creative id as `adId`) | **20** |
@@ -738,10 +807,10 @@ Work through these in order; each later step depends on an earlier one.
 | 3 | **Goal KPI** | Retail (endemic) orders: `ROAS` or `ROAS_PROMOTED`; both need tracked products on the order. `COST_PER_CONVERSION_OFF_AMAZON` needs an off-Amazon conversion from Amazon's Events manager on the order before activation. `COST_PER_ACTION`, `RETURN_ON_AD_SPEND`, `TOTAL_RETURN_ON_AD_SPEND` and `COMBINED_RETURN_ON_AD_SPEND` are deprecated and refused on create (Amazon silently stores `COST_PER_ACTION` as the off-Amazon KPI). |
 | 4 | **Tracked products** | Add the order's ASINs with `dsp.create_conversion_tracking_products`; check with `dsp.list_conversion_tracking_products`. |
 | 5 | **Flights** | A line item's start must fall inside the order's flight. |
-| 6 | **Product category** | Look up subcategory ids with `dsp.list_advertised_product_categories`; put them in `advertisedProductCategoryIds` on every line item (a create without it is refused). A parent category only fits a VIDEO line item. |
+| 6 | **Product category** | Look up subcategory ids with `dsp.list_advertised_product_categories`; put them in `advertisedProductCategoryIds` on every line item (a create without it is refused). A parent category only fits a VIDEO line item. The preview and the commit result name each category (`productCategories`): **show the names to the user and ask whether they fit the products**, because wrong categories are accepted without an error. |
 | 7 | **Frequency caps** | On create: `{eventMaxCount, frequencyTargetingSetting: USER or HOUSEHOLD, timeCount, timeUnit: DAYS, HOURS or MINUTES}`. The read shape differs: never copy a read into a create. The old frequency keys are refused on create. |
 | 8 | **Audiences** | Amazon's own: `dsp.search_audiences` (browse with `dsp.list_audience_categories`), then `dsp.create_targets`. From AMC: the 18-digit `dspCanonicalId` from `amc.list_audiences`, **never** the short `dspAudienceId` (refused). |
-| 9 | **Location (country) and location basis** | **Required for every video (`ONLINE_VIDEO`), audio (`AUDIO`) and streaming TV (`STREAMING_TV`) line item; ask for display too.** Amazon no longer applies the advertiser's country by default to video, audio and STV line items created from 2026-03-24, so a line item with no location target can serve, and spend, outside the country. Two settings, both asked, neither assumed: (a) **the country**: a positive `LOCATION` target, `dsp.create_targets` with `"targetType": "LOCATION"` and `"targetDetails": {"locationTarget": {"locationId": "<id>"}}`, added right after the line item exists (the create has no country field). MixShift has no lookup from a country name to a `locationId`: copy the id from a line item on the same advertiser that already targets that country (`dsp.query_targets` with `"targetTypeFilter": {"include": ["LOCATION"]}`), or have the user add the country to one line item in the console and copy its id from there. Never guess or invent an id. (b) **the location basis**: `targetingSettings.userLocationSignal` on the line item, `CURRENT` (read as the console's real-time location only) or `MULTIPLE_SIGNALS` (real-time plus other signals). This is the user's choice, not a default: real-time only should cut delivery outside the target area, and may cost reach and raise CPMs. Do not copy `MULTIPLE_SIGNALS` from an example; ask, and send what they choose. The basis does nothing without the country target, so the country target is the minimum. |
+| 9 | **Location (country) and location basis** | **Required for every video (`ONLINE_VIDEO`), audio (`AUDIO`) and streaming TV (`STREAMING_TV`) line item; ask for display too.** Amazon no longer applies the advertiser's country by default to video, audio and STV line items created from 2026-03-24, so a line item with no location target can serve, and spend, outside the country. Two settings, both asked, neither assumed: (a) **the country**: a positive `LOCATION` target, `dsp.create_targets` with `"targetType": "LOCATION"` and `"targetDetails": {"locationTarget": {"locationId": "<id>"}}`, added right after the line item exists (the create has no country field). Look the id up by name with `dsp.list_geo_locations` (`--path advertiserId=<id> --query textQuery="United States"`) and send the `id` of the row whose `category` is `COUNTRY` and whose `name` is exactly the country the user named; a search also returns cities, states and postal codes. If no `COUNTRY` row matches, copy the id from a line item on the same advertiser that already targets that country (`dsp.query_targets` with `"targetTypeFilter": {"include": ["LOCATION"]}`). Do not use an id from `dsp.search_us_locations`: it is a different kind of id, for the planning forecasts. Never guess or invent an id. (b) **the location basis**: `targetingSettings.userLocationSignal` on the line item, `CURRENT` (read as the console's real-time location only) or `MULTIPLE_SIGNALS` (real-time plus other signals). This is the user's choice, not a default: real-time only should cut delivery outside the target area, and may cost reach and raise CPMs. Do not copy `MULTIPLE_SIGNALS` from an example; ask, and send what they choose. The basis does nothing without the country target, so the country target is the minimum. |
 | 10 | **Supply and default targets** | Amazon adds about 100 default targets to a new display line item, including third-party verification (`THIRD_PARTY`), inventory sources (exchanges) and day parts. Some AMC audiences forbid third-party trackers: remove the `THIRD_PARTY` targets with `dsp.delete_targets` (1,000 per call). For an "Amazon O&O + Publisher Direct only" plan, run `mixshift dsp supply-preset <adGroupId> ... --advertiser-id <id>`: it keeps the `INVENTORY_SOURCE` targets typed `AMAZON` and `APD` (Publisher Direct), plans removing the `THIRD_PARTY_EXCHANGE` ones, and previews that as a `dsp.delete_targets` dry run. Show the user the per-line counts; after they confirm, run the commit command it prints. A line item with no Amazon or Publisher Direct source is left alone. Changing supply sends attached creatives back through review by the supply that remains: for a while they read `APPROVED_WITH_EXCEPTIONS` (they serve where approved). |
 | 11 | **Preview, then commit** | A clean preview checks the request shape and MixShift's rules, **not every Amazon-side validation**; a commit can still fail per item (HTTP 207 lists success and error by index). Say so before the user confirms. |
 

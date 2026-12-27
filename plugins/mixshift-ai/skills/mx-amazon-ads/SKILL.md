@@ -16,7 +16,7 @@ description: >
   Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.2.13"
+  version: "0.2.14"
   author: "MixShift"
 trigger_phrases:
   - live campaign state
@@ -29,6 +29,9 @@ trigger_phrases:
   - pause campaign
   - enable campaign
   - set campaign budget
+  - create a portfolio
+  - set a monthly budget cap
+  - move campaigns into a portfolio
   - change campaign budget
   - create a campaign
   - create an ad group
@@ -285,7 +288,11 @@ The most-used read operations:
   warehouse copy of that cap (`portfolio.BudgetAmount`) is frequently wrong, so
   read caps from here rather than from the warehouse. Note also that a cap is not
   the sum of the portfolio's campaign daily budgets: it exists to hold total
-  portfolio spend below that sum, so expect the two figures to differ.
+  portfolio spend below that sum, so expect the two figures to differ. Amazon
+  can show an amount of 9,999,999,999 on a portfolio that has no cap: say "no
+  cap", never the number.
+- `portfolios.budget_usage` (how much of each portfolio's cap is used, in
+  percent; body `{ "portfolioIds": ["..."] }`, 1 to 100 ids).
 
 `sb.list_targets` and `sb.list_negative_targets` take a **different filter
 shape** from their SP cousins: an ARRAY of `{ filterType, values }` rather than
@@ -717,6 +724,39 @@ that count against the 200 cap:
 The pre-delete snapshot stored in the audit row (`before_state` / `audit_id`)
 is exactly what you recreate from if a delete was a mistake. Tell the user the
 audit id is their undo path.
+
+**Portfolios (a budget cap over several campaigns):**
+
+The user story: *"Hold this brand to a monthly ad budget, whatever its campaigns
+do."* A portfolio groups campaigns of one profile, and its cap stops all of them
+when it is reached.
+
+- `portfolios.create` (`name` and `state: "ENABLED"` required) and
+  `portfolios.update`, up to 100 a call, through the same preview and
+  confirmation as every write. They cannot be proposed for later approval.
+- **Budget:** `MONTHLY_RECURRING` caps each calendar month; `DATE_RANGE` caps
+  the spend between two dates. Send the whole `budget` object on an update, with
+  the currency of the profile. To remove a cap, send policy `NO_CAP` as the
+  operation's notes show.
+- **Say what a cap does before the user confirms:** when it is reached, Amazon
+  stops **every** campaign in the portfolio until the next month or the end of
+  the range. Check `portfolios.budget_usage` first: a new cap below what the
+  portfolio has already spent can stop it at once.
+- **Move campaigns in** with a campaign update that sets `portfolioId`
+  (`sp.update_campaigns`, `sb.update_campaigns`, `sd.update_campaigns`; the notes give
+  each body). A campaign is in one portfolio at most, so the move takes it out of
+  its old one, and out from under that cap. Name the old portfolio in the preview.
+- **Unspent budget sharing** between the campaigns (`budgetControls`) changes how
+  they spend: set it only when the user asks.
+- Amazon has no paused or archived portfolio. To stop spend, pause the campaigns.
+- After a commit, read it back (`portfolios.list`, and the campaign list for a
+  move) and compare before saying it is set.
+
+```jsonc
+// portfolios.create
+{ "portfolios": [ { "name": "Summit - monthly cap", "state": "ENABLED",
+    "budget": { "amount": 5000, "currencyCode": "USD", "policy": "MONTHLY_RECURRING" } } ] }
+```
 
 **Sponsored Brands (keywords, product targets, and theme targets):**
 
