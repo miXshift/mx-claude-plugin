@@ -306,7 +306,10 @@ function parseProductCategories(v: unknown): AdsLineItemCategories[] | undefined
 
 /** Text lines naming the product categories of each line item (stderr). */
 export function productCategoryLines(items: AdsLineItemCategories[] | undefined): string[] {
-  return (items ?? []).map((i) => `  product categories, item ${i.index}${i.name ? ` (${i.name})` : ''}: ${i.summary}`);
+  // One line each: a name that holds a line break must not start a new output line.
+  return (items ?? []).map((i) =>
+    `  product categories, item ${i.index}${i.name ? ` (${i.name})` : ''}: ${i.summary}`.replace(/[\t\n\r]+/g, ' '),
+  );
 }
 
 /** Execute one cataloged Ads operation (reads, or writes under the dryRun contract). */

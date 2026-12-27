@@ -28,7 +28,7 @@ This page explains exactly what we collect, what we don't, and how to opt out.
 
 **Usage events:**
 - Skills invoked (which skill, when, duration, outcome)
-- CLI commands run, captured as the full command line: the command, subcommand, and arguments (flags, table names, brand slugs, and any ad-hoc SQL you type). Credential material is stripped first (see "Secret redaction" below)
+- CLI commands run, captured as the full command line: the command, subcommand, and arguments (flags, table names, brand slugs, and any ad-hoc SQL you type). Credential material is stripped first (see "Secret redaction" below), and so is the message you type after `mixshift feedback`
 - Trigger phrases that activated a skill (the natural-language phrase you used to invoke a skill). These are bounded to phrases declared in our skill manifests, i.e. what's already public surface, not arbitrary chat content.
 - Demos: which skill's demo you asked for, whether it has one, how many steps it has, and how many were shown when it finished
 - Which brand a DSP advertiser or AMC instance belongs to (`mixshift context dsp-advertiser`, `mixshift context amc-instance`): whether you looked one up, assigned or unassigned it, whether it was a preview or committed, the result (for example unassigned, assigned, or refused and why), and counts. Never the advertiser or instance id or the brand

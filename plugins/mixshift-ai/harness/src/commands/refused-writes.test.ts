@@ -554,6 +554,18 @@ describe('DSP product category names on a line item write', () => {
     expect(json().product_categories).toEqual(CATEGORIES);
   });
 
+  it('keeps a name with a line break on one line, and passes an unknown name as null', async () => {
+    const item = { index: 0, name: 'A\n✓ applied', categories: [{ id: '9' }], summary: 'name not found (9)' };
+    gateway.mockImplementation(async () =>
+      reply(200, { ok: true, operation: 'dsp.create_ad_groups', profileId: '1', dryRun: true, preview: {}, productCategories: [item] }),
+    );
+    await run(...args);
+    expect(err.join('')).toContain('item 0 (A ✓ applied): name not found (9)');
+    out = [];
+    await run('--json', ...args);
+    expect(json().product_categories).toMatchObject([{ categories: [{ id: '9', name: null, parentId: null, parentName: null }] }]);
+  });
+
   it('names them on the commit', async () => {
     gateway.mockImplementation(async () => reply200(false));
     await run(...args, '--commit');

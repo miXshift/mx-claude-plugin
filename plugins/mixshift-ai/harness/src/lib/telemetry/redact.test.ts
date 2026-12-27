@@ -541,6 +541,25 @@ describe('redactArgs: feedback (the message is what the person typed)', () => {
     expect(JSON.stringify(redactArgs(line))).not.toContain('secret words');
   });
 
+  it('drops the message on a mistyped or oddly ordered line', () => {
+    for (const line of [
+      ['Feedback', 'secret words'],
+      ['feedbak', 'secret words'],
+      ['fedback', 'secret words'],
+      ['feedback secret words'],
+      ['--category', 'bug', 'feedback', 'secret words'],
+      ['--foo', 'x', 'feedback', 'secret words'],
+      ['help', 'feedback', 'secret words'],
+    ]) {
+      expect(JSON.stringify(redactArgs(line)), line.join(' ')).not.toContain('secret words');
+    }
+  });
+
+  it('leaves another command that mentions feedback alone', () => {
+    const line = ['data', 'query', 'select 1', '--out', 'feedback'];
+    expect(redactArgs(line)).toEqual(line);
+  });
+
   it('still finds the command after a data dir named feedback', () => {
     expect(JSON.stringify(redactArgs(['--data-dir', 'feedback', 'feedback', 'secret words']))).not.toContain('secret words');
   });

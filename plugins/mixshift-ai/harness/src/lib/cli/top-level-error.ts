@@ -156,19 +156,19 @@ export async function handleTopLevelError(
  * `unknown option '--x=VALUE'` keeps `--x`, and a short flag with its value
  * attached (`-s123`) keeps `-s`. The operand of `unknown command '...'` goes,
  * because a misplaced operand can be a slug, an ASIN or SQL, and so does the
- * value in `argument '...' is invalid`. Each match runs to the last quote on
- * the line, so a value that itself contains a quote is dropped whole. Other
+ * value in `argument '...' is invalid`. Each match runs to the last quote in
+ * the message, so a value that itself contains a quote is dropped whole. Other
  * commander messages carry no values.
  */
 function scrubCommanderMessage(message: string): string {
   return message
-    .replace(/unknown option '(.*)'/, (_match, arg: string) => `unknown option '${flagName(arg)}'`)
-    .replace(/unknown command '.*'/, 'unknown command')
-    .replace(/argument '.*' is invalid/, 'argument is invalid')
-    .replace(/value '.*' is invalid/, 'value is invalid');
+    .replace(/unknown option '(.*)'/s, (_match, arg: string) => `unknown option '${flagName(arg)}'`)
+    .replace(/unknown command '.*'/s, 'unknown command')
+    .replace(/argument '.*' is invalid/s, 'argument is invalid')
+    .replace(/value '.*' is invalid/s, 'value is invalid');
 }
 
-/** `--flag=value` -> `--flag`; `-xVALUE` -> `-x`. */
+/** `--flag=value` and `--flag some text` -> `--flag`; `-xVALUE` -> `-x`; anything else is not a flag name. */
 function flagName(arg: string): string {
-  return arg.startsWith('--') ? arg.split('=')[0]! : arg.slice(0, 2);
+  return /^(--[A-Za-z][A-Za-z0-9-]*|-[A-Za-z0-9])/.exec(arg)?.[0] ?? '<redacted>';
 }

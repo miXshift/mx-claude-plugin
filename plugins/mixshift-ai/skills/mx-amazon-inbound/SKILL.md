@@ -651,7 +651,7 @@ the same preview and confirm rule.
 | `shipping_write_disabled` / `shipping_write_not_enabled` | Building shipments is switched off (for everyone, or for this account). Tell the user, do not retry, suggest contacting MixShift. |
 | `invalid_request` | MixShift refused the request before sending it. Read `fix`/`message` (missing phone number, `MANUAL_PROCESS`, a wrong id length, a bad key). Change the request; never resend unchanged. |
 | `bad_request` | Amazon rejected the request. Show its reason in plain words, fix the body, preview again if it was a fee step. For a refused create, see "When Amazon refuses the plan". |
-| `inbound_write_failed` | Amazon ended the operation FAILED; nothing was applied. Show each entry of `operation_problems` in plain words, fix it, and preview again. |
+| `inbound_write_failed` | Amazon ended the operation FAILED; nothing was applied. Show each entry of `operation_problems` in plain words, fix it, preview again, and commit with a NEW idempotency key: the old key replays this failure. |
 | `quote_changed`, `option_not_offered`, `preview_expired`, `preview_mismatch`, `preview_not_found`, `preview_required` | See "The fee-committing rule", item 6. Nothing was committed. |
 | `preview_already_used` | The outcome is UNKNOWN: an earlier commit probably took the preview. Resend with the ORIGINAL idempotency key or read the plan; never say the fee was not committed. |
 | `idempotency_key_conflict` | That key was used for a different request. Make a new key for the new request. |
