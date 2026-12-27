@@ -549,6 +549,7 @@ describe('redactArgs: feedback (the message is what the person typed)', () => {
       ['feedback secret words'],
       ['--category', 'bug', 'feedback', 'secret words'],
       ['--foo', 'x', 'feedback', 'secret words'],
+      ['--command', 'data', 'feedback', 'secret words'],
       ['help', 'feedback', 'secret words'],
     ]) {
       expect(JSON.stringify(redactArgs(line)), line.join(' ')).not.toContain('secret words');

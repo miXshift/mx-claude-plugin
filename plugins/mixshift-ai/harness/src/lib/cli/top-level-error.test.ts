@@ -269,6 +269,11 @@ describe('other errors are unchanged apart from the --json envelope', () => {
 });
 
 describe('feedback text that commander reads as a flag', () => {
+  it('still records the whole name of a snake_case flag', async () => {
+    const rec = await run('feedback', 'x', '--profile_id=1');
+    expect(JSON.stringify(rec.events)).toContain("unknown option '--profile_id'");
+  });
+
   it.each([['--json output secret words'], ['--a\nsecret words'], ['-- secret words'], ['--é secret words']])(
     'stays out of the event: %j',
     async (text) => {

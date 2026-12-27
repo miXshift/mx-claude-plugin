@@ -425,7 +425,8 @@ function isFeedbackToken(arg: string): boolean {
  * positional is another registered command.
  */
 function feedbackIndex(argv: readonly string[]): number {
-  const first = firstPositional(argv);
+  // A feedback flag before the command (`--command data feedback "..."`): its value is not the command.
+  const first = firstPositional(argv.filter((_, i) => !/^--(category|skill|command|brand)$/.test(argv[i - 1] ?? '')));
   if (first !== null && !/^(feedback|help)$/.test(first) && (first === 'labels' || OTHER_TOP_LEVEL_COMMANDS.has(first))) return -1;
   return argv.findIndex(isFeedbackToken);
 }

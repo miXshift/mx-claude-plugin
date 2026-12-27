@@ -170,5 +170,5 @@ function scrubCommanderMessage(message: string): string {
 
 /** `--flag=value` and `--flag some text` -> `--flag`; `-xVALUE` -> `-x`; anything else is not a flag name. */
 function flagName(arg: string): string {
-  return /^(--[A-Za-z][A-Za-z0-9-]*|-[A-Za-z0-9])/.exec(arg)?.[0] ?? '<redacted>';
+  return /^(--[A-Za-z][A-Za-z0-9_-]*|-[A-Za-z0-9])/.exec(arg)?.[0] ?? '<redacted>';
 }
