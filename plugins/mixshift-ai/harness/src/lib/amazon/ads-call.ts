@@ -139,6 +139,18 @@ export interface AdsCallInput {
   dryRun?: boolean;
 }
 
+/** One DSP line item's product categories, named by the service (mx-ops#780). */
+export interface AdsLineItemCategories {
+  /** Position in the line items sent. */
+  index: number;
+  adGroupId?: string;
+  name?: string;
+  /** A name the service could not find is null, and `warnings` says why. */
+  categories: Array<{ id: string; name: string | null; parentId: string | null; parentName: string | null }>;
+  /** "Parent > Name (id)" per category, on one line. */
+  summary: string;
+}
+
 export interface AdsCallSuccess {
   ok: true;
   operation: string;
@@ -160,6 +172,8 @@ export interface AdsCallSuccess {
   /** Write calls: the gateway's own notes on the change (for example the DSP
    *  location warning). Shown on the preview and the commit, never dropped. */
   warnings?: string[];
+  /** DSP line item writes that send advertisedProductCategoryIds: each id with its name. */
+  productCategories?: AdsLineItemCategories[];
   /** Commits only: "N of M items applied; K refused" (mx-ops#748). */
   summary?: string;
   /** Commits only: APPLIED, PARTIAL or REFUSED. */
@@ -255,6 +269,46 @@ export function buildAdsRequestBody(input: AdsCallInput): Record<string, unknown
   return body;
 }
 
+/** The category names the service adds to a DSP line item write; malformed entries are dropped. */
+function parseProductCategories(v: unknown): AdsLineItemCategories[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: AdsLineItemCategories[] = [];
+  for (const raw of v) {
+    if (typeof raw !== 'object' || raw === null) continue;
+    const r = raw as Record<string, unknown>;
+    const summary = cleanServerText(r.summary);
+    if (typeof r.index !== 'number' || summary === undefined) continue;
+    const name = cleanServerText(r.name);
+    const adGroupId = cleanServerText(r.adGroupId);
+    const categories: AdsLineItemCategories['categories'] = [];
+    for (const c of Array.isArray(r.categories) ? r.categories : []) {
+      if (typeof c !== 'object' || c === null) continue;
+      const x = c as Record<string, unknown>;
+      const id = cleanServerText(x.id);
+      if (id === undefined) continue;
+      categories.push({
+        id,
+        name: cleanServerText(x.name) ?? null,
+        parentId: cleanServerText(x.parentId) ?? null,
+        parentName: cleanServerText(x.parentName) ?? null,
+      });
+    }
+    out.push({
+      index: r.index,
+      ...(adGroupId !== undefined ? { adGroupId } : {}),
+      ...(name !== undefined ? { name } : {}),
+      categories,
+      summary,
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/** Text lines naming the product categories of each line item (stderr). */
+export function productCategoryLines(items: AdsLineItemCategories[] | undefined): string[] {
+  return (items ?? []).map((i) => `  product categories, item ${i.index}${i.name ? ` (${i.name})` : ''}: ${i.summary}`);
+}
+
 /** Execute one cataloged Ads operation (reads, or writes under the dryRun contract). */
 export async function adsCall(
   input: AdsCallInput,
@@ -295,6 +349,7 @@ export async function adsCall(
     typeof raw.outcome === 'string' && /^[A-Z_]{1,20}$/.test(raw.outcome) ? raw.outcome : undefined;
   const refusedItems = parseRefusedItems(raw.refusedItems);
   const itemWarnings = parseRefusedItems(raw.itemWarnings);
+  const productCategories = parseProductCategories(raw.productCategories);
   return {
     ok: true,
     operation: json.operation,
@@ -307,6 +362,7 @@ export async function adsCall(
     ...(typeof json.auditId === 'string' ? { auditId: json.auditId } : {}),
     ...(json.beforeState !== undefined ? { beforeState: json.beforeState } : {}),
     ...(json.preview !== undefined ? { preview: json.preview } : {}),
+    ...(productCategories !== undefined ? { productCategories } : {}),
     ...(warnings !== undefined ? { warnings } : {}),
     ...(summary !== undefined ? { summary } : {}),
     ...(outcome !== undefined ? { outcome } : {}),

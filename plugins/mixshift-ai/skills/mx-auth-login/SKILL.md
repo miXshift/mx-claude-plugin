@@ -14,7 +14,7 @@ description: >
   raw-MySQL path; the CLI `mixshift auth setup` command exists only
   for backward compatibility and should not be recommended.
 metadata:
-  version: "0.2.8"
+  version: "0.2.9"
   author: "MixShift"
 trigger_phrases:
   - sign in to mixshift
@@ -69,7 +69,7 @@ Each person signs in as themselves: the sign-in page lets them choose **Sign in 
 
 Two-phase device-code orchestration. Cowork's Bash tool kills processes at ~45s, which is shorter than a typical browser sign-in, so the chat skill drives the flow across multiple short Bash calls instead of one long blocking call.
 
-In plain words, for the person in any session, remote or not: they say "sign in to MixShift"; you get a link and a code; they open the link and enter the code. This works in remote and cloud sessions (Claude Code on the web, the claude.ai app, Cowork) because nothing has to reach back to this machine. Do not run `mixshift auth login` from chat: it waits on a browser on this machine, which a remote session does not have. (In a remote session it now switches to a link and a code by itself, and its browser wait gives up after 5 minutes, but it still blocks the Bash call and hides the link until it ends.)
+In plain words, for the person in any session, remote or not: they say "sign in to MixShift"; you get a link and a code; they open the link and enter the code. This works in remote and cloud sessions (Claude Code on the web, the claude.ai app, Cowork) because nothing has to reach back to this machine. Do not run `mixshift auth login` from chat: it waits on a browser on this machine, which a remote session does not have. (Without a terminal, a link-and-code sign-in now prints the same JSON as `device-init` plus a `next_step`, and exits. If you ran it by mistake, relay that link and code and go to Step A3. When it opens a browser on this machine instead, it still blocks the call for up to 5 minutes.)
 
 **Run `device-init` once per sign-in.** Each run issues a new code and the plugin stops waiting on the earlier one. Re-run it only when `device-poll` says `expired`, `superseded`, `not_a_member` (after the person agrees to sign in as themselves) or `unavailable`, or the person asks for a new link.
 

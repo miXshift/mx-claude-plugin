@@ -402,6 +402,22 @@ const LABELS_CONFIG: AllowConfig = {
   keepPositional: (n, arg) => (n === 1 && LABELS_SUBCOMMANDS.has(arg)) || UUID_SHAPE.test(arg),
 };
 
+/**
+ * `mixshift feedback <message>`: the message is what the person typed. It goes to MixShift only as signed-in feedback
+ * (commands/feedback.ts), never inside the usage event of the command, which is also sent when the feedback itself is
+ * refused for want of a sign-in. Only the flag names and the shape-checked values below survive.
+ */
+const FEEDBACK_CONFIG: AllowConfig = {
+  known: new Set([...ROOT_BOOLEAN_FLAGS, 'data-dir', 'surface', 'category', 'skill', 'command', 'brand']),
+  booleans: ROOT_BOOLEAN_FLAGS,
+  shapes: {
+    category: /^(bug|feature_request|comment|capability_gap|other)$/,
+    skill: /^mx-[a-z0-9-]{1,60}$/,
+    surface: SURFACE_SHAPE,
+  },
+  keepPositional: () => false,
+};
+
 /** The first positional of the whole line, skipping flags and the values of the two root flags that take one. */
 function firstPositional(argv: readonly string[]): string | null {
   for (let j = 0; j < argv.length; j += 1) {
@@ -527,6 +543,14 @@ const isLabelsToken = (a: string): boolean => {
  */
 export function redactArgs(argv: readonly string[]): string[] {
   const base = redactGeneric(argv);
+  if (firstPositional(argv) === 'feedback') {
+    const f = argv.indexOf('feedback');
+    return mostRedacted(argv, base, [
+      ...allowlist(argv.slice(0, f), ROOT_CONFIG),
+      'feedback',
+      ...allowlist(argv.slice(f + 1), FEEDBACK_CONFIG),
+    ]);
+  }
   const tracking = shelfTrackingAllow(argv);
   if (tracking) return mostRedacted(argv, base, tracking);
   const i = argv.findIndex(isLabelsToken);
