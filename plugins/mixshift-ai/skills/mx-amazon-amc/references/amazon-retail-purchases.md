@@ -1,14 +1,16 @@
 # Amazon Retail Purchases (`amazon_retail_purchases`)
 
-The paid AMC dataset behind lifetime value, repeat purchase, and cohort work.
-Read this before writing SQL against it. Most of what goes wrong here does not
-raise an error: it returns a plausible number that is wrong.
+The AMC Paid Features dataset behind lifetime value, repeat purchase, and
+cohort work. It is free to subscribe, per instance (see "It needs a
+subscription on each instance", below). Read this before writing SQL against
+it. Most of what goes wrong here does not raise an error: it returns a
+plausible number that is wrong.
 
 ## What it is, and why it answers questions nothing else can
 
-Every AMC table you get for free is **ad-attributed**: a purchase appears only
-because Amazon could tie it to an ad the shopper saw or clicked, and the history
-runs about 13 months.
+Every AMC table an instance has without a Paid Features subscription is
+**ad-attributed**: a purchase appears only because Amazon could tie it to an ad
+the shopper saw or clicked, and the history runs about 13 months.
 
 This table is neither. It is **every Amazon store purchase of the advertiser's
 products, whether or not an ad was involved**, and Amazon describes its
@@ -68,11 +70,18 @@ you multi-year history on one side and about 13 months on the other. Clamp both 
 the shorter window, or say plainly that the ad-side numbers cover only part of
 the period.
 
-## It is subscription-gated. Check before you write SQL.
+## It needs a subscription on each instance (free). Check before you write SQL.
 
-The table exists only for advertisers subscribed to the retail purchase paid
-feature. Querying it without that subscription fails at compile time, and
-**the error does not mention the subscription**, so it reads like a broken query.
+The table exists only on instances subscribed to Amazon Retail Purchases in AMC
+Paid Features. The subscription is **free to subscribe, per instance; turn it
+on in the instance's Paid features tab** in the AMC console (eligible
+advertisers, every region that offers Paid Features). Amazon says it stays free
+into 2027 and will give at least 60 days' notice before any change, so when it
+is off, tell the user it is free to turn on rather than treating it as a cost.
+
+Free does not mean on. Querying the table on an instance without the
+subscription fails at compile time, and **the error does not mention the
+subscription**, so it reads like a broken query.
 
 ```bash
 mixshift ads call amc.get_instance --legacy-seller-id <id> \

@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-amazon-amc
 display_name: Amazon Marketing Cloud Ad-hoc Analytics
-version: "0.7.1"
+version: "0.7.2"
 description: >
   Run ad-hoc Amazon Marketing Cloud (AMC) SQL analytics for a merchant, on
   demand, straight from Amazon through MixShift's service, and run the MixShift
@@ -10,9 +10,9 @@ description: >
   loop: discover the AMC instances an advertising login can reach, inspect the
   data sources, author dialect-correct AMC SQL, submit a workflow execution,
   poll it to completion across turns, and fetch the CSV results. Also the
-  surface for the paid Amazon Retail Purchases dataset
-  (`amazon_retail_purchases`), which covers every Amazon store purchase whether
-  or not an ad was involved and across a far longer history than the
+  surface for the Amazon Retail Purchases dataset
+  (`amazon_retail_purchases`, free to subscribe per instance), which covers
+  every Amazon store purchase whether or not an ad was involved and across a far longer history than the
   ad-attributed tables: use it for customer lifetime value, revenue and repeat
   rate by ASIN, acquisition cohorts, and repeat-purchase analysis. Also builds
   AMC audiences: rule-based audiences written as SQL over the instance's
@@ -119,10 +119,11 @@ notes: >
   DATE_SUB and DATEDIFF are rejected. refreshRateDays is 0 to 21 (no monthly).
   tracked_asin is populated only for purchase events; page-view, add-to-cart
   and snsSubscription audiences join on tracked_item. "All purchasers" means
-  the paid amazon_retail_purchases_for_audiences table; conversions_for_audiences
-  is ad-attributed only, a different population, never substituted silently.
-  The service previews by default, strips a trailing semicolon, probes a paid
-  table's availability on the instance before the create, and refuses with the
+  the amazon_retail_purchases_for_audiences table (Paid Features, free to
+  subscribe per instance); conversions_for_audiences is ad-attributed only, a
+  different population, never substituted silently. The service previews by
+  default, strips a trailing semicolon, probes a Paid Features table's
+  availability on the instance before the create, and refuses with the
   dataset name when it is missing. Only FAILED audiences can be updated or
   deleted; a SUCCEEDED one is immutable. The instance is the source of record;
   amc.list_audiences returns the array under executionMetadata.
@@ -155,9 +156,13 @@ notes: >
   you can already name and amc.list_data_sources (PAGED - limit caps at 100 and
   an instance holds far more) when exploring.
 
-  Paid datasets: some AMC tables require a subscription the advertiser holds,
-  and querying one without it fails at COMPILE TIME with a message that never
-  names the subscription, so it reads as broken SQL. Settle a paid table with
+  Paid Features datasets: Amazon Retail Purchases (amazon_retail_purchases)
+  and Flexible Shopping Insights (conversions_all) need a subscription on each
+  instance. It is free to subscribe, per instance, in the instance's Paid
+  features tab (Amazon: free into 2027, at least 60 days' notice before any
+  change), so never present turning one on as a cost decision. Querying one
+  without the subscription fails at COMPILE TIME with a message that never
+  names the subscription, so it reads as broken SQL. Settle such a table with
   amc.get_data_source for that table (the full schema with isPremium true means
   on; a bad_request saying the data source does not exist means off) or a
   dryRun submission. amc.get_instance returns instance.optionalDatasets; the
@@ -185,8 +190,8 @@ notes: >
   suppresses rows built from too few distinct users, so an empty segment can be
   a privacy floor rather than missing data.
 
-  amazon_retail_purchases (the long-window paid dataset behind lifetime value,
-  repeat purchase and cohorts) has its own reference at
+  amazon_retail_purchases (the long-window Paid Features dataset behind
+  lifetime value, repeat purchase and cohorts) has its own reference at
   references/amazon-retail-purchases.md: the required first step of measuring
   the history floor from the data, full column list with the output rules
   the API does not return, five column traps that silently produce wrong

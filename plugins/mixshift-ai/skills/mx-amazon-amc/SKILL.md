@@ -6,7 +6,7 @@ description: >
   MixShift AMC app's tested reports (the app's own SQL and definitions).
   Owns the full AMC loop: find instances, inspect data sources, write
   dialect-correct SQL, submit, poll across turns, and fetch results. Also
-  the surface for the paid Amazon Retail Purchases dataset
+  the surface for the Amazon Retail Purchases dataset
   (`amazon_retail_purchases`), which covers every Amazon store purchase with
   or without an ad, over a far longer history: use it for customer lifetime
   value, revenue and repeat rate by ASIN, acquisition cohorts, and
@@ -17,7 +17,7 @@ description: >
   and `--commit` only after the user confirms. No brand setup needed, only
   sign-in (`mixshift auth login`).
 metadata:
-  version: "0.7.1"
+  version: "0.7.2"
   author: "MixShift"
 trigger_phrases:
   - run an amc query
@@ -307,7 +307,7 @@ operations, used in the order below, then the six audience operations:
 |---|---|
 | `amc.list_accounts` | Entity accounts (ENTITY ids + names + marketplaceIds) this login can reach. No params, no entity header. |
 | `amc.list_instances` | Instances visible to one `(entityId, marketplaceId)` pair. |
-| `amc.get_instance` | One instance, including `optionalDatasets`: which PAID datasets Amazon lists as active on it (a hint; step 4 has the decisive check). |
+| `amc.get_instance` | One instance, including `optionalDatasets`: which AMC Paid Features datasets (free to subscribe, per instance) Amazon lists as active on it (a hint; step 4 has the decisive check). |
 | `amc.list_data_sources` | Every data source (table) in an instance, with columns. Pages, and the response is large. |
 | `amc.get_data_source` | Full column schema for ONE named table. Prefer it when you know the table. |
 | `amc.create_workflow_execution` | Submit an ad-hoc AMC SQL workflow execution. |
@@ -409,13 +409,23 @@ Rules for this step (query advertiser accounts):
 - The `alternateIds` carry Sponsored Ads `entityId`s. Feed each one back into
   `amc.list_instances` (step 2, sequentially) to surface its instances.
 
-### 4. Check paid datasets before promising them
+### 4. Check Paid Features datasets before promising them
 
-Some AMC tables are free with every instance and some require a paid
-subscription the advertiser has to hold. A query against an unsubscribed table
-fails at compile time with a message that does **not** mention the subscription,
-so it reads as a broken query and sends you off fixing SQL that was never wrong.
-Do this before schema discovery, not after.
+Most AMC tables come with every instance. Two that lifetime value,
+non-attributed and audience questions need, Amazon Retail Purchases
+(`amazon_retail_purchases`) and Flexible Shopping Insights
+(`conversions_all`), are AMC Paid Features datasets: each instance needs its
+own subscription. Each is **free to subscribe, per instance; turn it on in the
+instance's Paid features tab** in the AMC console (eligible advertisers, every
+region that offers Paid Features). Amazon says
+they stay free into 2027 and will give at least 60 days' notice before any
+change. So when one is off, tell the user it is free to turn on; never present
+it as a cost to weigh, and never quote a price.
+
+Free does not mean on. A query against a table the instance is not subscribed
+to fails at compile time with a message that does **not** mention the
+subscription, so it reads as a broken query and sends you off fixing SQL that
+was never wrong. Do this check before schema discovery, not after.
 
 ```bash
 mixshift ads call amc.get_instance --legacy-seller-id <id>   --path instanceId=<instanceId>   --path entityId=<entityId>   --path marketplaceId=<the marketplace that found this instance> --json
@@ -495,7 +505,7 @@ Both calls return, per column, its `name`, `columnType` (DIMENSION or METRIC),
 aggregation threshold deciding whether a column may appear in your output, so
 read it from the response rather than assuming. The next section explains what
 each value means. The response also carries `isPremium`, which says whether the
-table is a paid dataset.
+table is a Paid Features dataset (one that needs the instance's subscription).
 
 **For `amazon_retail_purchases` specifically** - the long-window dataset behind
 lifetime value, repeat purchase and cohort analysis - read
@@ -801,12 +811,12 @@ decides what "purchasers" means, so settle it with the user before writing SQL:
 
 | Intent | Table | Population | Availability |
 |---|---|---|---|
-| every purchaser of these ASINs | `amazon_retail_purchases_for_audiences` | every Amazon purchase, ad-attributed or not, years deep | **paid** (Amazon Retail Purchases); many instances lack it |
+| every purchaser of these ASINs | `amazon_retail_purchases_for_audiences` | every Amazon purchase, ad-attributed or not, years deep | **Paid Features** (Amazon Retail Purchases): free to subscribe, per instance; many instances are not subscribed yet |
 | purchasers, page views, add-to-cart, Subscribe & Save signups, wishlists | `conversions_for_audiences` | **ad-attributed events only**: shoppers who saw or clicked this advertiser's ad before the event | free on every instance |
-| all conversions incl. non-attributed | `conversions_all_for_audiences` | every conversion | **paid**; most instances lack it |
+| all conversions incl. non-attributed | `conversions_all_for_audiences` | every conversion | **Paid Features** (Flexible Shopping Insights): free to subscribe, per instance; most instances are not subscribed yet |
 | DSP-exposed shoppers | `dsp_impressions_for_audiences` | shoppers served a DSP impression | free once DSP delivers |
 
-**Check availability before writing against a paid table.** Run
+**Check availability before writing against a Paid Features table.** Run
 `amc.get_data_source` for the MEASUREMENT twin (`amazon_retail_purchases`,
 `conversions_all`) on that instance: the full schema back means it is on; a
 `bad_request` whose detail says the data source does not exist means the
@@ -814,9 +824,10 @@ dataset is not enabled there. The audience twin is listed by
 `amc.list_data_sources` on every instance whether or not the dataset is
 active, so a listing proves nothing. The service runs this same probe on every
 create and refuses with the dataset name when it is missing. **Never swap the
-free table in for an "all purchasers" intent without saying so**: it is a
-different population (ad-attributed only), and the user should decide whether
-that is acceptable or whether to enable the paid dataset.
+ad-attributed table in for an "all purchasers" intent without saying so**: it
+is a different population (ad-attributed only), and the user should decide
+whether that is acceptable or whether to turn the dataset on first (free to
+subscribe, per instance, in the instance's Paid features tab).
 
 ### The SQL rules that only show up as failures
 
@@ -872,8 +883,8 @@ Body file `lapsed.json` (window 365 days back to today, relative, weekly):
 ```
 
 1. **Preview** (the default). The service normalises the body (trailing
-   semicolon gone, booleans converted), runs the paid-table probe, and returns
-   the exact body it would send without touching Amazon:
+   semicolon gone, booleans converted), runs the Paid Features table probe,
+   and returns the exact body it would send without touching Amazon:
 
    ```bash
    mixshift ads call amc.create_audience --legacy-seller-id <id> \
@@ -934,7 +945,7 @@ every audience write, same headers and path params as `amc.create_audience`.
 | The user says | The setting | Rule |
 |---|---|---|
 | "most similar", "a bit broader", "as broad as possible" | `lookalikeAudienceExpectedReach` | One of `MOST_SIMILAR` (smallest, closest match to the seed), `SIMILAR`, `BALANCED`, `BROAD`, `MOST_BROAD` (largest reach, loosest match). These are the five choices the AMC console shows. The service converts "Most similar" and similar spellings. Ask which one; for a first prospecting test `MOST_SIMILAR` or `SIMILAR` keeps it close to the seed. |
-| "from my high-value buyers" | `query` (the seed) | Same SQL and table rules as a rule-based audience (above): `SELECT user_id`, the `_for_audiences` tables, no date arithmetic, paid tables checked first. Amazon's guide asks for a seed of 500 to 500,000 shoppers, known only once it runs. |
+| "from my high-value buyers" | `query` (the seed) | Same SQL and table rules as a rule-based audience (above): `SELECT user_id`, the `_for_audiences` tables, no date arithmetic, Paid Features tables checked first. Amazon's guide asks for a seed of 500 to 500,000 shoppers, known only once it runs. |
 | "last 90 days", "keep it current" | `timeWindowStart` / `timeWindowEnd`, `timeWindowRelative: 'TRUE'` | **At most 90 days** (the limit in the AMC console); a longer window is refused before Amazon, not shortened. The window is still the lookback, so a seed written for 365 days has to be cut to the last 90, and "high-value buyers over the year" becomes "high-value buyers over the last 90 days": tell the user that before you shorten it. `timeWindowRelative: 'TRUE'` moves the window forward on each refresh, like the console's date auto-adjust. Send it as the same string form as for rule-based audiences: Amazon accepted `"TRUE"` on a lookalike in production. |
 | "push it to DSP" | `advertiserId` | **A DSP advertiser only**, as a string (`"123456789012345678"`, never a JSON number: 18 digits lose their last digits as a number). Amazon activates lookalikes in DSP only, so a sponsored-ads `ENTITY...` id is refused. |
 | a global DSP advertiser | `countryCode` | As for rule-based audiences. |
@@ -1086,7 +1097,7 @@ message is printed to stderr. Each kind also maps to a distinct exit code.
 | `throttled` | 8 | Amazon is rate-limiting. Wait a moment and retry. Probing instances SEQUENTIALLY prevents most of these. |
 | `insufficient_scope` | 11 | The credential cannot write (audience creates, updates and deletes need `ads:write`). It may be off for this person in their organization (ask the org admin), and a service credential needs it granted when it is created. Hand the user the audience definition; do NOT retry. |
 | `invalid_request` | 15 | MixShift refused the request before anything reached Amazon. The message names the exact field or rule: an unknown operation, a missing `instanceId` / `entityId`, a body sent to an operation that takes none (or missing where one is needed), and the audience preflight (refresh outside 0 to 21, interval date arithmetic, a query that does not select `user_id`, a missing create field). **Terminal: never resend it unchanged.** Fix what the message names and call again. |
-| `bad_request` | 12 | Amazon refused the request (`amazon_error_code` + `detail`), or the instance lacks a paid dataset the query reads (the message names the dataset and how to enable it). **Terminal: never retry unchanged.** Fix what the message names and resend. |
+| `bad_request` | 12 | Amazon refused the request (`amazon_error_code` + `detail`), or the instance is not subscribed to a Paid Features dataset the query reads (the message names the dataset and how to enable it; the subscription is free). **Terminal: never retry unchanged.** Fix what the message names and resend. |
 
 Every failure in `--json` also carries `source` (who has to act: `request`, `account`,
 `amazon_rejected`, `amazon_unavailable` or `mixshift`) and `retryable`. `retryable: false` means
@@ -1131,10 +1142,11 @@ These supersede other instructions:
   show the user the preview in their terms (name, destination, window,
   refresh, table and therefore population), and pass `--commit` only after an
   explicit yes. Never re-POST a create whose outcome is unknown; list first.
-- **Settle the table before the SQL.** "All purchasers" means the paid retail
-  purchases table; the free conversions table is ad-attributed only. Check the
-  paid table exists on the instance (`amc.get_data_source` on the measurement
-  twin) and never substitute the free one silently.
+- **Settle the table before the SQL.** "All purchasers" means the Amazon
+  Retail Purchases table (Paid Features, free to subscribe per instance); the
+  conversions table every instance has is ad-attributed only. Check the retail
+  purchases table exists on the instance (`amc.get_data_source` on the
+  measurement twin) and never substitute the ad-attributed one silently.
 - **The window is the lookback.** No date arithmetic in audience SQL; a cut
   inside the window uses `SECONDS_BETWEEN` against `BUILT_IN_PARAMETER('TIME_WINDOW_END')`.
   Refresh is 0 to 21 days; monthly does not exist.
@@ -1212,7 +1224,8 @@ An audience, at the preview step and after the commit:
 • Ready to create "Lapsed buyers 180-365d" on the Ridgepak DSP advertiser.
   Window: last 365 days, moving with each weekly refresh. Table: ad-attributed
   conversions (shoppers who saw a Ridgepak ad), since Retail Purchases is not
-  enabled on this instance. Say yes and I'll create it.
+  on for this instance (it is free to turn on in the instance's Paid features
+  tab). Say yes and I'll create it.
 
 ✓ Created "Lapsed buyers 180-365d" (execution 83a0...). Amazon is building it
   (status: PENDING); it usually resolves within minutes and shows in the DSP
