@@ -16,7 +16,7 @@ description: >
   Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.2.14"
+  version: "0.2.15"
   author: "MixShift"
 trigger_phrases:
   - live campaign state
@@ -560,6 +560,21 @@ Fresher than the warehouse's stored suggestions, straight from Amazon:
     ]
   }
   ```
+
+  Phrase and broad keywords are `KEYWORD_PHRASE_MATCH` and `KEYWORD_BROAD_MATCH`.
+  **For auto and product targets, translate the type first:** Amazon refuses
+  (HTTP 422) the names `sp.list_targets` returns.
+
+  | `sp.list_targets` returns | send |
+  |---|---|
+  | `QUERY_HIGH_REL_MATCHES` | `CLOSE_MATCH`, no value |
+  | `QUERY_BROAD_REL_MATCHES` | `LOOSE_MATCH`, no value |
+  | `ASIN_SUBSTITUTE_RELATED` | `SUBSTITUTES`, no value |
+  | `ASIN_ACCESSORY_RELATED` | `COMPLEMENTS`, no value |
+  | `ASIN_SAME_AS` | `PAT_ASIN`, value = the ASIN |
+
+  Other target types (category, brand, expanded ASIN, keyword group) have no
+  checked translation here: leave them out and say so.
 
 - `sp.budget_recommendations`: Amazon's suggested daily budget and estimated
   missed opportunities. Body `{ "campaignIds": ["..."] }`, max **100**.

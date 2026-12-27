@@ -16,7 +16,7 @@ description: >
   Live reads, plus guarded listing edits (preview, then approval). Only
   sign-in needed (`mixshift auth login`).
 metadata:
-  version: "0.5.5"
+  version: "0.5.6"
   author: "MixShift"
 trigger_phrases:
   - edit a listing
@@ -599,8 +599,20 @@ Gotchas:
   `transactionStatus` (DEFERRED, RELEASED), `nextToken`. No marketplace is
   injected, so **omit `marketplaceId` to get every marketplace in the region**.
   The `nextToken` is long (about 800 characters): copy it from the saved `--json`
-  answer in full, never from text shown on screen. `Invalid nextToken` means it was cut or
-  changed; read the previous page again for a fresh one.
+  answer in full, never from text shown on screen, and send it with the same filters.
+  **A page token expires within minutes** (one worked at 3 minutes and had expired
+  at 11). `Next token has expired` means start over from the first page without a
+  token; sending the old one again fails every time. `Invalid nextToken` means the
+  token was cut or changed: copy it again in full from the saved answer, and if that
+  is refused too, start over from the first page. A page can be empty and still
+  carry a `nextToken`; keep going until there is none.
+  Pull short date windows (a week, or a day on a busy account) and save each
+  finished window, so a restart repeats only one. **Make the windows meet exactly:**
+  `postedAfter` includes its own time and `postedBefore` does not, so use each
+  window's `postedBefore` as the next window's `postedAfter`. Never end a window at
+  23:59:59, which leaves a gap. When a window restarts, discard its partial pages
+  so nothing is counted twice. Orders from the last 48 hours can still be missing,
+  so pull the newest days again later.
 - **`finances.list_financial_event_groups` is v0 and uses PascalCase query
   params**: `FinancialEventGroupStartedAfter`, `FinancialEventGroupStartedBefore`,
   `MaxResultsPerPage` (max 100), `NextToken`. The v0 event-LIST operations are

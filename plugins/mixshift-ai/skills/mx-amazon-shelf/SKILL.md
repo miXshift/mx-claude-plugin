@@ -15,7 +15,7 @@ description: >
   what-is-this per call. Uses the MixShift plugin sign-in. Does not require
   brand setup. Beta.
 metadata:
-  version: "0.3.5"
+  version: "0.3.6"
   author: "MixShift"
 trigger_phrases:
   - shelf data
@@ -460,7 +460,7 @@ the organic movement of the ASIN the user asked about (one event per read).
 rating and review count, "bought in past month", the badge, the Buy Box block,
 "customers say". Beta: say so when a field is missing rather than inferring it.
 
-**`rating: 0` with `reviews: 0` is not proof of "no reviews".** It can come back
+**`rating: 0` with `reviews: 0`, or both null, is not proof of "no reviews".** It can come back
 for a child of a variation family whose page shows the reviews the family shares,
 and a new product can truly have none: the two look the same here. Say the
 review count could not be confirmed for that ASIN, ask the user to check the product page,

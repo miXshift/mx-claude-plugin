@@ -36,7 +36,21 @@ describe('skill copy: DSP forecast, portfolios, shelf reviews', () => {
     expect(s).toContain('cannot take a campaign out of every portfolio');
   });
 
+  it('an old page token means start over, never resend it', () => {
+    const s = skill('mx-amazon-retail');
+    expect(s).toContain('`Next token has expired` means start over from the first page without a');
+    expect(s).toContain('`Invalid nextToken` means the token was cut or changed');
+    expect(s).toContain("use each window's `postedBefore` as the next window's `postedAfter`");
+  });
+
+  it('bid recommendations translate the target types sp.list_targets returns', () => {
+    const s = skill('mx-amazon-ads');
+    for (const [from, to] of [['QUERY_HIGH_REL_MATCHES', 'CLOSE_MATCH'], ['QUERY_BROAD_REL_MATCHES', 'LOOSE_MATCH'], ['ASIN_SUBSTITUTE_RELATED', 'SUBSTITUTES'], ['ASIN_ACCESSORY_RELATED', 'COMPLEMENTS'], ['ASIN_SAME_AS', 'PAT_ASIN']]) {
+      expect(s).toContain(`| \`${from}\` | \`${to}\``);
+    }
+  });
+
   it('0 stars with 0 reviews is not read as no reviews', () => {
-    expect(skill('mx-amazon-shelf')).toContain('is not proof of "no reviews".');
+    expect(skill('mx-amazon-shelf')).toContain('or both null, is not proof of "no reviews".');
   });
 });
