@@ -460,11 +460,12 @@ the organic movement of the ASIN the user asked about (one event per read).
 rating and review count, "bought in past month", the badge, the Buy Box block,
 "customers say". Beta: say so when a field is missing rather than inferring it.
 
-**`rating: 0` with `reviews: 0` means "not read", not "no reviews".** It can come
-back for a child of a variation family whose page shows the reviews the family
-shares. Say the review count could not be read for that ASIN, ask the user to check
-the product page, and never use the zero in a decision, such as which
-products need a Review Requests budget.
+**`rating: 0` with `reviews: 0` is not proof of "no reviews".** It can come back
+for a child of a variation family whose page shows the reviews the family shares,
+and a new product can truly have none: the two look the same here. Say the
+review count could not be confirmed for that ASIN, ask the user to check the product page,
+and never use the zero in a decision, such as which products need a Review
+Requests budget, until they have.
 
 ## Demo ("demo Amazon shelf")
 

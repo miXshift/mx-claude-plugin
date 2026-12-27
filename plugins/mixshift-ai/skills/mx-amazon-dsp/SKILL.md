@@ -544,19 +544,32 @@ mixshift ads call dsp.retrieve_campaign_forecast --legacy-seller-id <id> \
   next to `campaignId`, one entry per line item.
 - **For one line item**, list **every** line item of the order there (read them
   with `dsp.query_ad_groups`, all pages): that one `ENABLED`, the others
-  `PAUSED`. One call per line item. Their figures do not add up to the order,
-  because line items compete for the same shoppers.
+  `PAUSED`. One call per line item. The list takes at most 50; above that, leave
+  out only line items that are already paused. `TAS` is then what that line item
+  can spend in the flight. The confidence still answers for the **order's** flight
+  budget, so do not quote it for the line item unless the same call also sets the
+  flight budget to that line item's amount for that flight
+  (`replanningSettings.flights`, shape in the operation's notes; it saves
+  nothing). Reach, impressions and CPM are often missing or 0 here: that is no
+  estimate, not zero. The figures do not add up to the order, because line items
+  compete for the same shoppers.
+- **In any what-if, check `deliveryDataBasis`:** unless it is
+  `FORECASTED_SETTINGS`, `projectedSpend` and `deliveryRate` describe the saved
+  order, not the what-if.
 - **Read `error` first**: an HTTP 207 is a completed call, not a forecast. Then
   `deliverInFullConfidence` (HIGH, MEDIUM, LOW, or UNAVAILABLE, which means no
   forecast, not zero) and `metrics`: `TAS` is what can be spent, `EREA` and
   `EIMP` are expected reach and impressions, `CPM` is the eCPM. Quote the
   `LIFETIME` value, with its low to high range. A 0 for CPM or impressions beside a
   real `TAS` means no estimate.
+- An order in neither `success` nor `error` is unknown. Figures are per flight:
+  name the flight, and never add low or high values across flights.
 - It is a model estimate, not a promise. Say so once.
 
 For a line item that does not exist yet, `dsp.create_reach_forecasts` sizes it from
 its inventory, dates, frequency cap and targets. Despite its name it changes
-nothing in the account. Amazon runs one at a time.
+no order, line item or budget. It does not know the bid, the creatives or the
+competing line items. Amazon runs one at a time.
 
 For an order that is already live and behind, read the alerts the DSP console shows:
 
@@ -564,10 +577,12 @@ For an order that is already live and behind, read the alerts the DSP console sh
 |---|---|
 | `dsp.list_campaign_guidance` | Alerts on orders (up to 50 ids): underpacing, no spend, rejected creatives, restrictive bids or caps |
 | `dsp.list_ad_group_guidance`, `dsp.list_advertiser_guidance` | The same for line items, or the whole advertiser |
-| `dsp.get_campaign_insights` | What drives delivery on an order |
-| `dsp.list_frequency_distribution`, `dsp.list_frequency_savings` | How often shoppers saw the ads, and what a cap would save |
+| `dsp.get_campaign_insights` | How an order's or line item's targets, personas or Performance+ shopper traits perform against its baseline. It does not explain pacing. Target performance needs an `adGroupId` |
+| `dsp.list_frequency_distribution`, `dsp.list_frequency_savings` | How often shoppers saw the ads, and what the frequency caps already set have saved (not what a new cap would save). Send the date and cap filters the notes ask for: without them the answer can be empty although there is data |
 | `dsp.list_creative_moderations`, `dsp.list_creative_component_moderations` | Creative review results with the reasons |
 
+Read every page and `error` before saying there are no alerts. Amazon has marked
+these alert reads as deprecated: if one fails, report the failure, not "no alerts".
 No alert is not proof that delivery is fine: compare spend with the flight's
 budget as well.
 
@@ -582,8 +597,9 @@ studies. Browse them instead of guessing a name:
 mixshift ads operations --family "DSP Lookups" --json
 ```
 
-They are **read only**: MixShift cannot create or change any of these yet, so say
-that the change is made in the DSP console. Some need access Amazon grants per
+These lookups are **read only**. Flights are changed with `dsp.update_campaigns`,
+and targeting with `dsp.create_targets` / `dsp.delete_targets`; for a change to
+anything else in this list, say that it is made in the DSP console. Some need access Amazon grants per
 advertiser, and a refusal there is about access, not about the advertiser id.
 
 ### What is NOT available
@@ -810,7 +826,7 @@ Work through these in order; each later step depends on an earlier one.
 | 6 | **Product category** | Look up subcategory ids with `dsp.list_advertised_product_categories`; put them in `advertisedProductCategoryIds` on every line item (a create without it is refused). A parent category only fits a VIDEO line item. The preview and the commit result name each category (`productCategories`): **show the names to the user and ask whether they fit the products**, because wrong categories are accepted without an error. |
 | 7 | **Frequency caps** | On create: `{eventMaxCount, frequencyTargetingSetting: USER or HOUSEHOLD, timeCount, timeUnit: DAYS, HOURS or MINUTES}`. The read shape differs: never copy a read into a create. The old frequency keys are refused on create. |
 | 8 | **Audiences** | Amazon's own: `dsp.search_audiences` (browse with `dsp.list_audience_categories`), then `dsp.create_targets`. From AMC: the 18-digit `dspCanonicalId` from `amc.list_audiences`, **never** the short `dspAudienceId` (refused). |
-| 9 | **Location (country) and location basis** | **Required for every video (`ONLINE_VIDEO`), audio (`AUDIO`) and streaming TV (`STREAMING_TV`) line item; ask for display too.** Amazon no longer applies the advertiser's country by default to video, audio and STV line items created from 2026-03-24, so a line item with no location target can serve, and spend, outside the country. Two settings, both asked, neither assumed: (a) **the country**: a positive `LOCATION` target, `dsp.create_targets` with `"targetType": "LOCATION"` and `"targetDetails": {"locationTarget": {"locationId": "<id>"}}`, added right after the line item exists (the create has no country field). Look the id up by name with `dsp.list_geo_locations` (`--path advertiserId=<id> --query textQuery="United States"`) and send the `id` of the row whose `category` is `COUNTRY` and whose `name` is exactly the country the user named; a search also returns cities, states and postal codes. If no `COUNTRY` row matches, copy the id from a line item on the same advertiser that already targets that country (`dsp.query_targets` with `"targetTypeFilter": {"include": ["LOCATION"]}`). Do not use an id from `dsp.search_us_locations`: it is a different kind of id, for the planning forecasts. Never guess or invent an id. (b) **the location basis**: `targetingSettings.userLocationSignal` on the line item, `CURRENT` (read as the console's real-time location only) or `MULTIPLE_SIGNALS` (real-time plus other signals). This is the user's choice, not a default: real-time only should cut delivery outside the target area, and may cost reach and raise CPMs. Do not copy `MULTIPLE_SIGNALS` from an example; ask, and send what they choose. The basis does nothing without the country target, so the country target is the minimum. |
+| 9 | **Location (country) and location basis** | **Required for every video (`ONLINE_VIDEO`), audio (`AUDIO`) and streaming TV (`STREAMING_TV`) line item; ask for display too.** Amazon no longer applies the advertiser's country by default to video, audio and STV line items created from 2026-03-24, so a line item with no location target can serve, and spend, outside the country. Two settings, both asked, neither assumed: (a) **the country**: a positive `LOCATION` target, `dsp.create_targets` with `"targetType": "LOCATION"` and `"targetDetails": {"locationTarget": {"locationId": "<id>"}}`, added right after the line item exists (the create has no country field). Look the id up by name with `dsp.list_geo_locations` (`--path advertiserId=<id> --query textQuery="United States"`) and send the `id` of the row whose `category` is `COUNTRY` and whose `name` is exactly the country the user named; a search also returns cities, states and postal codes. Read every page (`nextToken`). If no `COUNTRY` row matches, copy the id from a line item on the same advertiser that already targets that country (`dsp.query_targets` with `"targetTypeFilter": {"include": ["LOCATION"]}`). Do not use an id from `dsp.search_us_locations`: it is a different kind of id, for the planning forecasts. Never guess or invent an id. (b) **the location basis**: `targetingSettings.userLocationSignal` on the line item, `CURRENT` (read as the console's real-time location only) or `MULTIPLE_SIGNALS` (real-time plus other signals). This is the user's choice, not a default: real-time only should cut delivery outside the target area, and may cost reach and raise CPMs. Do not copy `MULTIPLE_SIGNALS` from an example; ask, and send what they choose. The basis does nothing without the country target, so the country target is the minimum. |
 | 10 | **Supply and default targets** | Amazon adds about 100 default targets to a new display line item, including third-party verification (`THIRD_PARTY`), inventory sources (exchanges) and day parts. Some AMC audiences forbid third-party trackers: remove the `THIRD_PARTY` targets with `dsp.delete_targets` (1,000 per call). For an "Amazon O&O + Publisher Direct only" plan, run `mixshift dsp supply-preset <adGroupId> ... --advertiser-id <id>`: it keeps the `INVENTORY_SOURCE` targets typed `AMAZON` and `APD` (Publisher Direct), plans removing the `THIRD_PARTY_EXCHANGE` ones, and previews that as a `dsp.delete_targets` dry run. Show the user the per-line counts; after they confirm, run the commit command it prints. A line item with no Amazon or Publisher Direct source is left alone. Changing supply sends attached creatives back through review by the supply that remains: for a while they read `APPROVED_WITH_EXCEPTIONS` (they serve where approved). |
 | 11 | **Preview, then commit** | A clean preview checks the request shape and MixShift's rules, **not every Amazon-side validation**; a commit can still fail per item (HTTP 207 lists success and error by index). Say so before the user confirms. |
 

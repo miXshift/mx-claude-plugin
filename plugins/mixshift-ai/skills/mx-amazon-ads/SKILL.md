@@ -225,7 +225,7 @@ Each entry prints its id, method, whether a body is required or optional, a
 one-line summary, and **notes** carrying the calling convention (body vs query,
 the media type, caps). Read the notes before calling. Families: Profiles,
 Reporting, Exports, Sponsored Products, Sponsored Brands, Sponsored Display,
-the matching Writes families, Creative Assets, Accounts, AMC, DSP,
+the matching Writes families, Creative Assets, Accounts, AMC, DSP, DSP Lookups,
 Portfolios, Marketing Stream.
 
 ### The generic call shape
@@ -288,11 +288,11 @@ The most-used read operations:
   warehouse copy of that cap (`portfolio.BudgetAmount`) is frequently wrong, so
   read caps from here rather than from the warehouse. Note also that a cap is not
   the sum of the portfolio's campaign daily budgets: it exists to hold total
-  portfolio spend below that sum, so expect the two figures to differ. Amazon
-  can show an amount of 9,999,999,999 on a portfolio that has no cap: say "no
-  cap", never the number.
+  portfolio spend below that sum, so expect the two figures to differ.
 - `portfolios.budget_usage` (how much of each portfolio's cap is used, in
   percent; body `{ "portfolioIds": ["..."] }`, 1 to 100 ids).
+  A `budget` of 9999999999 there is a portfolio without a cap: say "no cap",
+  never the number.
 
 `sb.list_targets` and `sb.list_negative_targets` take a **different filter
 shape** from their SP cousins: an ARRAY of `{ filterType, values }` rather than
@@ -735,21 +735,32 @@ when it is reached.
   `portfolios.update`, up to 100 a call, through the same preview and
   confirmation as every write. They cannot be proposed for later approval.
 - **Budget:** `MONTHLY_RECURRING` caps each calendar month; `DATE_RANGE` caps
-  the spend between two dates. Send the whole `budget` object on an update, with
+  the spend between two dates and needs `startDate` and `endDate` (`YYYY-MM-DD`). On
+  `MONTHLY_RECURRING`, an `endDate` stops the cap. Send the whole `budget` object on an update, with
   the currency of the profile. To remove a cap, send policy `NO_CAP` as the
   operation's notes show.
 - **Say what a cap does before the user confirms:** when it is reached, Amazon
   stops **every** campaign in the portfolio until the next month or the end of
-  the range. Check `portfolios.budget_usage` first: a new cap below what the
+  the range. Check what its
+  campaigns have already spent in the period first (`portfolios.budget_usage` when
+  it has a cap, otherwise their month-to-date spend): a new cap below what the
   portfolio has already spent can stop it at once.
 - **Move campaigns in** with a campaign update that sets `portfolioId`
   (`sp.update_campaigns`, `sb.update_campaigns`, `sd.update_campaigns`; the notes give
-  each body). A campaign is in one portfolio at most, so the move takes it out of
-  its old one, and out from under that cap. Name the old portfolio in the preview.
+  each body). The portfolio and the campaigns must be on the same profile. A
+  campaign is in one portfolio at most, so the move takes it out of its old one,
+  and out from under that cap. Before the user confirms, name for each campaign the
+  old portfolio (or "none") and the new one, with the new cap and how much of it is
+  used: a campaign moved under a cap that is already reached can stop. MixShift
+  cannot take a campaign out of every portfolio, so a campaign that had none can be
+  moved to another portfolio later but not back to none: say so. A Sponsored
+  Products move can be proposed, but the money guard does not flag it, so put the
+  cap effect in `--rationale`.
 - **Unspent budget sharing** between the campaigns (`budgetControls`) changes how
   they spend: set it only when the user asks.
 - Amazon has no paused or archived portfolio. To stop spend, pause the campaigns.
-- After a commit, read it back (`portfolios.list`, and the campaign list for a
+- These writes are new and not yet proven on a live account through MixShift:
+  after a commit, read it back (`portfolios.list`, and the campaign list for a
   move) and compare before saying it is set.
 
 ```jsonc

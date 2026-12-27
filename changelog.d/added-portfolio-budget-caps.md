@@ -2,4 +2,4 @@
   monthly or date-range budget cap, change or remove the cap, and move Sponsored Products, Sponsored
   Brands and Sponsored Display campaigns into it. It can also tell you how much of each cap is used.
   Every change is previewed first and needs your yes, and Claude tells you that reaching the cap
-  stops every campaign in the portfolio.
+  stops every campaign in the portfolio. It reads the result back before saying it is set.

@@ -17,7 +17,8 @@ describe('skill copy: DSP forecast, portfolios, shelf reviews', () => {
     expect(s).toContain('dsp.retrieve_campaign_forecast');
     expect(s).toMatch(/ORDER_FORECAST_NO_ACTIVE_LINES` comes with placeholder numbers: never quote/);
     expect(s).toContain('"replanningSettings":{"adGroups":[{"adGroupId":"<id>","state":"ENABLED"}]}');
-    expect(s).toContain('**Read `error` first**');
+    expect(s).toMatch(/Read `error` first/);
+    expect(s).toContain("The confidence still answers for the **order's** flight budget");
   });
 
   it('a country id comes from dsp.list_geo_locations, never from the planning search', () => {
@@ -32,9 +33,10 @@ describe('skill copy: DSP forecast, portfolios, shelf reviews', () => {
     for (const op of ['portfolios.create', 'portfolios.update', 'portfolios.budget_usage']) expect(s).toContain(op);
     expect(s).toMatch(/stops \*\*every\*\* campaign in the portfolio/);
     expect(s).toContain('say "no cap", never the number');
+    expect(s).toContain('cannot take a campaign out of every portfolio');
   });
 
   it('0 stars with 0 reviews is not read as no reviews', () => {
-    expect(skill('mx-amazon-shelf')).toContain('means "not read", not "no reviews".');
+    expect(skill('mx-amazon-shelf')).toContain('is not proof of "no reviews".');
   });
 });
