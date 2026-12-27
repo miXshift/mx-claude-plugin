@@ -550,7 +550,8 @@ mixshift ads call dsp.retrieve_campaign_forecast --legacy-seller-id <id> \
   budget, so do not quote it for the line item unless the same call also sets the
   flight budget to that line item's amount for that flight
   (`replanningSettings.flights`, shape in the operation's notes; it saves
-  nothing). Reach, impressions and CPM are often missing or 0 here: that is no
+  nothing). A line item budget covers its whole run, so split it across the
+  flights first. Reach, impressions and CPM are often missing or 0 here: that is no
   estimate, not zero. The figures do not add up to the order, because line items
   compete for the same shoppers.
 - **In any what-if, check `deliveryDataBasis`:** unless it is
@@ -562,6 +563,9 @@ mixshift ads call dsp.retrieve_campaign_forecast --legacy-seller-id <id> \
   `EIMP` are expected reach and impressions, `CPM` is the eCPM. Quote the
   `LIFETIME` value, with its low to high range. A 0 for CPM or impressions beside a
   real `TAS` means no estimate.
+- `insights` and `warnings`, when present, name what holds a line item back
+  (maximum bid, frequency cap, narrow audience, location). They are often absent;
+  that does not mean nothing limits delivery.
 - An order in neither `success` nor `error` is unknown. Figures are per flight:
   name the flight, and never add low or high values across flights.
 - It is a model estimate, not a promise. Say so once.
@@ -614,6 +618,9 @@ in the catalog:
 - The order setting "Automatically create responsive ads" (AutomatedREC). Amazon's
   API has no switch for it; it exists only on the console's Create order screen
   and cannot be turned on later. See "Order of operations" for the split that works.
+- Creating or changing deals, frequency groups, bid rules, inventory groups,
+  inherited brand safety settings, conversion definitions or measurement studies
+  (read only, see "More DSP lookups").
 
 There is no workaround through this surface for those: say plainly that MixShift
 can show the account and tell them exactly what to change, and that the change
