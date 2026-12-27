@@ -307,7 +307,7 @@ operations, used in the order below, then the six audience operations:
 |---|---|
 | `amc.list_accounts` | Entity accounts (ENTITY ids + names + marketplaceIds) this login can reach. No params, no entity header. |
 | `amc.list_instances` | Instances visible to one `(entityId, marketplaceId)` pair. |
-| `amc.get_instance` | One instance, including `optionalDatasets`: which AMC Paid Features datasets (free to subscribe, per instance) Amazon lists as active on it (a hint; step 4 has the decisive check). |
+| `amc.get_instance` | One instance, including `optionalDatasets`: which AMC Paid Features datasets Amazon lists as active on it (Amazon Retail Purchases and Flexible Shopping Insights are free to subscribe, per instance; a hint either way, step 4 has the decisive check). |
 | `amc.list_data_sources` | Every data source (table) in an instance, with columns. Pages, and the response is large. |
 | `amc.get_data_source` | Full column schema for ONE named table. Prefer it when you know the table. |
 | `amc.create_workflow_execution` | Submit an ad-hoc AMC SQL workflow execution. |
@@ -432,7 +432,7 @@ mixshift ads call amc.get_instance --legacy-seller-id <id>   --path instanceId=<
 ```
 
 `instance.optionalDatasets` is an array of `{ label, activationTime }`. A `label`
-of `PURCHASE_RETAIL_PROGRAM` says the advertiser subscribed to Amazon Retail
+of `PURCHASE_RETAIL_PROGRAM` says this instance is subscribed to Amazon Retail
 Purchases, so `amazon_retail_purchases` should be queryable here. The label is
 corroboration, not the verdict; the decisive check is below.
 
@@ -462,7 +462,7 @@ known, so do not refuse the table because the label is absent.
 `amazon_retail_purchases` on the instance (the call in step 5): the full schema
 back, with `isPremium: true`, means the instance can query it; a `bad_request`
 whose detail says the data source does not exist means it cannot. A `dryRun`
-submission ("Validate cheaply", below) is the other free check. Read the label
+submission ("Validate cheaply", below) is the other check that costs nothing. Read the label
 for the subscription date and nothing else. If a query that used to work is
 rejected, suspect a lapsed subscription before rewriting the SQL.
 
@@ -812,9 +812,9 @@ decides what "purchasers" means, so settle it with the user before writing SQL:
 | Intent | Table | Population | Availability |
 |---|---|---|---|
 | every purchaser of these ASINs | `amazon_retail_purchases_for_audiences` | every Amazon purchase, ad-attributed or not, years deep | **Paid Features** (Amazon Retail Purchases): free to subscribe, per instance; many instances are not subscribed yet |
-| purchasers, page views, add-to-cart, Subscribe & Save signups, wishlists | `conversions_for_audiences` | **ad-attributed events only**: shoppers who saw or clicked this advertiser's ad before the event | free on every instance |
+| purchasers, page views, add-to-cart, Subscribe & Save signups, wishlists | `conversions_for_audiences` | **ad-attributed events only**: shoppers who saw or clicked this advertiser's ad before the event | on every instance, no subscription |
 | all conversions incl. non-attributed | `conversions_all_for_audiences` | every conversion | **Paid Features** (Flexible Shopping Insights): free to subscribe, per instance; most instances are not subscribed yet |
-| DSP-exposed shoppers | `dsp_impressions_for_audiences` | shoppers served a DSP impression | free once DSP delivers |
+| DSP-exposed shoppers | `dsp_impressions_for_audiences` | shoppers served a DSP impression | on every instance once DSP delivers, no subscription |
 
 **Check availability before writing against a Paid Features table.** Run
 `amc.get_data_source` for the MEASUREMENT twin (`amazon_retail_purchases`,
@@ -1097,7 +1097,7 @@ message is printed to stderr. Each kind also maps to a distinct exit code.
 | `throttled` | 8 | Amazon is rate-limiting. Wait a moment and retry. Probing instances SEQUENTIALLY prevents most of these. |
 | `insufficient_scope` | 11 | The credential cannot write (audience creates, updates and deletes need `ads:write`). It may be off for this person in their organization (ask the org admin), and a service credential needs it granted when it is created. Hand the user the audience definition; do NOT retry. |
 | `invalid_request` | 15 | MixShift refused the request before anything reached Amazon. The message names the exact field or rule: an unknown operation, a missing `instanceId` / `entityId`, a body sent to an operation that takes none (or missing where one is needed), and the audience preflight (refresh outside 0 to 21, interval date arithmetic, a query that does not select `user_id`, a missing create field). **Terminal: never resend it unchanged.** Fix what the message names and call again. |
-| `bad_request` | 12 | Amazon refused the request (`amazon_error_code` + `detail`), or the instance is not subscribed to a Paid Features dataset the query reads (the message names the dataset and how to enable it; the subscription is free). **Terminal: never retry unchanged.** Fix what the message names and resend. |
+| `bad_request` | 12 | Amazon refused the request (`amazon_error_code` + `detail`), or the instance is not subscribed to a Paid Features dataset the query reads (the message names the dataset). For Amazon Retail Purchases and Flexible Shopping Insights, tell the user it is free to turn on in the instance's Paid features tab, even where the message still calls it paid. **Terminal: never retry unchanged.** Fix what the message names and resend. |
 
 Every failure in `--json` also carries `source` (who has to act: `request`, `account`,
 `amazon_rejected`, `amazon_unavailable` or `mixshift`) and `retryable`. `retryable: false` means

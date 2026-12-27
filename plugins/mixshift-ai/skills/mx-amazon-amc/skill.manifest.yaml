@@ -12,8 +12,8 @@ description: >
   poll it to completion across turns, and fetch the CSV results. Also the
   surface for the Amazon Retail Purchases dataset
   (`amazon_retail_purchases`, free to subscribe per instance), which covers
-  every Amazon store purchase whether or not an ad was involved and across a far longer history than the
-  ad-attributed tables: use it for customer lifetime value, revenue and repeat
+  every Amazon store purchase whether or not an ad was involved and across a
+  far longer history than the ad-attributed tables: use it for customer lifetime value, revenue and repeat
   rate by ASIN, acquisition cohorts, and repeat-purchase analysis. Also builds
   AMC audiences: rule-based audiences written as SQL over the instance's
   audience tables and activated on a DSP advertiser or a sponsored-ads
@@ -158,7 +158,7 @@ notes: >
 
   Paid Features datasets: Amazon Retail Purchases (amazon_retail_purchases)
   and Flexible Shopping Insights (conversions_all) need a subscription on each
-  instance. It is free to subscribe, per instance, in the instance's Paid
+  instance. Each is free to subscribe, per instance, in the instance's Paid
   features tab (Amazon: free into 2027, at least 60 days' notice before any
   change), so never present turning one on as a cost decision. Querying one
   without the subscription fails at COMPILE TIME with a message that never

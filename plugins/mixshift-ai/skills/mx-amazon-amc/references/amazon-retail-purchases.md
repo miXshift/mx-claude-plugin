@@ -36,7 +36,7 @@ through 2026-08-31. Sixty months, on an instance a little over one year old.
 An earlier version of this file read that same `activationTime` as the floor and
 told you the instance held "about 13 months, not years". That was an inference
 from a date, not a measurement, and following it costs you four years of the
-history you are paying for. **Find the floor from the data, and do it before you
+history the instance holds. **Find the floor from the data, and do it before you
 set a window.** The next section is how.
 
 ## First call every time: find the real floor
@@ -91,7 +91,7 @@ mixshift ads call amc.get_instance --legacy-seller-id <id> \
 ```
 
 `instance.optionalDatasets` is an array of `{ label, activationTime }`. A `label`
-of `PURCHASE_RETAIL_PROGRAM` says the advertiser subscribed. Its `activationTime`
+of `PURCHASE_RETAIL_PROGRAM` says this instance is subscribed. Its `activationTime`
 tells you when, and **nothing about where the data starts**, so do not build a
 window from it. `amc.list_instances` returns
 the same array for every instance it lists, so either call answers the question;
@@ -101,7 +101,7 @@ prefer `amc.get_instance` once you hold an instance id, since the list pages at
 The decisive signal is the schema call below: the full schema back, with
 `isPremium: true`, means this instance can query the table; a `bad_request`
 whose detail says the data source does not exist means it cannot. A `dryRun`
-submission is the other free check.
+submission is the other check that costs nothing.
 
 Two honest limits on the label. A present label is **not proven sufficient**,
 since the entry carries an activation time and no expiry, so a lapsed
