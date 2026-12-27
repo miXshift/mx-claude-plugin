@@ -1,14 +1,16 @@
 # Amazon Retail Purchases (`amazon_retail_purchases`)
 
-The paid AMC dataset behind lifetime value, repeat purchase, and cohort work.
-Read this before writing SQL against it. Most of what goes wrong here does not
-raise an error: it returns a plausible number that is wrong.
+The AMC Paid Features dataset behind lifetime value, repeat purchase, and
+cohort work. It is free to subscribe, per instance (see "It needs a
+subscription on each instance", below). Read this before writing SQL against
+it. Most of what goes wrong here does not raise an error: it returns a
+plausible number that is wrong.
 
 ## What it is, and why it answers questions nothing else can
 
-Every AMC table you get for free is **ad-attributed**: a purchase appears only
-because Amazon could tie it to an ad the shopper saw or clicked, and the history
-runs about 13 months.
+Every AMC table an instance has without a Paid Features subscription is
+**ad-attributed**: a purchase appears only because Amazon could tie it to an ad
+the shopper saw or clicked, and the history runs about 13 months.
 
 This table is neither. It is **every Amazon store purchase of the advertiser's
 products, whether or not an ad was involved**, and Amazon describes its
@@ -34,7 +36,7 @@ through 2026-08-31. Sixty months, on an instance a little over one year old.
 An earlier version of this file read that same `activationTime` as the floor and
 told you the instance held "about 13 months, not years". That was an inference
 from a date, not a measurement, and following it costs you four years of the
-history you are paying for. **Find the floor from the data, and do it before you
+history the instance holds. **Find the floor from the data, and do it before you
 set a window.** The next section is how.
 
 ## First call every time: find the real floor
@@ -68,11 +70,18 @@ you multi-year history on one side and about 13 months on the other. Clamp both 
 the shorter window, or say plainly that the ad-side numbers cover only part of
 the period.
 
-## It is subscription-gated. Check before you write SQL.
+## It needs a subscription on each instance (free). Check before you write SQL.
 
-The table exists only for advertisers subscribed to the retail purchase paid
-feature. Querying it without that subscription fails at compile time, and
-**the error does not mention the subscription**, so it reads like a broken query.
+The table exists only on instances subscribed to Amazon Retail Purchases in AMC
+Paid Features. The subscription is **free to subscribe, per instance; turn it
+on in the instance's Paid features tab** in the AMC console (eligible
+advertisers, every region that offers Paid Features). Amazon says it stays free
+into 2027 and will give at least 60 days' notice before any change, so when it
+is off, tell the user it is free to turn on rather than treating it as a cost.
+
+Free does not mean on. Querying the table on an instance without the
+subscription fails at compile time, and **the error does not mention the
+subscription**, so it reads like a broken query.
 
 ```bash
 mixshift ads call amc.get_instance --legacy-seller-id <id> \
@@ -82,7 +91,7 @@ mixshift ads call amc.get_instance --legacy-seller-id <id> \
 ```
 
 `instance.optionalDatasets` is an array of `{ label, activationTime }`. A `label`
-of `PURCHASE_RETAIL_PROGRAM` says the advertiser subscribed. Its `activationTime`
+of `PURCHASE_RETAIL_PROGRAM` says this instance is subscribed. Its `activationTime`
 tells you when, and **nothing about where the data starts**, so do not build a
 window from it. `amc.list_instances` returns
 the same array for every instance it lists, so either call answers the question;
@@ -92,7 +101,7 @@ prefer `amc.get_instance` once you hold an instance id, since the list pages at
 The decisive signal is the schema call below: the full schema back, with
 `isPremium: true`, means this instance can query the table; a `bad_request`
 whose detail says the data source does not exist means it cannot. A `dryRun`
-submission is the other free check.
+submission is the other check that costs nothing.
 
 Two honest limits on the label. A present label is **not proven sufficient**,
 since the entry carries an activation time and no expiry, so a lapsed
