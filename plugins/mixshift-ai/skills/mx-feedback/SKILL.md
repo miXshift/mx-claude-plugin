@@ -164,7 +164,7 @@ capability that was missing>"   --category capability_gap   --skill <current-ski
 
 ## Prerequisites
 
-Sending feedback requires a sign-in. The CLI sends feedback only when a MixShift sign-in or a service credential is stored on this machine, so the feedback is attributed and MixShift can reply. With neither, `mixshift feedback` sends nothing, exits 1 and prints "Not signed in" (with `--json`: `"code": "not_authenticated"`).
+Sending feedback requires a sign-in. The CLI sends feedback only when a MixShift sign-in or a service credential is stored on this machine, so the feedback is attributed and MixShift can reply. With neither, `mixshift feedback` does not submit the feedback, exits 1 and prints "Not signed in" (with `--json`: `"code": "not_authenticated"`).
 
 1. Run `mixshift auth status --json` (read-only: it never signs in or prompts).
 2. If `signed_in` is `true`, go on to the Flow below.
@@ -212,7 +212,7 @@ mixshift feedback "<the user's message>" --category <category> [--skill <id>] [-
 ```
 
 The harness:
-1. Attributes it to the signed-in person, read from the sign-in token (no stored sign-in or service credential: it refuses and sends nothing).
+1. Attributes it to the signed-in person, read from the sign-in token (no stored sign-in or service credential: it refuses and submits nothing).
 2. Posts a structured message to MixShift's Discord ops channel (real-time human attention).
 3. Logs the feedback to Supabase (analyzable feedback firehose).
 4. Returns success / failure.

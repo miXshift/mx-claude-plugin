@@ -58,7 +58,7 @@ export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 /** What a user with no stored credential is told (mx-ops#736). */
 export const NOT_SIGNED_IN =
   'Not signed in. Feedback needs a MixShift sign-in so the team can see who sent it and reply. ' +
-  'Run `mixshift auth login` (or the mx-auth-login skill), then send it again. Nothing was sent.';
+  'Run `mixshift auth login` (or the mx-auth-login skill), then send it again. Your feedback was not submitted.';
 
 /**
  * True when this data dir holds a human sign-in (datahub) or a service

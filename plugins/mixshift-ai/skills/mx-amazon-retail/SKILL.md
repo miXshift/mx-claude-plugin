@@ -1286,6 +1286,7 @@ stderr. Each kind also maps to a distinct exit code for terminal scripts.
 | `approval_mismatch` | 1 | The approval does not match the change set it was given for. Run the dry run again and approve the new set. |
 | `stale_approval` | 1 | The approval was superseded by a newer change set. Approve the current one. |
 | `schema_drift` | 1 | Amazon's listing schema changed underneath the change set. Run the dry run again against the current schema. |
+| `listings_write_refused` | 1 | No SKU of the commit was applied; nothing was changed. `per_sku` gives each SKU's status with the issues Amazon raised, or a `detail` when the send itself failed. Fix them and preview again; never resend unchanged. |
 | `unknown` | 1 | An unexpected failure on MixShift's side. Relay the message and retry at most once; if it fails again, stop and suggest `mixshift feedback` with the operation and the time. Never loop on it. If the output has `unrecognized_kind`, follow it and `retryable` instead of the retry above: relay `message`; with `retryable: false` do not retry (nothing was sent); with `retryable: true` wait about a minute and repeat a read once. Never resend a write whose kind is unknown. |
 
 The write-flow kinds (`patch_not_allowed` through `schema_drift`) and the service availability

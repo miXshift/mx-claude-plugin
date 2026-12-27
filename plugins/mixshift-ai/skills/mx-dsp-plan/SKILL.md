@@ -13,7 +13,7 @@ description: >
   context. Builds nothing in DSP itself: the line build goes to
   mx-amazon-dsp. Requires brand context.
 metadata:
-  version: "0.1.1"
+  version: "0.1.2"
   author: "MixShift"
 trigger_phrases:
   - plan dsp
@@ -154,9 +154,10 @@ plan and where to subscribe.**
 | Sponsored ads traffic, DSP impressions (free) | Search pools, reach, delivery country | Always present |
 
    When a needed dataset is off, tell the user to open the Paid features tab in
-   their AMC console and check whether they can subscribe. Amazon has offered
-   several of these at no cost; the console shows the current terms. Never
-   promise a price.
+   their AMC console. Amazon Retail Purchases and Flexible Shopping Insights are
+   free to subscribe, per instance, for eligible advertisers (`mx-amazon-amc`,
+   step 4). For the others, the console shows the current terms. Never promise a
+   price.
 
 ## Phase 1: Set the bar
 

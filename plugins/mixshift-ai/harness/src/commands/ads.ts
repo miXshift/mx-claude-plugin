@@ -46,6 +46,7 @@ import {
   listAdsOperations,
   adsCall,
   adsAssetUpload,
+  productCategoryLines,
   type AdsCallInput,
   type AdsOperationView,
   type AdsProfileView,
@@ -557,6 +558,7 @@ function registerCall(ads: Command): void {
             ...(result.auditId ? { audit_id: result.auditId } : {}),
             ...(result.beforeState !== undefined ? { before_state: result.beforeState } : {}),
             ...(result.preview !== undefined ? { preview: result.preview } : {}),
+            ...(result.productCategories ? { product_categories: result.productCategories } : {}),
             ...(result.warnings ? { warnings: result.warnings } : {}),
             ...(result.summary ? { summary: result.summary } : {}),
             ...(result.outcome ? { outcome: result.outcome } : {}),
@@ -574,6 +576,7 @@ function registerCall(ads: Command): void {
             `\n✓ DRY RUN ${result.operation} (profile ${result.profileId}): ` +
               `${result.itemsCount ?? '?'} item(s) validated, nothing applied.\n` +
               (result.auditId ? `  audit: ${result.auditId}\n` : '') +
+              linesBlock(productCategoryLines(result.productCategories)) +
               linesBlock(warningLines(result.warnings)) +
               `  Re-run with ${commitHint} AFTER the user confirms this change set.\n` +
               (opts.forOrder
@@ -606,6 +609,7 @@ function registerCall(ads: Command): void {
                     ),
                   )}`
                 : '') +
+              linesBlock(productCategoryLines(result.productCategories)) +
               linesBlock(warningLines(result.warnings)) +
               '\n',
           );

@@ -93,6 +93,8 @@ MixShift device-code login
   4. This terminal continues automatically once you're done.
 ```
 
+When an agent or script runs this without a terminal, a link-and-code sign-in does not wait. It prints the link and code as JSON and exits, with the `mixshift auth device-poll` command that finishes sign-in.
+
 If the detection guesses wrong, set `MIXSHIFT_REMOTE_SESSION=1` (always use a code) or `MIXSHIFT_REMOTE_SESSION=0` (always try the browser first).
 
 ### Method 3 — Scripted / CI
@@ -221,7 +223,7 @@ The auth page session is short. If you opened the link and let it sit for >5 min
 Your refresh token expired (>30d since last sign-in) or was revoked by the server (e.g. replay protection triggered by a refresh-token race). Run `mixshift auth login` to get a fresh pair.
 
 **The browser callback hangs or times out.**
-PKCE binds an ephemeral port on `127.0.0.1` and waits 10 minutes for the callback. If your firewall blocks localhost callbacks (rare), you'll see a timeout. Switch to `--mode device` to bypass.
+PKCE binds an ephemeral port on `127.0.0.1` and waits 5 minutes for the callback. If your firewall blocks localhost callbacks (rare), you'll see a timeout. Switch to `--mode device` to bypass.
 
 **I'm in chat (Cowork / Claude Code) and the sign-in URL never appeared.**
 The chat-driven flow runs `mixshift auth device-init` via Bash to get the URL. If that command failed, you'll see an error in chat. Most common cause: the harness CLI isn't on PATH inside that chat host. Try `mixshift welcome` first to confirm the CLI is reachable.

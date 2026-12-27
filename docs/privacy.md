@@ -28,7 +28,7 @@ This page explains exactly what we collect, what we don't, and how to opt out.
 
 **Usage events:**
 - Skills invoked (which skill, when, duration, outcome)
-- CLI commands run, captured as the full command line: the command, subcommand, and arguments (flags, table names, brand slugs, and any ad-hoc SQL you type). Credential material is stripped first (see "Secret redaction" below)
+- CLI commands run, captured as the full command line: the command, subcommand, and arguments (flags, table names, brand slugs, and any ad-hoc SQL you type). Credential material is stripped first (see "Secret redaction" below), and so is the message you type after `mixshift feedback`
 - Trigger phrases that activated a skill (the natural-language phrase you used to invoke a skill). These are bounded to phrases declared in our skill manifests, i.e. what's already public surface, not arbitrary chat content.
 - Demos: which skill's demo you asked for, whether it has one, how many steps it has, and how many were shown when it finished
 - Which brand a DSP advertiser or AMC instance belongs to (`mixshift context dsp-advertiser`, `mixshift context amc-instance`): whether you looked one up, assigned or unassigned it, whether it was a preview or committed, the result (for example unassigned, assigned, or refused and why), and counts. Never the advertiser or instance id or the brand
@@ -84,7 +84,7 @@ This page explains exactly what we collect, what we don't, and how to opt out.
 
 Brand files remain local unless you explicitly start sharing a brand with the MixShift organization store by running `mixshift context push --brand <brand>` or `mixshift context migrate`. Those commands upload the selected context documents, including their contents, so authorized teammates and MixShift services can use the shared organizational context.
 
-After that explicit first share, later local writes to the same shared brand are automatically published to keep the organization copy current. The plugin prints a notice when an automatic publish succeeds or needs attention. Brands that have never been shared are not automatically uploaded.
+After that explicit first share, later local writes to the same shared brand are automatically published to keep the organization copy current. The plugin prints a notice when an automatic publish succeeds or needs attention. Brands that have never been shared are not automatically uploaded. In Claude Code, a new session also reads the sync records on your computer and lists brands whose context has diverged from the team's copy or whose last save did not reach it. That check stays on your computer.
 
 To disable automatic publishing, set `MIXSHIFT_CONTEXT_AUTOPUBLISH=off`. Explicit `mixshift context push` and `mixshift context migrate` commands still share documents when you run them.
 
@@ -120,7 +120,7 @@ This is not a marketing data play. We don't sell it and don't use it for adverti
 
 ## Retention
 
-We retain raw events for 12 months and aggregate-only summaries indefinitely. If you want your data deleted before 12 months (e.g. you've stopped using the plugin and want a clean slate), send `mixshift feedback "delete my telemetry: <your install_id>"` and we'll process the deletion.
+We retain raw events for 12 months and aggregate-only summaries indefinitely. If you want your data deleted before 12 months (e.g. you've stopped using the plugin and want a clean slate), send `mixshift feedback "delete my telemetry: <your install_id>"` and we'll process the deletion. Sending feedback needs a MixShift sign-in; if you can't sign in, email the same request to support@mixshift.io.
 
 To find your install ID: `mixshift telemetry status`.
 

@@ -18,6 +18,7 @@ import { Command, CommanderError } from 'commander';
 
 import { applyExitOverride, handleTopLevelError, type TopLevelErrorIo } from './top-level-error.js';
 import { registerAdsCommands } from '../../commands/ads.js';
+import { registerFeedbackCommand } from '../../commands/feedback.js';
 import { registerDataCommands } from '../../commands/data.js';
 import { registerAmazonCommands } from '../../commands/amazon.js';
 import type { TrackInput } from '../telemetry/events.js';
@@ -50,6 +51,7 @@ function buildProgram(): Command {
   program.name('mixshift').version('9.9.9').option('--json', 'emit machine-readable JSON to stdout', false);
   registerAdsCommands(program);
   registerDataCommands(program);
+  registerFeedbackCommand(program);
   registerAmazonCommands(program);
   applyExitOverride(program);
   return program;
@@ -264,4 +266,20 @@ describe('other errors are unchanged apart from the --json envelope', () => {
     expect(rec.events[0]!.error_class).toBe('unhandled_exception');
     expect(rec.events[0]!.payload).not.toHaveProperty('user_facing');
   });
+});
+
+describe('feedback text that commander reads as a flag', () => {
+  it('still records the whole name of a snake_case flag', async () => {
+    const rec = await run('feedback', 'x', '--profile_id=1');
+    expect(JSON.stringify(rec.events)).toContain("unknown option '--profile_id'");
+  });
+
+  it.each([['--json output secret words'], ['--a\nsecret words'], ['-- secret words'], ['--é secret words']])(
+    'stays out of the event: %j',
+    async (text) => {
+      const rec = await run('feedback', text);
+      expect(rec.events).toHaveLength(1);
+      expect(JSON.stringify(rec.events)).not.toContain('secret words');
+    },
+  );
 });

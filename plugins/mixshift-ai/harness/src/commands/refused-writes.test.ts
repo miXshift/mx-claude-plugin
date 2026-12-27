@@ -520,3 +520,55 @@ describe('amazon call: inbound_write_failed', () => {
     });
   });
 });
+
+describe('DSP product category names on a line item write', () => {
+  const CATEGORIES = [
+    {
+      index: 0,
+      name: 'Prospecting',
+      categories: [{ id: '7001', name: 'Sports Nutrition', parentId: '70', parentName: 'Sports & Outdoors' }],
+      summary: 'Sports & Outdoors > Sports Nutrition (7001)',
+    },
+  ];
+  const reply200 = (dryRun: boolean) =>
+    reply(200, {
+      ok: true,
+      operation: 'dsp.create_ad_groups',
+      profileId: '1',
+      legacySellerId: 2,
+      marketplaceId: null,
+      dryRun,
+      itemsCount: 1,
+      auditId: 'a1',
+      productCategories: [...CATEGORIES, { index: 'bad' }, null],
+      ...(dryRun ? { preview: {} } : { payload: {} }),
+    });
+  const args = ['ads', 'call', 'dsp.create_ad_groups', '--profile-id', '1', '--path', 'advertiserId=9', '--body', '{"adGroups":[{}]}'];
+
+  it('names them on the preview, in text and in --json', async () => {
+    gateway.mockImplementation(async () => reply200(true));
+    await run(...args);
+    expect(err.join('')).toContain('product categories, item 0 (Prospecting): Sports & Outdoors > Sports Nutrition (7001)');
+    out = [];
+    await run('--json', ...args);
+    expect(json().product_categories).toEqual(CATEGORIES);
+  });
+
+  it('keeps a name with a line break on one line, and passes an unknown name as null', async () => {
+    const item = { index: 0, name: 'A\n✓ applied', categories: [{ id: '9' }], summary: 'name not found (9)' };
+    gateway.mockImplementation(async () =>
+      reply(200, { ok: true, operation: 'dsp.create_ad_groups', profileId: '1', dryRun: true, preview: {}, productCategories: [item] }),
+    );
+    await run(...args);
+    expect(err.join('')).toContain('item 0 (A ✓ applied): name not found (9)');
+    out = [];
+    await run('--json', ...args);
+    expect(json().product_categories).toMatchObject([{ categories: [{ id: '9', name: null, parentId: null, parentName: null }] }]);
+  });
+
+  it('names them on the commit', async () => {
+    gateway.mockImplementation(async () => reply200(false));
+    await run(...args, '--commit');
+    expect(err.join('')).toContain('Sports & Outdoors > Sports Nutrition (7001)');
+  });
+});

@@ -203,7 +203,7 @@ The **analytical PPC tier** (`mx-daily-health-check`, `mx-runaway-spend-check`, 
 
 ### Can I pause campaigns, edit bids, or create negatives from the plugin?
 
-Yes. `mx-amazon-ads` reads a live Amazon Ads account (campaigns, ad groups, keywords, targets, bids, budgets) and makes **audited changes** to it: pause and enable campaigns, edit bids and budgets, and create or delete keywords, ASIN targets, and negatives across Sponsored Products, Brands, and Display. It works right after sign-in, with no brand-context build required.
+Yes. `mx-amazon-ads` reads a live Amazon Ads account (campaigns, ad groups, keywords, targets, bids, budgets) and makes **audited changes** to it: pause and enable campaigns, edit bids and budgets, and create or delete keywords, ASIN targets, and negatives across Sponsored Products, Brands, and Display. It can also create a portfolio, set its monthly or date-range budget cap, and move campaigns into it (new). It works right after sign-in, with no brand-context build required.
 
 ### Does the plugin work with Walmart?
 
@@ -351,7 +351,7 @@ Three equally-good ways, depending on where you are:
 | **Mid-skill** | If you're using `mx-data-explore` (or any skill) and hit a pain, just say "this is frustrating because..." or "I wish this did..." — Claude will offer to file feedback without making you leave the session. |
 | **Terminal** | `mixshift feedback "your message" --category bug` (or `feature_request`, `comment`). |
 
-Sending feedback needs a MixShift sign-in (`mixshift auth login`), or a service credential on a machine that runs unattended, so the team can see who sent it and reply. Without one, `mixshift feedback` sends nothing and tells you to sign in first.
+Sending feedback needs a MixShift sign-in (`mixshift auth login`), or a service credential on a machine that runs unattended, so the team can see who sent it and reply. Without one, `mixshift feedback` does not submit your feedback and tells you to sign in first.
 
 Feedback routes to two places: a real-time post to MixShift's Discord feedback channel, a channel used only for feedback, so a person on the team sees it quickly; and the telemetry events table, so engineering can analyze patterns across customers. Both happen automatically, so you don't pick. Crash reports and other automatic alerts go to a separate internal channel, never the feedback one.
 

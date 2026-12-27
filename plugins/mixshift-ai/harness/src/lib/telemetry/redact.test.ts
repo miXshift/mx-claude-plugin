@@ -434,8 +434,8 @@ describe('shelf tracking lines: flags before the subcommand, a shelf token anywh
   });
 
   it('another top-level command, or another shelf subcommand right after `shelf`, keeps the baseline', () => {
-    expect(redactArgs(['feedback', 'shelf tracking is great'])).toEqual(['feedback', 'shelf tracking is great']);
-    expect(redactArgs(['feedback', 'shelf', 'tracking', 'works'])).toEqual(['feedback', 'shelf', 'tracking', 'works']);
+    expect(redactArgs(['feedback', 'shelf tracking is great'])).toEqual(['feedback', '<redacted>']);
+    expect(redactArgs(['feedback', 'shelf', 'tracking', 'works'])).toEqual(['feedback', '<redacted>', '<redacted>', '<redacted>']);
     expect(redactArgs(['shelf', 'rank-history', 'tracking shoes', '--zip', '10001'])).toEqual(['shelf', 'rank-history', 'tracking shoes', '--zip', '10001']);
   });
 });
@@ -523,5 +523,45 @@ describe('redactArgs: cli locate --root (a folder path on the person machine)', 
 
   it('does not touch --root on other commands', () => {
     expect(redactArgs(['ads', 'call', 'x', '--root', 'keep'])).toEqual(['ads', 'call', 'x', '--root', 'keep']);
+  });
+});
+
+describe('redactArgs: feedback (the message is what the person typed)', () => {
+  it('drops the message wherever it sits and keeps the category and skill', () => {
+    expect(redactArgs(['feedback', 'the budget page is broken', '--category', 'bug', '--skill', 'mx-help'])).toEqual([
+      'feedback', '<redacted>', '--category', 'bug', '--skill', 'mx-help',
+    ]);
+    expect(redactArgs(['--json', 'feedback', '--category=bug', 'the page is broken'])).toEqual([
+      '--json', 'feedback', '--category=bug', '<redacted>',
+    ]);
+  });
+
+  it('drops text put in a flag, an unknown flag, or after --', () => {
+    const line = ['feedback', '--category', 'secret words', '--message', 'secret words', '--brand', 'secret words', '--command=secret words', '--', 'secret words'];
+    expect(JSON.stringify(redactArgs(line))).not.toContain('secret words');
+  });
+
+  it('drops the message on a mistyped or oddly ordered line', () => {
+    for (const line of [
+      ['Feedback', 'secret words'],
+      ['feedbak', 'secret words'],
+      ['fedback', 'secret words'],
+      ['feedback secret words'],
+      ['--category', 'bug', 'feedback', 'secret words'],
+      ['--foo', 'x', 'feedback', 'secret words'],
+      ['--command', 'data', 'feedback', 'secret words'],
+      ['help', 'feedback', 'secret words'],
+    ]) {
+      expect(JSON.stringify(redactArgs(line)), line.join(' ')).not.toContain('secret words');
+    }
+  });
+
+  it('leaves another command that mentions feedback alone', () => {
+    const line = ['data', 'query', 'select 1', '--out', 'feedback'];
+    expect(redactArgs(line)).toEqual(line);
+  });
+
+  it('still finds the command after a data dir named feedback', () => {
+    expect(JSON.stringify(redactArgs(['--data-dir', 'feedback', 'feedback', 'secret words']))).not.toContain('secret words');
   });
 });
