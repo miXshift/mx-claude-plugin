@@ -38,7 +38,7 @@ describe('skill copy: DSP forecast, portfolios, shelf reviews', () => {
 
   it('an old page token means start over, never resend it', () => {
     const s = skill('mx-amazon-retail');
-    expect(s).toContain('`Invalid nextToken` means start over from the first page without a token');
+    expect(s).toContain('means start over from the first page without a token');
   });
 
   it('bid recommendations translate the target types sp.list_targets returns', () => {

@@ -600,10 +600,10 @@ Gotchas:
   injected, so **omit `marketplaceId` to get every marketplace in the region**.
   The `nextToken` is long (about 800 characters): copy it from the saved `--json`
   answer in full, never from text shown on screen, and send it with the same filters.
-  **A page token stops working soon after Amazon issues it** (one was refused after
-  16 minutes). So after a pause, a lost connection or a sleeping computer,
-  `Invalid nextToken` means start over from the first page without a token; sending
-  the old one again fails every time. Pull short date windows (a week, or a day on
+  **A page token stops working within minutes** (one worked at 3 minutes and had
+  expired at 11). After a pause, a lost connection or a sleeping computer,
+  "Next token has expired" or `Invalid nextToken` means start over from the first
+  page without a token; sending the old one again fails every time. Pull short date windows (a week, or a day on
   a busy account) and save each finished window, so a restart repeats only one.
 - **`finances.list_financial_event_groups` is v0 and uses PascalCase query
   params**: `FinancialEventGroupStartedAfter`, `FinancialEventGroupStartedBefore`,
