@@ -11,7 +11,7 @@ description: >
   only that the user has signed in (`mixshift auth login`) and optionally
   knows a SellerID or brand slug.
 metadata:
-  version: "0.1.8"
+  version: "0.1.9"
   author: "MixShift"
 trigger_phrases:
   - explore my data
@@ -392,7 +392,10 @@ it as literals, and run it as a custom query (Pattern 4). From 2026-01-01 the ta
 traffic-only row (blank `Sku`, normally 0 units) for each product-day with traffic and no orders.
 Those rows land about two days after the day itself, so end the range two days back (as
 `business_reports_dpst_date` windows do) or treat the latest day as selling days only; a range on
-or after 2026-01-01 ending two days back covers every day with traffic. Before 2026-01-01 the table
+or after 2026-01-01 ending two days back is meant to cover every day with traffic. The one-time fill of past days is
+still running (as of 2026-12-28), so some accounts are missing traffic-only rows on some days: before you
+quote a past per-ASIN rate, compare page views per day (counted once per product) with
+`business_reports_dpst_date`, and say which days are clearly lower. Before 2026-01-01 the table
 generally has rows only on days a product sold, so those are sessions on selling days (a seller
 connected after 2026-12-09 can have traffic-only rows for its whole initial pull; count `Sku = ''`
 rows in the window per seller to see which). `unit_session_pct_row_days` and

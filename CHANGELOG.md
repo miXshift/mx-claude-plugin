@@ -104,15 +104,14 @@ starts at 0.5.39; earlier versions predate the changelog.
 
 ### Added
 
-- **Per-ASIN traffic is now complete back to January 1, 2026.** The SKU-level
+- **Per-ASIN traffic now covers days without orders.** The SKU-level
   Sales and Traffic report from Amazon lists an ASIN only on days it had an order,
   so days with sessions but no orders were missing from per-ASIN traffic in
   MixShift data, while account totals always had them. Since December 9 the daily
   pull adds those days from the child-ASIN report as rows with a blank SKU and
-  zero units, about two days after each day. As of December 21 the one-time fill
-  back to January 1, 2026 is complete for accounts that sell in one marketplace;
-  for accounts that sell in several marketplaces under one Amazon seller account it
-  reached the first marketplace, and the remaining marketplaces fill by December 24.
+  zero units, about two days after each day. A one-time fill is adding
+  those days back to January 1, 2026. Updated December 28: this note first said the fill was
+  complete. It is still running, and some accounts are missing some days until it finishes.
   Where days were added, past per-ASIN sessions and page views rose, and rates built on them, such
   as unit session percentage and conversion, went down, because those days carry
   traffic but no orders. Rows for a real SKU and account totals did not change.
