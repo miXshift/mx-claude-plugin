@@ -488,7 +488,7 @@ queries:
 
   - id: LIB-TRAFFIC-01
     file: LIB-TRAFFIC-01.sql
-    purpose: Sessions, page views, units and sales per ASIN for one Seller Central seller over a date range (optional single-ASIN filter), from business_reports_dpst_sku with each product's traffic counted once per day; unit session % and Buy Box % over the days the product has a row (every day with traffic from 2026-01-01 except the latest day or two, selling days only before it).
+    purpose: Sessions, page views, units and sales per ASIN for one Seller Central seller over a date range (optional single-ASIN filter), from business_reports_dpst_sku with each product's traffic counted once per day; unit session % and Buy Box % over the days the product has a row (every day with traffic from 2026-01-01 once the one-time fill has finished, except the latest day or two, selling days only before it).
     consumers: [mx-data-explore]
     tier: 1
     notes: |
@@ -506,7 +506,8 @@ queries:
       2026-12-09 can have traffic-only rows for its whole initial pull);
       count Sku = '' rows in the window per seller to see which.
       unit_session_pct_row_days and buy_box_pct_row_days are rates over
-      the days the product has a row: every day with traffic for a range
+      the days the product has a row: every day with traffic (once the
+      one-time fill has finished, still running as of 2026-12-28) for a range
       on or after 2026-01-01 ending two days back, selling days only for
       any part before it (those read high for slow sellers), so split a
       range that crosses 2026-01-01 or say so. days_with_row counts the

@@ -12,8 +12,9 @@ starts at 0.5.39; earlier versions predate the changelog.
   Brands and Sponsored Display campaigns into it. It can also tell you how much of each cap is used.
   Every change is previewed first and needs your yes, and Claude tells you that reaching the cap
   stops every campaign in the portfolio. MixShift can move a campaign to another portfolio later, but
-  cannot take it out of every portfolio. These changes are new and not yet
-  proven on a live account, so Claude reads the result back and compares it before saying it is set.
+  cannot take it out of every portfolio. Updated December 28: setting and
+  removing caps and moving campaigns have now worked on a live account; creating a portfolio has not been
+  tried live yet. Claude reads the result back and compares it before saying it is set.
 
 - **Ask whether a DSP order will deliver before you launch it.** Claude can read the delivery
   forecast Amazon makes for an order: what it can spend, expected reach and impressions, eCPM and how
@@ -115,7 +116,7 @@ starts at 0.5.39; earlier versions predate the changelog.
   Where days were added, past per-ASIN sessions and page views rose, and rates built on them, such
   as unit session percentage and conversion, went down, because those days carry
   traffic but no orders. Rows for a real SKU and account totals did not change.
-  Claude now reads per-ASIN conversion over every day with traffic from January 1,
+  Claude now reads per-ASIN conversion over the days loaded from January 1,
   2026, and still takes account sessions and conversion from the account totals.
 
 - **Sessions can now add one fact to a brand's context without rewriting it.** When a

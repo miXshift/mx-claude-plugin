@@ -624,8 +624,8 @@ orders, so a per-ASIN sum for a window on or after that date is meant to cover e
 except the latest day or two (those rows land about two days after the day itself, so end the window
 two days back); a year-over-year comparison that reaches back before 2026-01-01 still compares unlike periods.
 The one-time fill of those past days is still running (as of 2026-12-28), so some accounts are missing
-some of these rows: compare page views per day (counted once per product) with `business_reports_dpst_date`
-and say which days are clearly lower before you quote a per-ASIN rate.
+some of these rows: run the day-by-day page-view check that `mixshift data describe business_reports_dpst_sku`
+gives (whole seller, all ASINs) and say which days it returns before you quote a per-ASIN rate.
 Account traffic stays on `business_reports_dpst_date`, which is the account's own figure and
 the one that foots to the account report from Amazon. The battery already foots account
 traffic there; keep it that way, label a per-ASIN or per-group session figure for a window before
@@ -633,8 +633,8 @@ traffic there; keep it that way, label a per-ASIN or per-group session figure fo
 from the product rows), and treat the ENGINE's traffic and conversion bridge legs as
 decomposition shape rather than quotable account rates until the engine foots them on the
 account table (routed). Confirm it per account with one read-only count of zero-unit rows
-(UnitsOrdered = 0) on the per-item table for the window: none means selling days only, some means
-traffic-only rows are loaded. Record the query in the run record. Per-ASIN and per-group sessions from the battery and the
+(UnitsOrdered = 0) on the per-item table for the window: none means selling days only, some means at least part of the
+traffic-only rows are loaded, so still run the page-view check above. Record the query in the run record. Per-ASIN and per-group sessions from the battery and the
 engine count each product's traffic once per day (Amazon repeats a product's sessions, page views
 and Buy Box on each of its SKU rows); if you ever total that table by hand, collapse it to one row
 per ASIN per day first, as `shared/sql-library/LIB-TRAFFIC-01.sql` does.

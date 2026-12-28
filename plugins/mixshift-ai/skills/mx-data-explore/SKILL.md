@@ -394,14 +394,15 @@ Those rows land about two days after the day itself, so end the range two days b
 `business_reports_dpst_date` windows do) or treat the latest day as selling days only; a range on
 or after 2026-01-01 ending two days back is meant to cover every day with traffic. The one-time fill of past days is
 still running (as of 2026-12-28), so some accounts are missing traffic-only rows on some days: before you
-quote a past per-ASIN rate, compare page views per day (counted once per product) with
-`business_reports_dpst_date`, and say which days are clearly lower. Before 2026-01-01 the table
+quote a past per-ASIN rate, run the day-by-day page-view check that
+`mixshift data describe business_reports_dpst_sku` gives (whole seller, all ASINs), and say which days
+it returns. Before 2026-01-01 the table
 generally has rows only on days a product sold, so those are sessions on selling days (a seller
 connected after 2026-12-09 can have traffic-only rows for its whole initial pull; count `Sku = ''`
 rows in the window per seller to see which). `unit_session_pct_row_days` and
 `buy_box_pct_row_days` are rates over the days the product has a row (that part before 2026-01-01
 reads high for slow sellers). Split a range that crosses 2026-01-01 or say so. `days_with_row` is
-the number of days with a row: from 2026-01-01 every day with traffic, except the latest day or
+the number of days with a row: from 2026-01-01 every day with traffic (once the fill has finished), except the latest day or
 two; before, the selling days. Read it with `days_with_sales` (days with units above 0) and
 `days_in_range`. For all days before 2026-01-01, pull the Sales and Traffic report at CHILD grain
 (mx-amazon-report); for account sessions and conversion use `business_reports_dpst_date`. A filter

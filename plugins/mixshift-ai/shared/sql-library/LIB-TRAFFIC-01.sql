@@ -43,14 +43,15 @@
 --    window to see which case you have.
 -- So the columns unit_session_pct_row_days and buy_box_pct_row_days are the
 -- product's rates over the days it has a row. For a range on or after
--- 2026-01-01 and ending two days back that is every day with traffic. A
+-- 2026-01-01 and ending two days back that is every day with traffic, once
+-- the one-time fill has finished (still running as of 2026-12-28). A
 -- range that starts before 2026-01-01 mixes the two: selling days only for
 -- the earlier part, so for that part they read high for slow sellers (a day
 -- the product lost the Buy Box and sold nothing has no row). Quote them as
 -- rates over the days with a row, and for a range that crosses 2026-01-01
 -- split it at that date or say so.
 -- days_with_row is the number of days with a row: from 2026-01-01 every day
--- with traffic, except the latest day or two; before that, the selling
+-- with traffic (once the fill has finished), except the latest day or two; before that, the selling
 -- days. days_with_sales is the days with units above 0, days_in_range the
 -- requested days (which can run past the latest day loaded). A short
 -- days_with_row next to days_in_range means days without traffic, or days
