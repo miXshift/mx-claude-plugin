@@ -12,9 +12,9 @@ starts at 0.5.39; earlier versions predate the changelog.
   Brands and Sponsored Display campaigns into it. It can also tell you how much of each cap is used.
   Every change is previewed first and needs your yes, and Claude tells you that reaching the cap
   stops every campaign in the portfolio. MixShift can move a campaign to another portfolio later, but
-  cannot take it out of every portfolio. Updated December 28: setting and
-  removing caps and moving campaigns have now worked on a live account; creating a portfolio has not been
-  tried live yet. Claude reads the result back and compares it before saying it is set.
+  cannot take it out of every portfolio. Updated December 28: setting a
+  monthly cap, removing a cap and moving campaigns have now worked on a live account; a date-range cap
+  and creating a portfolio have not been tried live yet. Claude reads the result back and compares it before saying it is set.
 
 - **Ask whether a DSP order will deliver before you launch it.** Claude can read the delivery
   forecast Amazon makes for an order: what it can spend, expected reach and impressions, eCPM and how
