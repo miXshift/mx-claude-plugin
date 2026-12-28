@@ -3,6 +3,103 @@
 All notable changes to the `mixshift-ai` plugin are recorded here. This log
 starts at 0.5.39; earlier versions predate the changelog.
 
+## 0.8.27
+
+### Added
+
+- **Hold a brand to a monthly ad budget with a portfolio.** Claude can create a portfolio, set a
+  monthly or date-range budget cap, change or remove the cap, and move Sponsored Products, Sponsored
+  Brands and Sponsored Display campaigns into it. It can also tell you how much of each cap is used.
+  Every change is previewed first and needs your yes, and Claude tells you that reaching the cap
+  stops every campaign in the portfolio. MixShift can move a campaign to another portfolio later, but
+  cannot take it out of every portfolio. These changes are new and not yet
+  proven on a live account, so Claude reads the result back and compares it before saying it is set.
+
+- **Ask whether a DSP order will deliver before you launch it.** Claude can read the delivery
+  forecast Amazon makes for an order: what it can spend, expected reach and impressions, eCPM and how
+  likely it is to spend its budget. It works for an order whose line items are still paused, and it can
+  tell you how much one line item can spend. For an order already running behind, it reads the
+  alerts the DSP console shows, such as underpacing, no spend or a rejected creative.
+  The forecast is an estimate, not a promise. Amazon has marked the alert reads as deprecated, so they
+  may stop working; if one fails, Claude says so.
+
+- **More of your DSP account is readable.** Claude can look up deals, frequency groups, bid rules,
+  inventory groups, brand safety settings, conversion definitions and measurement studies. These are
+  read only: changes to them are still made in the DSP console. Some need access that Amazon
+  grants per advertiser.
+
+### Changed
+
+- **Claude now tells you Retail Purchases and Flexible Shopping Insights in AMC are free to turn
+  on.** Amazon lets eligible advertisers subscribe to these two AMC Paid Features datasets at no
+  cost, one instance at a time, in the instance's Paid features tab, and says they stay free into
+  2027 with at least 60 days' notice before any change. When your question needs one that is not
+  on yet, Claude says it is free to turn on instead of treating it as a cost for you to weigh. It
+  still checks each instance before it relies on either dataset.
+
+- **Sending feedback now needs a MixShift sign-in.** `mixshift feedback` sends only
+  when you are signed in, or when a service credential is set up on the machine. With
+  neither, your feedback is not submitted: the command exits with an error and tells you to run
+  `mixshift auth login` first. Feedback sent while signed out used to go in
+  without a name, so the MixShift team could not see who sent it or reply. The message you
+  type is also stripped from the usage data the CLI records about the command.
+
+- **Full-Funnel and Review Requests results come from the warehouse in campaign work too.** When you
+  build or edit these campaigns with Claude and ask about spend, impressions or clicks, it reads the
+  daily figures already in MixShift instead of requesting a new report, so the answer comes back
+  sooner. Other metrics, such as reach, and the most recent day or two can still need a report. These two
+  campaign types now refresh daily for every active account.
+
+### Fixed
+
+- **Signing in from an agent shows the sign-in link at once.** When an agent runs
+  `mixshift auth login` and it would sign in with a link and a code (in a remote or
+  cloud session, with `--mode device`, or when the browser does not open), it now
+  prints the link and code and returns right away, with the next command to finish
+  sign-in, instead of waiting up to 10 minutes while the link stays out of sight. In a
+  terminal, sign-in works as before. When a code runs out, the message now says how to
+  sign in with a link and a code.
+
+- **Live bid recommendations work for automatic targets and single-product (ASIN) targets.** Amazon uses different names for
+  these targets in its lists and in its recommendations, and refused the mismatch. Claude now
+  translates them first.
+
+- **When Amazon refuses a change, the CLI now says which item and why.** A commit Amazon
+  refused in full used to print only "0 of 2 items applied; 2 refused" and was recorded as an
+  unknown error. It now lists each refused item (its position, or its SKU for a listing change, or
+  each problem on an FBA inbound step) with the code and reason Amazon gave, in text and in
+  `--json`, and exits with a failure, so you can fix the item and send it again. A partly applied
+  Ads commit lists the items Amazon refused too, and warnings on a preview (such as a DSP line item
+  that still needs a location target) are shown in both output modes.
+
+- **A brand context doc that has diverged from your team's copy is no longer silent.** When
+  both your copy and the team's had changed, automatic sync left the doc alone (by design) and
+  said nothing, so edits could sit unshared for weeks. Now a command that
+  reads a brand's context and finds a diverged doc prints one line naming the brand and the doc, with
+  `mixshift context status --brand <brand>` to see what differs. A save that could not share a
+  diverged doc says so instead of staying quiet. In Claude Code, a new session also lists any brand
+  with a diverged doc, or whose last save did not reach the team, from this computer's sync records.
+
+- **DSP builds find the country and show the product categories by name.** Claude now looks up a
+  country by name when it adds the location to a line item, so you no longer have to copy an id from
+  the console. The preview names each product category, and Claude asks whether they fit your
+  products. Online video line items also ask for a completion rate up front, because Amazon refuses
+  them without one.
+
+- **Claude no longer waits on a report that never started.** When Amazon turns away a report
+  request because too many arrived at once, Claude now sees that no report was requested and asks
+  again after the wait, instead of telling you the report is generating. When you ask for several
+  reports, it requests them one at a time and tells you which started and which did not.
+
+- **A product page read as 0 stars and 0 reviews is no longer taken as proof of no reviews.** For some
+  variations the review count comes back as zero even though the page shows reviews. Claude now
+  says the count could not be confirmed and asks you to check the page before using it.
+
+- **A transactions pull that gets interrupted now starts over instead of failing again and again.** Amazon
+  stops accepting a page's link to the next one soon after it is issued, so a job that lost its
+  connection kept getting refused. Claude now restarts that pull and works in short date ranges, so
+  little is repeated.
+
 ## 0.8.26
 
 ### Added

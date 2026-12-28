@@ -69132,6 +69132,9 @@ var init_local = __esm({
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { mkdir as mkdir4, readFile as readFile10, rename as rename4, unlink as unlink3, writeFile as writeFile4 } from "node:fs/promises";
 import { dirname as dirname7 } from "node:path";
+function ledgerDivergedDocs(state) {
+  return Array.isArray(state.diverged_docs) ? state.diverged_docs : [];
+}
 function emptyState(identity) {
   return { schema: 2, ...identity ? { identity } : {}, docs: {} };
 }
@@ -69186,6 +69189,13 @@ async function loadState(brandSlug, dataDirOverride, currentIdentity) {
       last_synced_hash: storedStakes.last_synced_hash,
       last_synced_at: storedStakes.last_synced_at
     } : void 0;
+    const storedDiverged = parsed.diverged_docs;
+    const divergedDocs = Array.isArray(storedDiverged) ? storedDiverged.filter((k) => typeof k === "string") : [];
+    const storedLastPush = parsed.last_push;
+    const lastPush = typeof storedLastPush === "object" && storedLastPush !== null && (storedLastPush.outcome === "success" || storedLastPush.outcome === "failed") && typeof storedLastPush.at === "string" ? {
+      outcome: storedLastPush.outcome,
+      at: storedLastPush.at
+    } : void 0;
     const identity = currentIdentity ?? (typeof storedIdentity === "string" ? storedIdentity : void 0);
     return {
       schema: 2,
@@ -69194,6 +69204,8 @@ async function loadState(brandSlug, dataDirOverride, currentIdentity) {
       ...lastAutosyncOutcome !== void 0 ? { last_autosync_outcome: lastAutosyncOutcome } : {},
       ...lastAutosyncSuccessAt !== void 0 ? { last_autosync_success_at: lastAutosyncSuccessAt } : {},
       ...stakes !== void 0 ? { stakes } : {},
+      ...divergedDocs.length > 0 ? { diverged_docs: divergedDocs } : {},
+      ...lastPush !== void 0 ? { last_push: lastPush } : {},
       docs
     };
   } catch {
@@ -69439,6 +69451,24 @@ function collisionReport(pair) {
     `case/unicode collision: ${(pair.collision ?? []).join(", ")} resolve to the same file on case-insensitive filesystems \u2014 resolve server-side or rename locally; not synced`
   );
 }
+function recordRunMarkers(state, reports, run2) {
+  if (!run2.full) return false;
+  let changed = false;
+  const conflicts = [
+    ...new Set(reports.filter((r) => r.action === "conflict").map((r) => r.key))
+  ].sort();
+  const before = ledgerDivergedDocs(state);
+  if (conflicts.length !== before.length || conflicts.some((k, i) => k !== before[i])) {
+    if (conflicts.length > 0) state.diverged_docs = conflicts;
+    else delete state.diverged_docs;
+    changed = true;
+  }
+  if (run2.publishes && state.last_push?.outcome === "failed" && !reports.some((r) => r.action === "error")) {
+    state.last_push = { outcome: "success", at: (/* @__PURE__ */ new Date()).toISOString() };
+    changed = true;
+  }
+  return changed;
+}
 function reportFor(pair, action, detail) {
   return {
     key: pair.key,
@@ -69613,6 +69643,9 @@ async function pull(brandSlug, options = {}) {
         break;
     }
   }
+  if (recordRunMarkers(built.state, reports, { full: true, publishes: false })) {
+    stateChanged = true;
+  }
   if (stateChanged) await saveState(brandSlug, built.state, options.dataDirOverride);
   return { ok: true, brand: brandSlug, reports };
 }
@@ -69703,6 +69736,12 @@ async function push(brandSlug, options = {}) {
         break;
     }
   }
+  if (recordRunMarkers(built.state, reports, {
+    full: options.onlyKeys === void 0,
+    publishes: true
+  })) {
+    stateChanged = true;
+  }
   if (stateChanged) await saveState(brandSlug, built.state, options.dataDirOverride);
   return { ok: true, brand: brandSlug, reports };
 }
@@ -69753,6 +69792,9 @@ async function sync(brandSlug, options = {}) {
         stateChanged = true;
       }
     }
+  }
+  if (recordRunMarkers(built.state, reports, { full: true, publishes: true })) {
+    stateChanged = true;
   }
   if (stateChanged) await saveState(brandSlug, built.state, options.dataDirOverride);
   return { ok: true, brand: brandSlug, reports };
@@ -70437,8 +70479,30 @@ async function pushAfterWrite(brandSlug, options = {}) {
     result = { ...result, stake_events: stakeLeg };
   }
   emitNotice(brandSlug, result, options.notify ?? true);
+  await markFailedPush(brandSlug, result, options.dataDirOverride, env);
   await emitPushTelemetry(brandSlug, result, Date.now() - t0, options.dataDirOverride);
   return result;
+}
+async function markFailedPush(brandSlug, result, dataDirOverride, env) {
+  const failed3 = result.published ? result.errors > 0 : result.reason === "failed";
+  if (!failed3) return;
+  try {
+    if (!isSafeBrandSlug(brandSlug)) return;
+    await raceDeadline(
+      (async () => {
+        if (!await brandDirExists(brandSlug, dataDirOverride)) return;
+        const state = await loadState(brandSlug, dataDirOverride);
+        state.last_push = { outcome: "failed", at: (/* @__PURE__ */ new Date()).toISOString() };
+        await saveState(brandSlug, state, dataDirOverride);
+      })(),
+      LEDGER_MARK_BUDGET_MS
+    );
+  } catch (err) {
+    debugLog(
+      env,
+      `push-after-write(${brandSlug}): ledger mark failed: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
 }
 async function runStakeLeg(brandSlug, options, env) {
   return runBudgetedStakeLeg(brandSlug, {
@@ -70538,11 +70602,15 @@ function noticeLineFor(brandSlug, result) {
     const shared = result.pushed + result.created;
     const staked = result.stake_events?.created ?? 0;
     const stakeNote = staked > 0 ? ` Recorded ${staked} brand event(s) on the team timeline.` : "";
+    const conflictNote = result.conflicts > 0 ? ` ${result.conflicts} doc(s) have diverged from your team's copy and were not shared; your work is saved locally. Run \`mixshift context status --brand ${brandSlug}\`.` : "";
+    if (shared <= 0 && result.conflicts > 0) {
+      return `Could not share ${brandSlug} to your team:${conflictNote}${stakeNote}`;
+    }
     if (shared <= 0 && staked <= 0) return null;
     if (shared <= 0) {
       return `\u2713 ${brandSlug}:${stakeNote}`;
     }
-    return `\u2713 Shared ${brandSlug} to your team's brand context (${shared} doc(s)).${stakeNote}`;
+    return `\u2713 Shared ${brandSlug} to your team's brand context (${shared} doc(s)).${conflictNote}${stakeNote}`;
   }
   switch (result.reason) {
     case "disabled":
@@ -70613,13 +70681,14 @@ async function emitPushTelemetry(brandSlug, result, durationMs, dataDirOverride)
     TELEMETRY_EMIT_BUDGET_MS
   );
 }
-var PUSH_AFTER_WRITE_BUDGET_MS, STAKE_SYNC_AFTER_WRITE_BUDGET_MS, TELEMETRY_EMIT_BUDGET_MS, PUSH_AFTER_WRITE_ENV, noticedBrands;
+var PUSH_AFTER_WRITE_BUDGET_MS, STAKE_SYNC_AFTER_WRITE_BUDGET_MS, TELEMETRY_EMIT_BUDGET_MS, PUSH_AFTER_WRITE_ENV, LEDGER_MARK_BUDGET_MS, noticedBrands;
 var init_push_after_write = __esm({
   "src/lib/context-sync/push-after-write.ts"() {
     "use strict";
     init_engine();
     init_client2();
     init_local();
+    init_state();
     init_deadline();
     init_stake_sync();
     init_telemetry();
@@ -70628,6 +70697,7 @@ var init_push_after_write = __esm({
     STAKE_SYNC_AFTER_WRITE_BUDGET_MS = 2e3;
     TELEMETRY_EMIT_BUDGET_MS = 1e3;
     PUSH_AFTER_WRITE_ENV = "MIXSHIFT_CONTEXT_AUTOPUBLISH";
+    LEDGER_MARK_BUDGET_MS = 500;
     noticedBrands = /* @__PURE__ */ new Set();
   }
 });
@@ -75537,6 +75607,7 @@ async function maybeAutoSync(brandSlug, options = {}) {
     if (!options.force && state.last_autosync_at !== void 0) {
       const last = Date.parse(state.last_autosync_at);
       if (Number.isFinite(last) && now.getTime() - last < throttleMs) {
+        if (trigger === "preflight") noticeDiverged(brandSlug, ledgerDivergedDocs(state));
         return { ran: false, reason: "throttled" };
       }
     }
@@ -75635,6 +75706,12 @@ async function maybeAutoSync(brandSlug, options = {}) {
       const created = raced.reports.filter((r) => r.action === "created").length;
       const conflicts = raced.reports.filter((r) => r.action === "conflict").length;
       const errors = raced.reports.filter((r) => r.action === "error").length;
+      if (conflicts > 0 && trigger === "preflight") {
+        noticeDiverged(
+          brandSlug,
+          raced.reports.filter((r) => r.action === "conflict").map((r) => r.key)
+        );
+      }
       if (errors > 0 && !liveManifestFetchSucceeded && raced.reports.some((r) => r.action === "error" && r.kind === "host_unreachable")) {
         await maybeNoticeUnreachable(brandSlug, options, env);
       }
@@ -75743,6 +75820,24 @@ async function getCachedOrgManifest(options = {}) {
   }
 }
 var noticedUnreachableBrands = /* @__PURE__ */ new Set();
+var noticedDivergedBrands = /* @__PURE__ */ new Set();
+var DIVERGED_NOTICE_MAX_DOCS = 3;
+function noticeDiverged(brandSlug, docKeys) {
+  try {
+    if (docKeys.length === 0) return;
+    if (noticedDivergedBrands.has(brandSlug)) return;
+    noticedDivergedBrands.add(brandSlug);
+    process.stderr.write(divergedNoticeLine(brandSlug, docKeys));
+  } catch {
+  }
+}
+function divergedNoticeLine(brandSlug, docKeys) {
+  const unique = [...new Set(docKeys)];
+  const shown = unique.slice(0, DIVERGED_NOTICE_MAX_DOCS).join(", ");
+  const more = unique.length > DIVERGED_NOTICE_MAX_DOCS ? ` and ${unique.length - DIVERGED_NOTICE_MAX_DOCS} more` : "";
+  return `Your ${brandSlug} brand context has diverged from your team's copy (${shown}${more}). Changes on each side are kept, but neither reaches the other until it is resolved. Run \`mixshift context status --brand ${brandSlug}\`.
+`;
+}
 var UNREACHABLE_NOTICE_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1e3;
 async function maybeNoticeUnreachable(brandSlug, options, env) {
   try {
@@ -84280,6 +84375,11 @@ var OPENER_EXIT_GRACE_MS = 1500;
 var DEVICE_POLL_INTERVAL_MS = 3e3;
 var DEVICE_POLL_TIMEOUT_MS = 10 * 60 * 1e3;
 var HTTP_REQUEST_TIMEOUT_MS = 3e4;
+var TWO_PHASE_SIGN_IN_HINT = "say 'sign in to MixShift' in chat, or run `mixshift auth device-init`, open the login_url it returns, then run `mixshift auth device-poll <device_code>`";
+function devicePollNextStep(init, overrides = {}) {
+  const extra = (overrides.apiBase ? ` --api-base ${init.api_base}` : "") + (overrides.clientId ? ` --client-id ${init.client_id}` : "") + (overrides.deviceLabel ? ` --device-label ${JSON.stringify(init.device_label)}` : "");
+  return `Open login_url in a browser (enter the code ${init.device_code} if the page asks), sign in and confirm, then run \`mixshift auth device-poll ${init.device_code}${extra}\` and run it again while it says pending.`;
+}
 async function initDeviceFlow(opts) {
   const apiBase = opts.apiBase ?? await resolveDefaultApiBase();
   const deviceLabel = opts.deviceLabel ?? hostname3();
@@ -84476,10 +84576,30 @@ async function runAuthLogin(opts) {
   let chosenMode;
   let remoteSignal;
   const remote = resolved.mode === "auto" && !resolved.noFallback ? (opts.detectRemote ?? detectRemoteSession)() : { remote: false };
+  const handoff = async () => {
+    const init = await initDeviceFlow({
+      apiBase: resolved.apiBase,
+      deviceLabel: resolved.deviceLabel,
+      clientId: resolved.clientId,
+      dataDirOverride: resolved.dataDirOverride
+    });
+    return {
+      ok: true,
+      mode: "device_handoff",
+      init,
+      next_step: devicePollNextStep(init, {
+        apiBase: opts.apiBase,
+        clientId: opts.clientId,
+        deviceLabel: opts.deviceLabel
+      })
+    };
+  };
+  const deviceHandoff = opts.deviceHandoff === true;
   if (resolved.mode === "pkce") {
     chosenMode = "pkce";
     signedIn = await runPkceLogin(resolved);
   } else if (resolved.mode === "device") {
+    if (deviceHandoff) return handoff();
     chosenMode = "device";
     signedIn = await runDeviceLogin(resolved);
   } else if (remote.remote) {
@@ -84488,6 +84608,7 @@ async function runAuthLogin(opts) {
 This looks like ${remote.reason ?? "a remote session"}, where your browser cannot reach this machine, so sign-in uses a link and a code instead of opening a browser here.
 `
     );
+    if (deviceHandoff) return handoff();
     chosenMode = "device";
     remoteSignal = remote.signal;
     signedIn = await runDeviceLogin(resolved);
@@ -84500,6 +84621,14 @@ This looks like ${remote.reason ?? "a remote session"}, where your browser canno
         throw err;
       }
       const msg2 = err instanceof Error ? err.message : String(err);
+      if (deviceHandoff) {
+        process.stderr.write(
+          `
+Browser didn't respond (${msg2}). Switching to a link and a code.
+`
+        );
+        return handoff();
+      }
       process.stderr.write(
         `
 Browser didn't respond (${msg2}). Switching to device-code flow. Open the URL below on any machine to complete login.
@@ -84799,9 +84928,10 @@ ${replacedCodeNotice(replaced)}
       };
     }
   }
-  throw new Error(
-    `Device-code login timed out after ${DEVICE_POLL_TIMEOUT_MS / 6e4} minutes. Run \`mixshift auth login\` to try again.`
-  );
+  throw new Error(deviceLoginTimeoutMessage(DEVICE_POLL_TIMEOUT_MS));
+}
+function deviceLoginTimeoutMessage(timeoutMs) {
+  return `Device-code sign-in timed out after ${timeoutMs / 6e4} minutes, so this code no longer works. To get a new link and code: ${TWO_PHASE_SIGN_IN_HINT}.`;
 }
 async function deviceInit(opts) {
   const res = await fetch(`${opts.apiBase}/auth/device/init`, {
@@ -85315,7 +85445,7 @@ Or in chat: "I manage <brand1>, <brand2>, <brand3>, ..."
 }
 function registerLoginSubcommand(auth) {
   auth.command("login").description(
-    'Sign in to the MixShift warehouse via the mx-legacy-auth MCP service. On your own computer it opens a browser (PKCE) and waits up to 5 minutes for it. In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork, SSH, no display) your browser cannot reach this machine, so it gives you a link and a code (device-code) instead. In chat, say "sign in to MixShift": the agent gets the link and code for you, you open the link and enter the code. Recommended over `auth setup` for new installs \u2014 no IP whitelist, no raw MySQL credentials.'
+    'Sign in to the MixShift warehouse via the mx-legacy-auth MCP service. On your own computer it opens a browser (PKCE) and waits up to 5 minutes for it. In a remote or cloud session (Claude Code on the web, the claude.ai app, Cowork, SSH, no display) your browser cannot reach this machine, so it gives you a link and a code (device-code) instead. In chat, say "sign in to MixShift": the agent gets the link and code for you, you open the link and enter the code. Without a terminal (stdin not a TTY, as in an agent\'s shell call), a link-and-code sign-in does not wait: it prints the same JSON as `auth device-init` and exits, and `auth device-poll` finishes it. Recommended over `auth setup` for new installs \u2014 no IP whitelist, no raw MySQL credentials.'
   ).addOption(ignoredPersonLabelOption()).option(
     "--device-label <label>",
     "Friendly device name shown on the login confirmation page (default: this machine's hostname)."
@@ -85346,8 +85476,19 @@ function registerLoginSubcommand(auth) {
         apiBase: opts.apiBase,
         mode,
         noFallback: opts.noFallback ?? false,
-        dataDirOverride: root.dataDir
+        dataDirOverride: root.dataDir,
+        // mx-ops#96: no TTY means an agent or a script is running this,
+        // and it sees stdout only when the process ends. A device-code
+        // sign-in then prints the device-init JSON and exits 0, and the
+        // wait goes to `auth device-poll`. A terminal keeps today's flow.
+        deviceHandoff: !process.stdin.isTTY
       });
+      if (result.mode === "device_handoff") {
+        process.stdout.write(
+          JSON.stringify({ ...result.init, next_step: result.next_step }, null, 2) + "\n"
+        );
+        return;
+      }
       const org = await computeOrgAwareness(root.dataDir);
       renderLoginResult(result, !!root.json, org);
       return;
@@ -88373,6 +88514,7 @@ async function resolveActorEmail(dataDirOverride) {
 }
 
 // src/commands/feedback.ts
+init_credentials();
 init_telemetry();
 var FEEDBACK_CATEGORIES = [
   "bug",
@@ -88381,6 +88523,15 @@ var FEEDBACK_CATEGORIES = [
   "capability_gap",
   "other"
 ];
+var NOT_SIGNED_IN = "Not signed in. Feedback needs a MixShift sign-in so the team can see who sent it and reply. Run `mixshift auth login` (or the mx-auth-login skill), then send it again. Your feedback was not submitted.";
+async function hasStoredCredential(dataDir) {
+  try {
+    const { credentials } = await loadCredentials(dataDir);
+    return Boolean(credentials?.datahub || credentials?.service);
+  } catch {
+    return false;
+  }
+}
 function registerFeedbackCommand(program3) {
   program3.command("feedback <message>").description(
     "Send feedback to MixShift ops (bug reports, feature requests, comments, capability gaps)."
@@ -88408,6 +88559,22 @@ function registerFeedbackCommand(program3) {
           );
         } else {
           process.stderr.write(`error: ${invalid}
+`);
+        }
+        process.exitCode = 1;
+        return;
+      }
+      if (!await hasStoredCredential(root.dataDir)) {
+        if (root.json) {
+          process.stdout.write(
+            JSON.stringify(
+              { status: "error", code: "not_authenticated", message: NOT_SIGNED_IN },
+              null,
+              2
+            ) + "\n"
+          );
+        } else {
+          process.stderr.write(`error: ${NOT_SIGNED_IN}
 `);
         }
         process.exitCode = 1;
@@ -92539,6 +92706,10 @@ var KNOWN_KINDS = /* @__PURE__ */ new Set([
   "quote_changed",
   "option_not_offered",
   "idempotency_key_conflict",
+  // Refused writes (gateway v0.3.29 / v0.3.33; mx-ops#778).
+  "ads_write_refused",
+  "listings_write_refused",
+  "inbound_write_failed",
   // The gateway's pre-Amazon refusal (P2, 2026-10-15; listed here in P5).
   "invalid_request",
   "unknown"
@@ -92628,11 +92799,82 @@ function failureContractJson(f) {
     conflicting_params: f.conflictingParams,
     invalid_params: f.invalidParams,
     suggested_operations: f.suggestedOperations,
-    amazon
+    amazon,
+    // A refused write (mx-ops#778): what Amazon said about each item.
+    summary: f.summary,
+    refused_items: f.refusedItems,
+    refused_items_truncated: f.refusedItemsTruncated,
+    per_sku: f.perSku?.map((s) => ({
+      sku: s.sku,
+      status: s.status,
+      ...s.issues ? {
+        issues: s.issues.map((i) => ({
+          code: i.code,
+          message: i.message,
+          severity: i.severity,
+          ...i.attributeNames ? { attribute_names: i.attributeNames } : {}
+        }))
+      } : {},
+      ...s.detail !== void 0 ? { detail: s.detail } : {}
+    })),
+    operation_problems: f.operationProblems,
+    audit_id: f.auditId,
+    change_set_id: f.changeSetId,
+    operation_id: f.operationId,
+    operation_status: f.operationStatus
   };
+}
+var REFUSED_WRITE_KINDS = /* @__PURE__ */ new Set([
+  "ads_write_refused",
+  "listings_write_refused",
+  "inbound_write_failed"
+]);
+function codeAndText(code, text) {
+  if (code && text) return `${code}: ${text}`;
+  return code || text || "(Amazon gave no reason)";
+}
+function refusedWriteLines(f) {
+  const lines = [];
+  for (const item of f.refusedItems ?? []) {
+    const where2 = item.index === null ? "item (position not given)" : `item ${item.index}`;
+    lines.push(`  ${where2}: ${codeAndText(item.code, item.reason)}`);
+  }
+  if (f.refusedItemsTruncated) lines.push("  (Amazon refused more items than are listed here.)");
+  for (const s of f.perSku ?? []) {
+    const head = `  SKU ${s.sku}${s.status ? ` (${s.status})` : ""}`;
+    if (s.issues && s.issues.length > 0) {
+      for (const i of s.issues) {
+        const sev = i.severity ? `[${i.severity}] ` : "";
+        const attrs = i.attributeNames && i.attributeNames.length > 0 ? ` (attributes: ${i.attributeNames.join(", ")})` : "";
+        lines.push(`${head}: ${sev}${codeAndText(i.code, i.message)}${attrs}`);
+      }
+    } else if (s.detail) {
+      lines.push(`${head}: ${s.detail}`);
+    } else {
+      lines.push(`${head}: (no reason given)`);
+    }
+  }
+  for (const p of f.operationProblems ?? []) {
+    const sev = p.severity ? `[${p.severity}] ` : "";
+    lines.push(`  problem: ${sev}${codeAndText(p.code, p.message)}${p.details ? ` (${p.details})` : ""}`);
+  }
+  return lines;
 }
 function failureContractLines(f) {
   const lines = [];
+  const refused = refusedWriteLines(f);
+  if (refused.length > 0) {
+    lines.push("  What Amazon said:");
+    lines.push(...refused.map((l) => `  ${l}`));
+  }
+  if (REFUSED_WRITE_KINDS.has(f.kind)) {
+    if (f.auditId) lines.push(`  audit: ${f.auditId}`);
+    if (f.changeSetId) lines.push(`  change set: ${f.changeSetId}`);
+    if (f.operationId) lines.push(`  operation: ${f.operationId}${f.operationStatus ? ` (${f.operationStatus})` : ""}`);
+    lines.push(
+      "  Nothing was changed at Amazon. Fix what is named above and preview again; sending it unchanged is refused again."
+    );
+  }
   if (f.fix) lines.push(`  fix: ${f.fix}`);
   if (f.docsUrl && !(f.fix ?? "").includes(f.docsUrl)) lines.push(`  docs: ${f.docsUrl}`);
   if (f.suggestedOperations && f.suggestedOperations.length > 0) {
@@ -92652,7 +92894,10 @@ function failureContractTelemetry(f) {
     // and free-form server text does not go to telemetry.
     ...f.source !== void 0 && CONTRACT_WORD.test(f.source) ? { source: f.source } : {},
     ...f.retryable !== void 0 ? { retryable: f.retryable } : {},
-    ...f.fix !== void 0 ? { has_fix: true } : {}
+    ...f.fix !== void 0 ? { has_fix: true } : {},
+    // A refused write: how many items Amazon named, a count only (the reasons
+    // are the caller's own data and never go to telemetry).
+    ...f.refusedItems || f.perSku || f.operationProblems ? { refused_count: (f.refusedItems?.length ?? 0) + (f.perSku?.length ?? 0) + (f.operationProblems?.length ?? 0) } : {}
   };
 }
 function classifyAmazonError(text) {
@@ -92741,7 +92986,29 @@ function toReportFailure(json4, httpStatus, surface) {
     ...strOrUndef(json4.requestOutcome) !== void 0 ? { requestOutcome: strOrUndef(json4.requestOutcome) } : {},
     ...cleanProposalToken(json4.outcome) !== void 0 ? { serviceOutcome: cleanProposalToken(json4.outcome) } : {},
     ...typeof json4.automaticRetry === "boolean" ? { automaticRetry: json4.automaticRetry } : {},
-    ...json4.concurrencyCap === true ? { concurrencyCap: true } : {}
+    ...json4.concurrencyCap === true ? { concurrencyCap: true } : {},
+    ...refusedWriteFields(json4)
+  };
+}
+function refusedWriteFields(json4) {
+  const summary = cleanServerText(json4.summary);
+  const refusedItems = parseRefusedItems(json4.refusedItems);
+  const perSku = parsePerSku(json4.perSku);
+  const operationProblems = parseOperationProblems(json4.operationProblems);
+  const auditId = cleanProposalToken(json4.auditId);
+  const changeSetId = cleanProposalToken(json4.changeSetId);
+  const operationId = cleanProposalToken(json4.operationId);
+  const operationStatus = cleanProposalToken(json4.operationStatus);
+  return {
+    ...summary !== void 0 ? { summary } : {},
+    ...refusedItems !== void 0 ? { refusedItems } : {},
+    ...json4.refusedItemsTruncated === true || Array.isArray(json4.refusedItems) && json4.refusedItems.length > MAX_REFUSED_ENTRIES ? { refusedItemsTruncated: true } : {},
+    ...perSku !== void 0 ? { perSku } : {},
+    ...operationProblems !== void 0 ? { operationProblems } : {},
+    ...auditId !== void 0 ? { auditId } : {},
+    ...changeSetId !== void 0 ? { changeSetId } : {},
+    ...operationId !== void 0 ? { operationId } : {},
+    ...operationStatus !== void 0 ? { operationStatus } : {}
   };
 }
 function cleanProposalToken(v) {
@@ -92784,6 +93051,77 @@ function parseDrift(v) {
     out2.push(row);
   }
   return out2.length > 0 ? out2 : void 0;
+}
+var MAX_REFUSED_ENTRIES = 200;
+function textOrNull(v) {
+  return cleanServerText(typeof v === "number" ? String(v) : v) ?? null;
+}
+function parseRefusedItems(v) {
+  if (!Array.isArray(v)) return void 0;
+  const out2 = [];
+  for (const item of v.slice(0, MAX_REFUSED_ENTRIES)) {
+    if (typeof item !== "object" || item === null) continue;
+    const o = item;
+    out2.push({
+      index: typeof o.index === "number" && Number.isInteger(o.index) && o.index >= 0 ? o.index : null,
+      code: textOrNull(o.code),
+      reason: textOrNull(o.reason) ?? textOrNull(o.message) ?? "Amazon refused this item without a reason."
+    });
+  }
+  return out2.length > 0 ? out2 : void 0;
+}
+function parsePerSku(v) {
+  if (!Array.isArray(v)) return void 0;
+  const out2 = [];
+  for (const item of v.slice(0, MAX_REFUSED_ENTRIES)) {
+    if (typeof item !== "object" || item === null) continue;
+    const o = item;
+    const sku = textOrNull(o.sku);
+    if (sku === null) continue;
+    const issues = Array.isArray(o.issues) ? o.issues.slice(0, 50).filter((i) => typeof i === "object" && i !== null).map((i) => {
+      const attrs = Array.isArray(i.attributeNames) ? i.attributeNames.slice(0, 20).map(textOrNull).filter((a) => a !== null) : [];
+      return {
+        code: textOrNull(i.code),
+        message: textOrNull(i.message),
+        severity: textOrNull(i.severity),
+        ...attrs.length > 0 ? { attributeNames: attrs } : {}
+      };
+    }) : [];
+    const detail = cleanServerText(o.detail);
+    out2.push({
+      sku,
+      status: textOrNull(o.status),
+      ...issues.length > 0 ? { issues } : {},
+      ...detail !== void 0 ? { detail } : {}
+    });
+  }
+  return out2.length > 0 ? out2 : void 0;
+}
+function parseOperationProblems(v) {
+  if (!Array.isArray(v)) return void 0;
+  const out2 = [];
+  for (const item of v.slice(0, MAX_REFUSED_ENTRIES)) {
+    if (typeof item !== "object" || item === null) continue;
+    const o = item;
+    const details = cleanServerText(o.details);
+    out2.push({
+      code: textOrNull(o.code),
+      severity: textOrNull(o.severity),
+      message: textOrNull(o.message),
+      ...details !== void 0 ? { details } : {}
+    });
+  }
+  return out2.length > 0 ? out2 : void 0;
+}
+function parseWarnings(v) {
+  if (!Array.isArray(v)) return void 0;
+  const out2 = v.slice(0, 50).map(
+    (w) => typeof w === "object" && w !== null ? cleanServerText(w.message) : cleanServerText(w)
+  ).filter((w) => w !== void 0);
+  return out2.length > 0 ? out2 : void 0;
+}
+function warningLines(warnings) {
+  return (warnings ?? []).map((w) => `  warning: ${w}`);
 }
 function parseCandidates(v) {
   if (!Array.isArray(v)) return void 0;
@@ -92889,6 +93227,12 @@ function defaultFriendly(kind, surface) {
       return "Amazon says the advertising account this merchant is connected through does not have access to it. The MixShift connection itself is working, so re-authorizing will not change this. Check that the advertising login has access to this advertiser in Amazon Ads, or contact MixShift support so the merchant can be re-mapped. Retrying unchanged will not help.";
     case "bad_request":
       return `${requestLabel(surface)} was rejected by Amazon because of the request itself, not a MixShift or Amazon outage. Retrying it unchanged will not help.`;
+    case "ads_write_refused":
+      return "Amazon refused every item of this write. Nothing was changed at Amazon.";
+    case "listings_write_refused":
+      return "Amazon applied no SKU of this listings change. Nothing was changed at Amazon.";
+    case "inbound_write_failed":
+      return "Amazon ended this inbound operation FAILED. Nothing was applied.";
     case "invalid_request":
       return `${requestLabel(surface)} was refused by MixShift before anything was sent to Amazon: something in the request has to change. Retrying it unchanged will fail the same way.`;
     case "too_many_items":
@@ -94153,6 +94497,7 @@ function registerCall(amazon) {
         ...result.marketplaceId ? { marketplace_id: result.marketplaceId } : {},
         ...result.write ? { write_mode: opts.commit ? "commit" : "dry_run" } : {}
       });
+      const warnings = parseWarnings(result.write?.warnings);
       if (root.json) {
         writeJson2({
           status: "ok",
@@ -94160,6 +94505,7 @@ function registerCall(amazon) {
           amazon_seller_id: result.amazonSellerId,
           legacy_seller_id: result.legacySellerId,
           marketplace_id: result.marketplaceId,
+          ...warnings ? { warnings } : {},
           payload: result.payload,
           ...result.write ? { write: result.write } : {}
         });
@@ -94167,8 +94513,8 @@ function registerCall(amazon) {
         process.stderr.write(
           `
 \u2713 ${result.operation} (${result.amazonSellerId} / ${result.marketplaceId})
-
-`
+` + warningLines(warnings).map((l) => `${l}
+`).join("") + "\n"
         );
         process.stdout.write(
           JSON.stringify(result.write ?? result.payload, null, 2) + "\n"
@@ -95403,6 +95749,44 @@ function buildAdsRequestBody(input) {
   if (input.dryRun !== void 0) body.dryRun = input.dryRun;
   return body;
 }
+function parseProductCategories(v) {
+  if (!Array.isArray(v)) return void 0;
+  const out2 = [];
+  for (const raw of v) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const r = raw;
+    const summary = cleanServerText(r.summary);
+    if (typeof r.index !== "number" || summary === void 0) continue;
+    const name = cleanServerText(r.name);
+    const adGroupId = cleanServerText(r.adGroupId);
+    const categories = [];
+    for (const c of Array.isArray(r.categories) ? r.categories : []) {
+      if (typeof c !== "object" || c === null) continue;
+      const x = c;
+      const id = cleanServerText(x.id);
+      if (id === void 0) continue;
+      categories.push({
+        id,
+        name: cleanServerText(x.name) ?? null,
+        parentId: cleanServerText(x.parentId) ?? null,
+        parentName: cleanServerText(x.parentName) ?? null
+      });
+    }
+    out2.push({
+      index: r.index,
+      ...adGroupId !== void 0 ? { adGroupId } : {},
+      ...name !== void 0 ? { name } : {},
+      categories,
+      summary
+    });
+  }
+  return out2.length > 0 ? out2 : void 0;
+}
+function productCategoryLines(items) {
+  return (items ?? []).map(
+    (i) => `  product categories, item ${i.index}${i.name ? ` (${i.name})` : ""}: ${i.summary}`.replace(/[\t\n\r]+/g, " ")
+  );
+}
 async function adsCall(input, opts = {}) {
   const body = buildAdsRequestBody(input);
   const mayChangeState = input.dryRun === false || /\.create_/.test(input.operation);
@@ -95420,6 +95804,13 @@ async function adsCall(input, opts = {}) {
       message: "ads call response missing operation echo"
     };
   }
+  const raw = r.json;
+  const warnings = parseWarnings(raw.warnings);
+  const summary = cleanServerText(raw.summary);
+  const outcome = typeof raw.outcome === "string" && /^[A-Z_]{1,20}$/.test(raw.outcome) ? raw.outcome : void 0;
+  const refusedItems = parseRefusedItems(raw.refusedItems);
+  const itemWarnings = parseRefusedItems(raw.itemWarnings);
+  const productCategories = parseProductCategories(raw.productCategories);
   return {
     ok: true,
     operation: json4.operation,
@@ -95431,7 +95822,14 @@ async function adsCall(input, opts = {}) {
     ...typeof json4.itemsCount === "number" ? { itemsCount: json4.itemsCount } : {},
     ...typeof json4.auditId === "string" ? { auditId: json4.auditId } : {},
     ...json4.beforeState !== void 0 ? { beforeState: json4.beforeState } : {},
-    ...json4.preview !== void 0 ? { preview: json4.preview } : {}
+    ...json4.preview !== void 0 ? { preview: json4.preview } : {},
+    ...productCategories !== void 0 ? { productCategories } : {},
+    ...warnings !== void 0 ? { warnings } : {},
+    ...summary !== void 0 ? { summary } : {},
+    ...outcome !== void 0 ? { outcome } : {},
+    ...refusedItems !== void 0 ? { refusedItems } : {},
+    ...raw.refusedItemsTruncated === true ? { refusedItemsTruncated: true } : {},
+    ...itemWarnings !== void 0 ? { itemWarnings } : {}
   };
 }
 function buildAssetUploadBody(input) {
@@ -96469,6 +96867,13 @@ PROPOSED ${p.operation || operation}: ${p.itemsCount ?? "?"} item(s) stored, not
           ...result.auditId ? { audit_id: result.auditId } : {},
           ...result.beforeState !== void 0 ? { before_state: result.beforeState } : {},
           ...result.preview !== void 0 ? { preview: result.preview } : {},
+          ...result.productCategories ? { product_categories: result.productCategories } : {},
+          ...result.warnings ? { warnings: result.warnings } : {},
+          ...result.summary ? { summary: result.summary } : {},
+          ...result.outcome ? { outcome: result.outcome } : {},
+          ...result.refusedItems ? { refused_items: result.refusedItems } : {},
+          ...result.refusedItemsTruncated ? { refused_items_truncated: true } : {},
+          ...result.itemWarnings ? { item_warnings: result.itemWarnings } : {},
           ...result.payload !== void 0 ? { payload: result.payload } : {},
           ...creativeMap ? { creative_map: creativeMap } : {}
         });
@@ -96478,7 +96883,7 @@ PROPOSED ${p.operation || operation}: ${p.itemsCount ?? "?"} item(s) stored, not
           `
 \u2713 DRY RUN ${result.operation} (profile ${result.profileId}): ${result.itemsCount ?? "?"} item(s) validated, nothing applied.
 ` + (result.auditId ? `  audit: ${result.auditId}
-` : "") + `  Re-run with ${commitHint} AFTER the user confirms this change set.
+` : "") + linesBlock(productCategoryLines(result.productCategories)) + linesBlock(warningLines(result.warnings)) + `  Re-run with ${commitHint} AFTER the user confirms this change set.
 ` + (opts.forOrder ? `  On commit, each created ad is recorded as built for order ${opts.forOrder} (on this machine only).
 ` : "") + "\n"
         );
@@ -96486,12 +96891,24 @@ PROPOSED ${p.operation || operation}: ${p.itemsCount ?? "?"} item(s) stored, not
           JSON.stringify({ preview: result.preview, beforeState: result.beforeState }, null, 2) + "\n"
         );
       } else if (result.dryRun === false) {
+        const refusedLines = refusedWriteLines({
+          ok: false,
+          kind: "unknown",
+          friendly: "",
+          ...result.refusedItems ? { refusedItems: result.refusedItems } : {},
+          ...result.refusedItemsTruncated ? { refusedItemsTruncated: true } : {}
+        });
         process.stderr.write(
           `
 \u2713 COMMITTED ${result.operation} (profile ${result.profileId}): ${result.itemsCount ?? "?"} item(s) sent. audit: ${result.auditId ?? "n/a"}
-  Amazon responds per item; check success/error arrays below.
-
-`
+` + (result.summary ? `  ${result.summary}
+` : "  Amazon responds per item; check success/error arrays below.\n") + (refusedLines.length > 0 ? `  Refused by Amazon:
+${linesBlock(refusedLines.map((l) => `  ${l}`))}` : "") + (result.itemWarnings && result.itemWarnings.length > 0 ? `  Applied, with warnings from Amazon:
+${linesBlock(
+            refusedWriteLines({ ok: false, kind: "unknown", friendly: "", refusedItems: result.itemWarnings }).map(
+              (l) => `  ${l}`
+            )
+          )}` : "") + linesBlock(productCategoryLines(result.productCategories)) + linesBlock(warningLines(result.warnings)) + "\n"
         );
         process.stdout.write(JSON.stringify(result.payload, null, 2) + "\n");
         if (creativeMap) process.stderr.write(`
@@ -96519,6 +96936,7 @@ ${creativeMap.message}
           { dataDirOverride: root.dataDir }
         ).catch(() => void 0);
       }
+      if (result.dryRun === false && result.outcome === "REFUSED") process.exitCode = 1;
       return;
     } catch (err) {
       emitError11(err, !!root.json);
@@ -97007,6 +97425,10 @@ async function trackAds(eventName, outcome, startedAt, dataDir, payload) {
 }
 function writeJson4(obj3) {
   process.stdout.write(JSON.stringify(obj3, null, 2) + "\n");
+}
+function linesBlock(lines) {
+  return lines.map((l) => `${l}
+`).join("");
 }
 function emitFailure5(failure4, json4, nextStep2) {
   if (json4) {
@@ -98509,6 +98931,9 @@ function registerSupplyPreset(dsp) {
           bodyFile,
           items: res.itemsCount ?? targetIds.length,
           ...res.auditId ? { auditId: res.auditId } : {},
+          // The gateway's own notes on the preview (e.g. removing the last
+          // LOCATION target): shown in both output modes, never dropped.
+          ...res.warnings ? { warnings: res.warnings } : {},
           commit: commitCommand(
             selector,
             opts.advertiserId,
@@ -98538,7 +98963,8 @@ function registerSupplyPreset(dsp) {
           `
 DRY RUN dsp.delete_targets: ${p.items} target(s) validated, nothing removed.` + (p.auditId ? ` audit: ${p.auditId}` : "") + `
   body: ${p.bodyFile}
-  After the user confirms, apply with:
+` + warningLines(p.warnings).map((l) => `${l}
+`).join("") + `  After the user confirms, apply with:
     ${p.commit}
 `
         );
@@ -120660,6 +121086,36 @@ var LABELS_CONFIG = {
   shapes: LABELS_VALUE_SHAPES,
   keepPositional: (n, arg) => n === 1 && LABELS_SUBCOMMANDS.has(arg) || UUID_SHAPE.test(arg)
 };
+function isFeedbackToken(arg) {
+  const word = "feedback";
+  const a = arg.toLowerCase();
+  if (/^feedback\b/.test(a)) return true;
+  if (!/^[a-z-]{6,10}$/.test(a)) return false;
+  let row = Array.from({ length: word.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= word.length; j += 1) {
+      next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === word[j - 1] ? 0 : 1)));
+    }
+    row = next;
+  }
+  return row[word.length] <= 2;
+}
+function feedbackIndex(argv) {
+  const first = firstPositional(argv.filter((_, i) => !/^--(category|skill|command|brand)$/.test(argv[i - 1] ?? "")));
+  if (first !== null && !/^(feedback|help)$/.test(first) && (first === "labels" || OTHER_TOP_LEVEL_COMMANDS.has(first))) return -1;
+  return argv.findIndex(isFeedbackToken);
+}
+var FEEDBACK_CONFIG = {
+  known: /* @__PURE__ */ new Set([...ROOT_BOOLEAN_FLAGS, "data-dir", "surface", "category", "skill", "command", "brand"]),
+  booleans: ROOT_BOOLEAN_FLAGS,
+  shapes: {
+    category: /^(bug|feature_request|comment|capability_gap|other)$/,
+    skill: /^mx-[a-z0-9-]{1,60}$/,
+    surface: SURFACE_SHAPE
+  },
+  keepPositional: () => false
+};
 function firstPositional(argv) {
   for (let j = 0; j < argv.length; j += 1) {
     const a = argv[j];
@@ -120740,6 +121196,14 @@ var isLabelsToken = (a) => {
 };
 function redactArgs(argv) {
   const base2 = redactGeneric(argv);
+  const f = feedbackIndex(argv);
+  if (f >= 0) {
+    return mostRedacted(argv, base2, [
+      ...allowlist(argv.slice(0, f), ROOT_CONFIG),
+      /^feedback$/i.test(argv[f]) ? argv[f] : REDACTED,
+      ...allowlist(argv.slice(f + 1), FEEDBACK_CONFIG)
+    ]);
+  }
   const tracking = shelfTrackingAllow(argv);
   if (tracking) return mostRedacted(argv, base2, tracking);
   const i = argv.findIndex(isLabelsToken);
@@ -120971,10 +121435,10 @@ async function handleTopLevelError(err, ctx, io = defaultIo) {
   return err instanceof CommanderError ? err.exitCode : 1;
 }
 function scrubCommanderMessage(message) {
-  return message.replace(/unknown option '(.*)'/, (_match, arg) => `unknown option '${flagName2(arg)}'`).replace(/unknown command '.*'/, "unknown command").replace(/argument '.*' is invalid/, "argument is invalid").replace(/value '.*' is invalid/, "value is invalid");
+  return message.replace(/unknown option '(.*)'/s, (_match, arg) => `unknown option '${flagName2(arg)}'`).replace(/unknown command '.*'/s, "unknown command").replace(/argument '.*' is invalid/s, "argument is invalid").replace(/value '.*' is invalid/s, "value is invalid");
 }
 function flagName2(arg) {
-  return arg.startsWith("--") ? arg.split("=")[0] : arg.slice(0, 2);
+  return /^(--[A-Za-z][A-Za-z0-9_-]*|-[A-Za-z0-9])/.exec(arg)?.[0] ?? "<redacted>";
 }
 
 // src/cli.ts
