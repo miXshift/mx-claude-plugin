@@ -15,7 +15,7 @@ description: >
   what-is-this per call. Uses the MixShift plugin sign-in. Does not require
   brand setup. Beta.
 metadata:
-  version: "0.3.6"
+  version: "0.3.7"
   author: "MixShift"
 trigger_phrases:
   - shelf data
@@ -460,12 +460,12 @@ the organic movement of the ASIN the user asked about (one event per read).
 rating and review count, "bought in past month", the badge, the Buy Box block,
 "customers say". Beta: say so when a field is missing rather than inferring it.
 
-**`rating: 0` with `reviews: 0`, or both null, is not proof of "no reviews".** It can come back
-for a child of a variation family whose page shows the reviews the family shares,
-and a new product can truly have none: the two look the same here. Say the
-review count could not be confirmed for that ASIN, ask the user to check the product page,
-and never use the zero in a decision, such as which products need a Review
-Requests budget, until they have.
+**`rating: 0` with `reviews: 0`, or both null, is not proof of "no reviews".** It usually means the
+page read missed the review count. Run `shelf offers <asin>` for the same ASIN (counts 1)
+and use its `product.rating` and `product.reviews`. If that has no count either, say
+the review count could not be confirmed, ask the user to check the product page, and never use
+the zero or the null in a decision, such as which products need a Review Requests
+budget, until they have. A new product can truly have none.
 
 ## Demo ("demo Amazon shelf")
 
