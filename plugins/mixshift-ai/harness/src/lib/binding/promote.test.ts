@@ -40,6 +40,7 @@ import {
   buildPromotionPlan,
   buildTriageProposals,
   applyPromotionDecision,
+  addBindingToText,
   buildScopeNote,
   meaningfulRetailLabels,
   DOMINANT_LABEL_SHARE_THRESHOLD,
@@ -1018,6 +1019,281 @@ describe('applyPromotionDecision — retire_old_brand / rebind_old_brand', () =>
       opts,
     );
     expect(second.status).toBe('validation_failed');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// mx-ops#790: the binding write adds the block and changes nothing else.
+// A rebind of a mature context used to re-dump the file through the YAML
+// library and drop every comment (177 lines of AM rulings on the report).
+// ---------------------------------------------------------------------------
+
+/** The old brand's context, with a comment in each position that matters:
+ *  file header, above a key, inline after a value, inside a nested block,
+ *  inside a list, between list items, and at the very end. Also odd-but-legal
+ *  formatting a re-dump would normalise (quoting, blank lines, a key the
+ *  schema does not know). */
+const commentedOldBrandYaml = `# Acme House brand context
+# History: onboarded 2026-03, AM ruling R-12 set the ACoS target.
+
+schema_version: 1
+brand_slug: ${OLD_BRAND_SLUG}
+brand_name: 'Acme House'   # inline: display name agreed with the client
+last_updated: 2026-08-01
+# Accounts: one SC account, confirmed by the AM on the kickoff call.
+accounts:
+  - seller_id: 1
+    seller_name: Acme Agency
+    # nested in a list item: primary since day one
+    account_type: SC
+    status: active
+    role: primary
+    amazon_seller_id: ${SELLER_ID}
+sources:
+  ad_metrics: campaignmetric
+  ops_revenue: business_reports_dpst_date
+  ops_revenue_field: SalesAmount
+  ops_units_field: UnitsOrdered
+  ops_date_field: DateTime
+management:
+  primary_metric: ACOS
+  # nested block: 20 not 25, AM ruling 2026-05-02 after the Q1 review
+  acos_target_pct: 20
+  attribution_window_days: 14  # inline nested
+
+
+posture:
+  stance: scale
+  multiplier: 1
+goals:
+  monthly_total_sales_target: 100000
+structural_events:
+  # inside a list, before the first item
+  - id: ev1
+    type: promotional_window
+    interpretation: "Forager Pantry ran a launch promo in March."
+    affects: []
+  # between list items: tried a 2x bid in March, rejected
+  - id: ev2
+    type: media_spike
+    interpretation: "Account-wide Prime Day spike across the whole catalog."
+    affects: []
+negation:
+  protected_terms:
+    - "forager pantry organic"   # inline in a list
+    - "generic term"
+  lane_rules: {}
+future_field_from_a_newer_client:
+  keep: me
+# trailing comment at the end of the file
+`;
+
+describe('writeBindingBlock keeps the file byte for byte (mx-ops#790)', () => {
+  const opts = { dataDirOverride: '', sellerName: 'Acme Agency', resolvedSellerIds: [1] };
+
+  function rebindPlan(): PromotionPlan {
+    return {
+      seller_id: SELLER_ID,
+      generated_at: '2026-08-12T00:00:00.000Z',
+      items: [
+        { label: 'Forager Pantry', retail_source: 'mws_items.Brand', retail_units: 70, ads_campaign_count: 5, has_ads: true, ads_source: null, revenue_365d: 100_000, spend_365d: 10_000, economic_weight: 110_000, lifecycle: 'active', lifecycle_reason: 'fixture', proposed_slug: 'forager-pantry', status: 'would_create' },
+      ],
+      old_brand: {
+        slug: OLD_BRAND_SLUG,
+        display_name: 'Acme House',
+        proposed_disposition: 'rebind_as_dominant',
+        dominant_label: 'Forager Pantry',
+        rationale: 'test fixture',
+        triage: [],
+      },
+      additional_unbound_brands: [],
+      notice: FIRST_LIVE_PROMOTION_NOTICE,
+    };
+  }
+
+  const ctxPath = () => join(clientsDir, OLD_BRAND_SLUG, 'context.yaml');
+
+  beforeEach(async () => {
+    opts.dataDirOverride = testDir;
+    await writeIndex([{ slug: OLD_BRAND_SLUG, display_name: 'Acme House', sellerIds: [1] }]);
+  });
+
+  /** Assert `after` is exactly `before`'s bytes followed by a block that is
+   *  nothing but the binding, and return that added block. */
+  function addedBlock(before: Buffer, after: Buffer): string {
+    expect(after.length).toBeGreaterThan(before.length);
+    expect(after.subarray(0, before.length).equals(before)).toBe(true);
+    const added = after.subarray(before.length).toString('utf-8');
+    const parsedAdded = parseYaml(added) as Record<string, unknown>;
+    expect(Object.keys(parsedAdded)).toEqual(['binding']);
+    return added;
+  }
+
+  it('rebind_old_brand writes the original bytes plus only the binding block', async () => {
+    await writeBrandContext(OLD_BRAND_SLUG, commentedOldBrandYaml);
+    const before = await readFile(ctxPath());
+
+    const result = await applyPromotionDecision(
+      rebindPlan(),
+      { action: 'rebind_old_brand', label: 'Forager Pantry' },
+      opts,
+    );
+    expect(result.status).toBe('ok');
+    expect(result.did_write).toBe(true);
+
+    const after = await readFile(ctxPath());
+    const added = addedBlock(before, after);
+    expect(added.startsWith('binding:\n')).toBe(true);
+
+    // Every comment line of the original is still there, in order.
+    const text = after.toString('utf-8');
+    const commentLines = commentedOldBrandYaml.split('\n').filter((l) => l.includes('#'));
+    expect(commentLines.length).toBe(11);
+    let from = 0;
+    for (const line of commentLines) {
+      const at = text.indexOf(line, from);
+      expect(at, `comment line lost: ${line}`).toBeGreaterThanOrEqual(0);
+      from = at + line.length;
+    }
+
+    const parsed = parseYaml(text) as Record<string, unknown> & {
+      binding?: { kind?: string; retail_label?: { value?: string } };
+    };
+    expect(parsed.binding?.kind).toBe('sub_brand');
+    expect(parsed.binding?.retail_label?.value).toBe('Forager Pantry');
+    expect(parsed.future_field_from_a_newer_client).toEqual({ keep: 'me' });
+
+    // The org-store publish saw the bound file.
+    expect(pushSnapshots).toEqual([{ slug: OLD_BRAND_SLUG, hadBinding: true }]);
+  });
+
+  it('adds one line break first when the file has no final newline', async () => {
+    const noFinalNewline = commentedOldBrandYaml.replace(/\n$/, '');
+    await writeBrandContext(OLD_BRAND_SLUG, noFinalNewline);
+    const before = await readFile(ctxPath());
+
+    const result = await applyPromotionDecision(
+      rebindPlan(),
+      { action: 'rebind_old_brand', label: 'Forager Pantry' },
+      opts,
+    );
+    expect(result.status).toBe('ok');
+
+    const after = await readFile(ctxPath());
+    const added = addedBlock(before, after);
+    expect(added.startsWith('\nbinding:\n')).toBe(true);
+  });
+
+  it('keeps CRLF line endings and a byte-order mark', async () => {
+    const crlf = `﻿${commentedOldBrandYaml.replace(/\n/g, '\r\n')}`;
+    await writeBrandContext(OLD_BRAND_SLUG, crlf);
+    const before = await readFile(ctxPath());
+    expect(before.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(true);
+
+    const result = await applyPromotionDecision(
+      rebindPlan(),
+      { action: 'rebind_old_brand', label: 'Forager Pantry' },
+      opts,
+    );
+    expect(result.status).toBe('ok');
+
+    const after = await readFile(ctxPath());
+    const added = addedBlock(before, after);
+    // The added lines use the file's own CRLF; no bare LF slipped in.
+    expect(added.replace(/\r\n/g, '')).not.toContain('\n');
+  });
+
+  it('orphan recovery on promote_label also keeps the file byte for byte', async () => {
+    mockedDiscoverSellers.mockResolvedValue([
+      {
+        seller_id: 1, seller_name: 'Acme Agency', amazon_seller_id: SELLER_ID, merchant_alias: null,
+        account_type: 'SC' as const, marketplace: 'United States', region: 'NA', agency_name: null,
+        acos_target: null, ads_active: true, retail_active: true, is_active: true, has_mws: true,
+      },
+    ]);
+    const plan: PromotionPlan = { ...rebindPlan(), old_brand: null };
+    const first = await applyPromotionDecision(plan, { action: 'promote_label', label: 'Forager Pantry' }, opts);
+    expect(first.status).toBe('ok');
+
+    // Interrupted promotion: the directory is there without a binding, and
+    // the AM has since written comments into the file.
+    const path = join(clientsDir, 'forager-pantry', 'context.yaml');
+    const doc = parseYaml(await readFile(path, 'utf-8')) as Record<string, unknown>;
+    delete doc.binding;
+    const commented =
+      '# Forager Pantry, AM notes\n' +
+      stringifyYaml(doc, { indent: 2, lineWidth: 0 }).replace(/^brand_name:.*$/m, (l) => `${l}  # agreed name`) +
+      '# end of AM notes\n';
+    await writeFile(path, commented, 'utf-8');
+    const before = await readFile(path);
+
+    const recovered = await applyPromotionDecision(plan, { action: 'promote_label', label: 'Forager Pantry' }, opts);
+    expect(recovered.status).toBe('ok');
+    expect(recovered.detail).toContain('interrupted');
+
+    addedBlock(before, await readFile(path));
+  });
+
+  it('still refuses, writing nothing, when the binding would make the context invalid', async () => {
+    // brand_slug is required by contextSchema; the full-context gate must
+    // keep refusing the write even though the file is now edited as text.
+    const invalid = commentedOldBrandYaml.replace(/^brand_slug:.*\n/m, '');
+    await writeBrandContext(OLD_BRAND_SLUG, invalid);
+    const before = await readFile(ctxPath());
+    // resolveBinding reads an invalid context as unbound, so rebind reaches
+    // the write and the gate is what stops it.
+    const result = await applyPromotionDecision(
+      rebindPlan(),
+      { action: 'rebind_old_brand', label: 'Forager Pantry' },
+      opts,
+    );
+    expect(result.status).toBe('validation_failed');
+    expect(result.did_write).toBe(false);
+    expect((await readFile(ctxPath())).equals(before)).toBe(true);
+    expect(pushSnapshots).toHaveLength(0);
+  });
+});
+
+describe('addBindingToText (mx-ops#790)', () => {
+  const binding = {
+    kind: 'sub_brand' as const,
+    amazon_seller_id: SELLER_ID,
+    seller_ids: [1],
+    scope_note: buildScopeNote('Forager Pantry', SELLER_ID),
+    retail_label: { source: 'mws_items.Brand', value: 'Forager Pantry' },
+  };
+
+  it('replaces an existing empty binding key in place and keeps the comments', () => {
+    const raw = '# header\nschema_version: 1  # inline\nbinding: null  # placeholder from an old client\n# tail\nbrand_slug: x\n';
+    const original = parseYaml(raw) as Record<string, unknown>;
+    const result = addBindingToText(raw, original, binding);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    for (const c of ['# header', '# inline', '# tail']) expect(result.text).toContain(c);
+    const parsed = parseYaml(result.text) as Record<string, unknown>;
+    expect(parsed).toEqual({ schema_version: 1, binding, brand_slug: 'x' });
+    // One binding key, not a duplicate appended after the old one.
+    expect(result.text.match(/^binding:/gm)).toHaveLength(1);
+  });
+
+  it('handles a flow-style top-level map, where appending a block would not read back', () => {
+    const raw = '# header\n{schema_version: 1, brand_slug: x}\n';
+    const original = parseYaml(raw) as Record<string, unknown>;
+    const result = addBindingToText(raw, original, binding);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.text).toContain('# header');
+    expect(parseYaml(result.text)).toEqual({ schema_version: 1, brand_slug: 'x', binding });
+  });
+
+  it('appends after a trailing comment with no final newline', () => {
+    const raw = 'schema_version: 1\n# last word';
+    const original = parseYaml(raw) as Record<string, unknown>;
+    const result = addBindingToText(raw, original, binding);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.text.startsWith(`${raw}\nbinding:\n`)).toBe(true);
+    expect(parseYaml(result.text)).toEqual({ schema_version: 1, binding });
   });
 });
 

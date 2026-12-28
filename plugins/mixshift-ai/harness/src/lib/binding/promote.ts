@@ -47,7 +47,8 @@
 
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { isDeepStrictEqual } from 'node:util';
+import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 import {
   type CoverageReport,
   type SideCoverage,
@@ -954,10 +955,23 @@ interface WriteBindingResult {
   detail: string;
 }
 
-/** Read a brand's context.yaml, merge in `binding`, validate the WHOLE
+/** Read a brand's context.yaml, add `binding` to it, validate the WHOLE
  *  resulting context (not just the binding block) against contextSchema,
  *  and only then write. Fails closed: an invalid binding or a merge that
- *  would make the context invalid writes nothing. */
+ *  would make the context invalid writes nothing.
+ *
+ *  The file is EDITED, never re-serialized (mx-ops#790). A mature context's
+ *  YAML comments carry the account's history and AM rulings, and a
+ *  parse-then-dump drops every one of them (177 comment lines on the reported
+ *  rebind). So when the file has no top-level `binding` key yet (every
+ *  caller's case: rebind and orphan recovery refuse a bound brand, and a
+ *  fresh bootstrap writes none), the new file is the original bytes, untouched,
+ *  followed by the binding block. Only when a `binding` key is already there
+ *  (an empty or invalid one, which resolveBinding reports as unbound) is the
+ *  key replaced in place through yaml's Document model, which keeps comments
+ *  and unknown keys. Either way the text about to be written is parsed back
+ *  and must equal the original document plus the binding, or nothing is
+ *  written. */
 async function writeBindingBlock(
   slug: string,
   binding: BindingBlock,
@@ -998,36 +1012,113 @@ async function writeBindingBlock(
       detail: `Could not read context.yaml for "${slug}": ${err instanceof Error ? err.message : String(err)}`,
     };
   }
-  const parsed: unknown = parseYaml(raw);
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(raw);
+  } catch (err) {
+    return {
+      ok: false,
+      detail: `context.yaml for "${slug}" did not parse (${err instanceof Error ? err.message : String(err)}); refusing to write a binding into it.`,
+    };
+  }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { ok: false, detail: `context.yaml for "${slug}" did not parse to an object; refusing to write a binding into it.` };
   }
+  const original = parsed as Record<string, unknown>;
 
-  const merged = { ...(parsed as Record<string, unknown>), binding: validatedBinding.data };
+  const merged = { ...original, binding: validatedBinding.data };
   const fullCheck = contextSchema.safeParse(merged);
   if (!fullCheck.success) {
     return { ok: false, detail: `Adding this binding would make "${slug}"'s context.yaml invalid: ${formatZodError(fullCheck.error)}` };
   }
 
-  // Write `merged` (the RAW parsed document plus the validated binding), NOT
-  // fullCheck.data. contextSchema is a stripping zod object, so its parsed
-  // output DELETES every key the current schema does not know about — and
-  // this file is then published to the org store by pushAfterWrite below.
-  // Writing the parsed output would silently destroy fields written by a
-  // NEWER plugin version (or added by hand) on the customer's real context,
-  // fleet-wide, breaking the forward-tolerance invariant every other shipped
-  // writer honors (design doc §2.2). Validation above is a GATE, not the
-  // serialization source.
-  await writeYamlAtomic(path, merged);
+  // The text to write is built from the ORIGINAL bytes plus the binding, not
+  // from fullCheck.data (contextSchema is a stripping zod object, so its
+  // output deletes every key the current schema does not know about, and
+  // this file is then published to the org store by pushAfterWrite below;
+  // design doc §2.2's forward tolerance) and not from a re-dump of the parsed
+  // document (which deletes every comment, mx-ops#790). Validation above is a
+  // GATE, not the serialization source.
+  const edited = addBindingToText(raw, original, validatedBinding.data);
+  if (!edited.ok) {
+    return { ok: false, detail: `Could not add the binding to "${slug}"'s context.yaml without changing the rest of it (${edited.reason}); nothing was written.` };
+  }
+
+  // Gate the bytes we are about to write, not only the in-memory merge: what
+  // reaches disk and the org store must itself be a valid context.
+  const writtenCheck = contextSchema.safeParse(parseYaml(edited.text));
+  if (!writtenCheck.success) {
+    return { ok: false, detail: `Adding this binding would make "${slug}"'s context.yaml invalid: ${formatZodError(writtenCheck.error)}` };
+  }
+
+  await writeTextAtomic(path, edited.text);
   await pushAfterWrite(slug, { dataDirOverride });
   return { ok: true, detail: 'binding written' };
 }
 
-async function writeYamlAtomic(path: string, obj: Record<string, unknown>): Promise<void> {
+type AddBindingResult = { ok: true; text: string } | { ok: false; reason: string };
+
+/**
+ * Return `raw` with a top-level `binding` block added, changing nothing else
+ * (mx-ops#790). Exported for its unit tests only.
+ *
+ * 1. No `binding` key yet: the original bytes, untouched (BOM, comments,
+ *    quoting, blank lines and all), then a line break if the file lacks a
+ *    final one, then the block. The file's own line ending (CRLF or LF) is
+ *    used for the added lines.
+ * 2. A `binding` key already present, or an append that does not read back
+ *    right (a flow-style or indented top-level map, a `...` document end):
+ *    replace or set the key through yaml's Document model, which keeps
+ *    comments and unknown keys, though it may re-space other lines.
+ *
+ * Each candidate must parse back to exactly the original document with
+ * `binding` set; one that does not is never returned.
+ */
+export function addBindingToText(
+  raw: string,
+  original: Record<string, unknown>,
+  binding: BindingBlock,
+): AddBindingResult {
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  let block = stringifyYaml({ binding }, { indent: 2, lineWidth: 0 });
+  if (eol === '\r\n') block = block.replace(/\r?\n/g, '\r\n');
+
+  // What the binding reads as once written, so the read-back compares like
+  // with like (a field the dumper leaves out is left out on both sides).
+  const expectedBinding = (parseYaml(block) as { binding: unknown }).binding;
+  const expected: Record<string, unknown> = { ...original, binding: expectedBinding };
+
+  const hasBindingKey = Object.prototype.hasOwnProperty.call(original, 'binding');
+  if (!hasBindingKey) {
+    const sep = raw.length === 0 || raw.endsWith('\n') ? '' : eol;
+    const appended = raw + sep + block;
+    if (readsBackAs(appended, expected)) return { ok: true, text: appended };
+  }
+
+  const doc = parseDocument(raw);
+  if (doc.errors.length > 0) {
+    return { ok: false, reason: doc.errors[0]?.message ?? 'the file has YAML errors' };
+  }
+  doc.set('binding', doc.createNode(expectedBinding));
+  let text = doc.toString({ indent: 2, lineWidth: 0 });
+  if (eol === '\r\n') text = text.replace(/\r?\n/g, '\r\n');
+  if (raw.startsWith('﻿') && !text.startsWith('﻿')) text = `﻿${text}`;
+  if (readsBackAs(text, expected)) return { ok: true, text };
+  return { ok: false, reason: 'the edited file did not read back as the original plus the binding' };
+}
+
+function readsBackAs(text: string, expected: Record<string, unknown>): boolean {
+  try {
+    return isDeepStrictEqual(parseYaml(text), expected);
+  } catch {
+    return false;
+  }
+}
+
+async function writeTextAtomic(path: string, text: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const yamlText = stringifyYaml(obj, { indent: 2, lineWidth: 0 });
   const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmpPath, yamlText, 'utf-8');
+  await writeFile(tmpPath, text, 'utf-8');
   await rename(tmpPath, path);
 }
 

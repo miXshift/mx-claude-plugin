@@ -1,0 +1,1 @@
+- **Promoting or re-binding a brand keeps the notes in its context file.** `brand promote --apply` now adds the sub-brand binding to the end of the brand's `context.yaml` and leaves every other line as it was, comments included. It used to rewrite the whole file and drop every comment, which in a mature brand context is where the history and account manager rulings live.
