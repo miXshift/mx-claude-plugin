@@ -365,12 +365,12 @@ export async function computeStatus(
 }
 
 // ---------------------------------------------------------------------------
-// Content validation (pull + migrate)
+// Content validation (pull, push, sync, migrate)
 // ---------------------------------------------------------------------------
 
 /**
  * Validate doc content before it touches the local cache (pull) or the org
- * store (migrate). context docs must be YAML AND pass the brand-context Zod
+ * store (push, sync, pushAfterWrite and migrate, all through pushOneDoc). context docs must be YAML AND pass the brand-context Zod
  * schema (with the legacy-tacos pre-normalization the loader applies);
  * brain/config must parse as YAML; narrative/corpus travel as-is.
  */
@@ -608,6 +608,22 @@ async function pushOneDoc(
   force: boolean,
 ): Promise<{ report: DocActionReportWithKind; stateEntry?: ContextSyncDocState }> {
   const local = pair.local!;
+  // mx-ops#791: validate BEFORE any PUT, on every path that publishes
+  // (push, push --force, sync, pushAfterWrite, migrate). An invalid doc
+  // never becomes the shared state teammates pull, and --force does not
+  // override this: force resolves revision conflicts, not bad content.
+  // The detail names the error class ("malformed YAML" or "schema
+  // violation") and where it is; the 'error' action makes the CLI exit 1.
+  const valid = validateDocContent(pair.docType, local.content);
+  if (!valid.ok) {
+    return {
+      report: reportFor(
+        pair,
+        'error',
+        `local file is invalid (${valid.detail}); not published, fix it and push again`,
+      ),
+    };
+  }
   const put = (base: number | undefined): Promise<PutDocResult> =>
     client.putDoc({
       brand_slug: brandSlug,

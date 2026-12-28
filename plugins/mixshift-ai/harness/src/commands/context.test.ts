@@ -144,6 +144,39 @@ describe('--force blast radius', () => {
 });
 
 // ---------------------------------------------------------------------------
+// An invalid context.yaml is refused, with a non-zero exit (mx-ops#791)
+// ---------------------------------------------------------------------------
+
+describe('push refuses an invalid context.yaml', () => {
+  it.each([[[]], [['--force']]])(
+    'push %j: nothing PUT, the error class printed, exit 1',
+    async (extra) => {
+      await writeFile(
+        join(tmpDataDir, 'clients', 'acme', 'context.yaml'),
+        'brand_slug: acme\nbrand_name: [unclosed\n  - ]: nope: {{\n',
+        'utf8',
+      );
+      const putDoc = vi.fn(async () => ({ ok: true as const, status: 'created' as const, revision: 1 }));
+      vi.mocked(createContextSyncClient).mockReturnValue({
+        ...fakeClient([{ brand_slug: 'acme', docs: [] }]),
+        putDoc,
+      });
+      const stdout: string[] = [];
+      vi.mocked(process.stdout.write).mockImplementation((chunk: unknown): boolean => {
+        stdout.push(String(chunk));
+        return true;
+      });
+
+      await runContext('push', '--brand', 'acme', ...extra, '--data-dir', tmpDataDir);
+
+      expect(putDoc).not.toHaveBeenCalled();
+      expect(stdout.join('')).toContain('malformed YAML');
+      expect(process.exitCode).toBe(1);
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
 // Unknown --brand is an error, not a no-op (m3)
 // ---------------------------------------------------------------------------
 
