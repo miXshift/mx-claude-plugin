@@ -43,12 +43,40 @@ vi.mock('../lib/telemetry/index.js', async (importOriginal) => {
 const BRAND = 'acme-goods';
 const ACTOR = 'am@agency.example';
 
+/**
+ * The required brand-context fields, the same in every revision, so each
+ * revision is a context.yaml that validates (mx-ops#791: push refuses one
+ * that does not). Identical lines in every revision leave the diffs below
+ * unchanged.
+ */
+const VALID_BASE = [
+  'schema_version: 1',
+  'brand_slug: acme-goods',
+  'brand_name: Acme Goods',
+  'last_updated: "2026-07-01"',
+  'accounts:',
+  '  - seller_id: 1',
+  '    seller_name: Acme Goods',
+  '    account_type: SC',
+  '    status: active',
+  '    role: primary',
+  'sources:',
+  '  ad_metrics: sp_campaigns_metric',
+  '  ops_revenue: mws_orders',
+  '  ops_revenue_field: revenue',
+  '  ops_units_field: units',
+  '  ops_date_field: date',
+  'management:',
+  '  primary_metric: ACOS',
+  '  acos_target_pct: 25',
+  '  attribution_window_days: 14',
+];
+
 /** Three revisions of context.yaml: a script overwrote the status markers in revision 3. */
 const REV_CONTENT: Record<number, string> = {
-  1: 'schema_version: 1\nbrand_slug: acme-goods\n',
+  1: [...VALID_BASE, ''].join('\n'),
   2: [
-    'schema_version: 1',
-    'brand_slug: acme-goods',
+    ...VALID_BASE,
     'daily_settlement_curve:',
     '  by_campaign_type:',
     '    sp: { status: settled }',
@@ -57,8 +85,7 @@ const REV_CONTENT: Record<number, string> = {
     '',
   ].join('\n'),
   3: [
-    'schema_version: 1',
-    'brand_slug: acme-goods',
+    ...VALID_BASE,
     'daily_settlement_curve:',
     '  by_campaign_type:',
     '    sp: { status: null }',
