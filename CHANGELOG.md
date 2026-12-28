@@ -12,8 +12,9 @@ starts at 0.5.39; earlier versions predate the changelog.
   Brands and Sponsored Display campaigns into it. It can also tell you how much of each cap is used.
   Every change is previewed first and needs your yes, and Claude tells you that reaching the cap
   stops every campaign in the portfolio. MixShift can move a campaign to another portfolio later, but
-  cannot take it out of every portfolio. These changes are new and not yet
-  proven on a live account, so Claude reads the result back and compares it before saying it is set.
+  cannot take it out of every portfolio. Updated December 28: setting a
+  monthly cap, removing a cap and moving campaigns have now worked on a live account; a date-range cap
+  and creating a portfolio have not been tried live yet. Claude reads the result back and compares it before saying it is set.
 
 - **Ask whether a DSP order will deliver before you launch it.** Claude can read the delivery
   forecast Amazon makes for an order: what it can spend, expected reach and impressions, eCPM and how
@@ -104,19 +105,18 @@ starts at 0.5.39; earlier versions predate the changelog.
 
 ### Added
 
-- **Per-ASIN traffic is now complete back to January 1, 2026.** The SKU-level
+- **Per-ASIN traffic now covers days without orders.** The SKU-level
   Sales and Traffic report from Amazon lists an ASIN only on days it had an order,
   so days with sessions but no orders were missing from per-ASIN traffic in
   MixShift data, while account totals always had them. Since December 9 the daily
   pull adds those days from the child-ASIN report as rows with a blank SKU and
-  zero units, about two days after each day. As of December 21 the one-time fill
-  back to January 1, 2026 is complete for accounts that sell in one marketplace;
-  for accounts that sell in several marketplaces under one Amazon seller account it
-  reached the first marketplace, and the remaining marketplaces fill by December 24.
+  zero units, about two days after each day. A one-time fill is adding
+  those days back to January 1, 2026. Updated December 28: this note first said the fill was
+  complete. It is still running, and some accounts are missing some days until it finishes.
   Where days were added, past per-ASIN sessions and page views rose, and rates built on them, such
   as unit session percentage and conversion, went down, because those days carry
   traffic but no orders. Rows for a real SKU and account totals did not change.
-  Claude now reads per-ASIN conversion over every day with traffic from January 1,
+  Claude now reads per-ASIN conversion over the days loaded from January 1,
   2026, and still takes account sessions and conversion from the account totals.
 
 - **Sessions can now add one fact to a brand's context without rewriting it.** When a

@@ -20,7 +20,8 @@
 -- (blank Sku, normally 0 units) for each product-day with traffic and no
 -- orders, landing about two days after the day itself, so a window on
 -- or after that date that ends two days back has the product's sessions on
--- every day with traffic; the latest day or two are selling days only. A
+-- every day with traffic, once the one-time fill has finished (still
+-- running as of 2026-12-28); the latest day or two are selling days only. A
 -- prior window before 2026-01-01 against a test window after it does not
 -- compare like sessions. From 2026-01-01 the query can also return ASINs
 -- with 0 units in both windows (traffic only): drop them before any
