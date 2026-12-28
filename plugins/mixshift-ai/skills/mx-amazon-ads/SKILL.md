@@ -16,7 +16,7 @@ description: >
   Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.2.15"
+  version: "0.2.16"
   author: "MixShift"
 trigger_phrases:
   - live campaign state
@@ -752,8 +752,9 @@ when it is reached.
 - **Budget:** `MONTHLY_RECURRING` caps each calendar month; `DATE_RANGE` caps
   the spend between two dates and needs `startDate` and `endDate` (`YYYY-MM-DD`). On
   `MONTHLY_RECURRING`, an `endDate` stops the cap. Send the whole `budget` object on an update, with
-  the currency of the profile. To remove a cap, send policy `NO_CAP` as the
-  operation's notes show.
+  the currency of the profile. To remove a cap, send policy `NO_CAP` with
+  `amount`, `startDate` and `endDate` all `null`, plus `currencyCode`. Amazon refuses
+  the change without the nulls, and the preview does not catch it.
 - **Say what a cap does before the user confirms:** when it is reached, Amazon
   stops **every** campaign in the portfolio until the next month or the end of
   the range. Check what its
@@ -774,8 +775,7 @@ when it is reached.
 - **Unspent budget sharing** between the campaigns (`budgetControls`) changes how
   they spend: set it only when the user asks.
 - Amazon has no paused or archived portfolio. To stop spend, pause the campaigns.
-- These writes are new and not yet proven on a live account through MixShift:
-  after a commit, read it back (`portfolios.list`, and the campaign list for a
+- After a commit, read it back (`portfolios.list`, and the campaign list for a
   move) and compare before saying it is set.
 
 ```jsonc
