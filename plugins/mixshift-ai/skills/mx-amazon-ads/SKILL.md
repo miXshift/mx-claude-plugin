@@ -16,7 +16,7 @@ description: >
   Does not require
   brand setup, only that the user has signed in (`mixshift auth login`).
 metadata:
-  version: "0.2.16"
+  version: "0.2.17"
   author: "MixShift"
 trigger_phrases:
   - live campaign state
@@ -792,7 +792,7 @@ when it is reached.
   theme targets, see below).
 - Creation: `sb.create_campaigns`, `sb.create_ad_groups`, `sb.create_keywords`,
   `sb.create_negative_keywords`, `sb.create_targets`, `sb.create_negative_targets`,
-  plus the four ad-creation operations below.
+  plus the ad-creation operations below.
 
 **Creating an SB ad: pick the operation that matches the ad TYPE.** There is no
 single "create ad" call. Amazon gives each Sponsored Brands ad type its own
@@ -803,7 +803,9 @@ type's fields to another is the most common validation failure:
 | --- | --- | --- | --- |
 | `sb.create_brand_video_ads` | brand video | `asins`, `videoAssetIds`, brand logo, `headline` | Store |
 | `sb.create_video_ads` | video | `asins`, `videoAssetIds` only | product detail page |
-| `sb.create_product_collection_ads` | product collection | at least 3 `asins`, brand logo, `headline` of at most 32 characters, no custom images | Store, or a product list that needs no Store (never the detail page) |
+| `sb.create_manual_collection_ads` | manual collection | 3 to 10 `asins`, `brandName`, optional `title` of at most 32 characters, optional brand logo, no custom images | product list, or Store (inside `creative`) |
+| `sb.create_auto_collection_ads` | automatic collection | `brandName`, optional brand logo and `asinExclusions`; Amazon picks the products and writes the title | made by Amazon |
+| `sb.create_product_collection_ads` (deprecated) | product collection | exactly 3 `asins`, brand logo, `headline` of at most 32 characters, no custom images | Store, or a product list that needs no Store (never the detail page) |
 | `sb.create_store_spotlight_ads` | store spotlight | brand logo, `headline`, `subpages` (no top-level `asins`) | Store |
 
 What decides whether the commit succeeds:
@@ -822,33 +824,52 @@ What decides whether the commit succeeds:
   `mixshift ads upload-image`; see "Adding a new image" there.
   `sb.list_ads` shows the assets already attached to an existing ad, which is
   useful for reusing a creative.
-- **Product collection ads are created as Manual Collection ads.** Since
-  August 2026 Amazon turns every product collection create into a Manual
-  Collection ad (`sb.list_ads` lists it as `MANUAL_COLLECTION`). It needs at
-  least 3 ASINs in the creative and a `headline` of at most 32 characters.
-  Leave custom images out: Amazon accepts `customImages` (or
-  `customImageAssetId`) on this create, answers success, and drops the image
-  without saying so. Tell the user a custom image cannot be added to this ad
-  type through the API. Ads created before August 2026 may still show
-  `customImageAssetId` and `customImageCrop` on a read.
-- **A product collection ad lands on a Store or on a product list.** Send
-  `"landingPage": { "pageType": "STORE", "url": "<Store page url>" }`, or
-  `"landingPage": { "pageType": "PRODUCT_LIST", "asins": [<the ad's ASINs, at least 3>] }`
-  with no `url`, which needs no Store. `DETAIL_PAGE` is refused on this ad
-  type.
+- **For a collection ad, use the manual or automatic collection operation.**
+  Amazon is retiring product collection: its documentation says
+  `sb.create_product_collection_ads` stops working in January 2027. Until then
+  that operation takes exactly 3 ASINs and creates a manual collection ad, but
+  Amazon refuses it in an ad group that already holds one.
+- **A manual collection body differs from the old one.** `landingPage` goes
+  inside `creative`, the headline is called `title` (leave it out and Amazon
+  writes one), and a product list landing page is just
+  `{ "pageType": "PRODUCT_LIST" }`. A Store page is
+  `{ "pageType": "STORE", "url": "<Store page url>" }`. Tell the user custom
+  images are not supported on collection ads.
+- **An automatic collection takes keyword targets only,** and an ad group holds
+  one such ad.
+- **One ad type per ad group.** Amazon refuses an ad whose type differs from
+  the ads already in its ad group. The dry run reads the ad group and answers a
+  `warnings` line; use the operation it names, or a new ad group.
+- **To change a collection ad's products, title, logo or landing page,** use
+  `sb.create_manual_collection_creatives` or
+  `sb.create_auto_collection_creatives`. Each call replaces the whole creative
+  and goes through Amazon moderation, so read the ad with `sb.list_ads` first,
+  carry over every field, and move `landingPage` inside `creative`. That read
+  may not show an automatic collection's excluded products, and leaving them
+  out may drop them, so ask the user for the full list first. Ads that
+  list as `PRODUCT_COLLECTION` still use `sb.create_product_collection_creative`.
+
+```jsonc
+// sb.create_manual_collection_ads
+{ "ads": [ { "name": "Best sellers", "state": "PAUSED", "adGroupId": "456",
+    "creative": { "brandName": "Summit", "title": "Our best sellers",
+      "asins": ["B0XXXXXXX1", "B0XXXXXXX2", "B0XXXXXXX3", "B0XXXXXXX4"],
+      "landingPage": { "pageType": "PRODUCT_LIST" } } } ] }
+```
+
 - **Store landing pages gate the ASINs.** For an ad whose landing page is a
   Store, every advertised ASIN has to appear on that Store page or Amazon
   rejects the ad. Check the Store page before committing. A product list
   landing page has no Store to check.
 
-**What a dry run checks, and what it does not.** The preview never reaches
-Amazon, so asset ids and the Store ASIN rule are not tested until you commit.
+**What a dry run checks, and what it does not.** The preview never sends
+the change to Amazon, so asset ids and the Store ASIN rule are not tested until you commit.
 It does refuse, before anything is sent, a missing required field (such as the
 `adGroupId` on an SB keyword or target update; `mixshift ads operations`
-reports those fields per operation) and, on `sb.create_product_collection_ads`,
-the four things Amazon is known to refuse or silently drop there: fewer than 3
-ASINs, a headline over 32 characters, a `DETAIL_PAGE` landing page, and a
-custom image. Those come back as `invalid_request` naming the field and the
+reports those fields per operation) and, on the collection operations, what
+Amazon is known to refuse or silently drop: too few or too many ASINs, a title
+or headline over 32 characters, a `DETAIL_PAGE` landing page, and a custom
+image. Those come back as `invalid_request` naming the field and the
 fix, on the dry run as well as the commit. Amazon validates per item, so
 commit a single ad first, read the per-item error results, and send the rest
 of the batch only once one has gone through.

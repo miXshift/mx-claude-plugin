@@ -1,0 +1,1 @@
+- **Sponsored Brands collection ads can be created and changed from Claude.** Build a manual collection with 3 to 10 products and your own title, or an automatic collection where Amazon picks the products. The preview now warns when an ad group already holds another type of ad. The older product collection ads are being retired by Amazon, so Claude uses the new format.
