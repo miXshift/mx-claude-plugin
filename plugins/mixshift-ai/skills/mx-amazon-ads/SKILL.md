@@ -840,14 +840,17 @@ What decides whether the commit succeeds:
 - **One ad type per ad group.** Amazon refuses an ad whose type differs from
   the ads already in its ad group. The dry run reads the ad group and answers a
   `warnings` line; use the operation it names, or a new ad group.
-- **To change a collection ad's products, title, logo or landing page,** use
-  `sb.create_manual_collection_creatives` or
-  `sb.create_auto_collection_creatives`. Each call replaces the whole creative
-  and goes through Amazon moderation, so read the ad with `sb.list_ads` first,
-  carry over every field, and move `landingPage` inside `creative`. That read
-  may not show an automatic collection's excluded products, and leaving them
-  out may drop them, so ask the user for the full list first. Ads that
-  list as `PRODUCT_COLLECTION` still use `sb.create_product_collection_creative`.
+- **To change a collection ad,** submit a new creative version. Each call
+  replaces the whole creative and goes through Amazon moderation, so read the
+  ad with `sb.list_ads` first and carry over every field.
+  - Manual (`sb.create_manual_collection_creatives`): products, title, logo or
+    landing page. The read shows `landingPage` beside the creative; move it
+    inside `creative`.
+  - Automatic (`sb.create_auto_collection_creatives`): brand name, logo and
+    excluded products only. The read may not show the excluded products, and
+    leaving them out may drop them, so ask the user for the full list first.
+  - Ads that list as `PRODUCT_COLLECTION` still use
+    `sb.create_product_collection_creative`.
 
 ```jsonc
 // sb.create_manual_collection_ads
@@ -866,7 +869,7 @@ What decides whether the commit succeeds:
 the change to Amazon, so asset ids and the Store ASIN rule are not tested until you commit.
 It does refuse, before anything is sent, a missing required field (such as the
 `adGroupId` on an SB keyword or target update; `mixshift ads operations`
-reports those fields per operation) and, on the collection operations, what
+reports those fields per operation) and, on the collection ad creates, what
 Amazon is known to refuse or silently drop: too few or too many ASINs, a title
 or headline over 32 characters, a `DETAIL_PAGE` landing page, and a custom
 image. Those come back as `invalid_request` naming the field and the
