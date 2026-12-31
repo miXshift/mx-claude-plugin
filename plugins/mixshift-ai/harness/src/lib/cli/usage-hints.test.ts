@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { Command } from 'commander';
 
-import { COMMAND_ALIASES, OPTION_HINTS, commandExists, usageHint } from './usage-hints.js';
+import { COMMAND_ALIASES, ARGUMENT_HINTS, OPTION_HINTS, commandExists, usageHint } from './usage-hints.js';
 import { registerDataCommands } from '../../commands/data.js';
 import { registerAmazonCommands } from '../../commands/amazon.js';
 import { registerAdsCommands } from '../../commands/ads.js';
@@ -148,6 +148,21 @@ describe('usageHint', () => {
     const h = unknownCmd(['data', 'B0SYNTH001']);
     expect(h?.text).not.toContain('B0SYNTH001');
     expect(h?.text).toContain('list-tables');
+  });
+
+  it.each([[['amazon', 'report', 'poll', '--json']], [['--json', 'amazon', 'report', 'poll']], [['amazon', 'report', 'get', '--out', 'r.json']]])(
+    'a report read with no run id says to stop and fix the start: %j',
+    (argv) => {
+      const h = usageHint('commander.missingArgument', "missing required argument 'runId'", argv, program);
+      expect(h?.id).toBe('amazon_report_no_run_id');
+      expect(h?.text).toContain('do not retry');
+      expect(h?.text).toContain('"run_id"');
+    },
+  );
+
+  it('every argument hint names a real command; other missing arguments get no hint', () => {
+    for (const path of Object.keys(ARGUMENT_HINTS)) expect(commandExists(program, path), path).toBe(true);
+    expect(usageHint('commander.missingArgument', "missing required argument 'table'", ['data', 'describe'], program)).toBeUndefined();
   });
 
   it('a leaf command given extra operands is not an unknown command', () => {
