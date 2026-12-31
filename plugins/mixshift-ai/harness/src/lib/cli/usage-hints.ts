@@ -121,6 +121,22 @@ export const OPTION_HINTS: Record<string, Record<string, UsageHint>> = {
   },
 };
 
+/**
+ * A required argument left out, keyed by the resolved command path. The usual cause for a report is a script whose run id
+ * variable came back empty, then polled in a loop (mx-ops#782: 60 calls in 4 minutes), so the text says to stop.
+ */
+const NO_RUN_ID: UsageHint = {
+  id: 'amazon_report_no_run_id',
+  text:
+    'No run id was given, so there is nothing to check: do not retry this command. In a script this means the variable is empty: ' +
+    '`mixshift --json amazon report start` either failed (its output says why) or its run id was read from the wrong field. ' +
+    'On success it prints `"status": "ok"` and `"run_id"`. Fix the start, then poll with that id.',
+};
+export const ARGUMENT_HINTS: Record<string, UsageHint> = {
+  'amazon report poll': NO_RUN_ID,
+  'amazon report get': NO_RUN_ID,
+};
+
 /** Options that take a value at the root, so the walk skips their operand. */
 const ROOT_VALUE_OPTIONS = new Set(['--data-dir', '--surface']);
 
@@ -194,6 +210,8 @@ export function usageHint(
     if (!flag) return undefined;
     return OPTION_HINTS[r.path.join(' ')]?.[flag];
   }
+
+  if (code === 'commander.missingArgument') return ARGUMENT_HINTS[r.path.join(' ')];
 
   if (code === 'commander.unknownCommand' && r.unknown !== undefined) {
     const key = r.path.length ? `${r.path.join(' ')} ${r.unknown}` : r.unknown;
