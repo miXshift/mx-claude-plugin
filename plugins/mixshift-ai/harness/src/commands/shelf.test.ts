@@ -496,6 +496,12 @@ Heads-up: ${warning.message}
     expect(fromOffers).toContain('rating: 4.4 (2500 reviews)');
     expect(fromOffers).toContain('Images were not read.');
     expect(fromOffers).not.toMatch(/images: 0|bought in past month/);
+    expect(fromOffers).toContain('Buy Box: not read');
+    expect(renderProduct({ ...page, taken_from: 'offers', buybox: ANSWER.data })).toMatch(/- Buy Box: (?!not read)/);
+    expect(renderProduct(page)).not.toContain('not read');
+    const noPrice = renderBuybox({ ...ANSWER.data, in_stock: false, price: null, taken_from: 'offers', note: 'From the offers list.' });
+    expect(noPrice).toContain('From the offers list.');
+    expect(noPrice).not.toContain('no featured offer');
     expect(renderProduct({ ...page, taken_from: 'offers' })).toContain('not checked');
     expect(renderProduct(page)).toContain('images: 0');
     expect(renderBuybox({ ...ANSWER.data, taken_from: 'offers', note: 'From the offers list.' })).toContain('From the offers list.');

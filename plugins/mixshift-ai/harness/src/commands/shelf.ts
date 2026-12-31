@@ -370,7 +370,7 @@ export function renderAnswer(kind: DataKind, a: ShelfAnswer<unknown>): string {
 }
 
 export function renderBuybox(b: ShelfBuybox): string {
-  if (!b.in_stock && b.price === null) return `_(no Buy Box: the listing shows no featured offer at this location${b.delivery_to ? `, ${b.delivery_to}` : ''})_`;
+  if (!b.in_stock && b.price === null && !b.taken_from) return `_(no Buy Box: the listing shows no featured offer at this location${b.delivery_to ? `, ${b.delivery_to}` : ''})_`;
   return [
     '| field | value |',
     '|---|---|',
@@ -549,6 +549,7 @@ export function renderProduct(p: ShelfProduct): string {
   if (p.buybox) L.push(`- Buy Box: ${cell(p.buybox.sold_by)} at ${cell(p.buybox.currency)}${money(p.buybox.price)}, in stock ${yes(p.buybox.in_stock)}, fastest ${cell(p.buybox.fastest_delivery)} (${days(p.buybox.promise_days_fastest)})`);
   // An answer from the offers lookup never read the page, so "images: 0" would state something nobody checked.
   if (p.taken_from) {
+    if (!p.buybox) L.push('- Buy Box: not read');
     L.push('', `_${p.note ?? 'The product page could not be read, so this comes from the offers list; the other fields were not checked.'}_`);
     return L.join('\n');
   }

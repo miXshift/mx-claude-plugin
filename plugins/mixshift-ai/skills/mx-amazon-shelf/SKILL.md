@@ -461,7 +461,7 @@ rating and review count, "bought in past month", the badge, the Buy Box block,
 "customers say". Beta: say so when a field is missing rather than inferring it.
 
 **`rating: 0` with `reviews: 0`, or both null, is not proof of "no reviews".** It usually means the
-page read missed the review count. Run `shelf offers <asin>` for the same ASIN (counts 1)
+page read missed the review count. Unless `data.taken_from` is `offers` (below), run `shelf offers <asin>` for the same ASIN (counts 1)
 and use its `product.rating` and `product.reviews`. If that has no count either, say
 the review count could not be confirmed, ask the user to check the product page, and never use
 the zero or the null in a decision, such as which products need a Review Requests
@@ -469,7 +469,9 @@ budget, until they have. A new product can truly have none.
 
 **`data.taken_from: "offers"` means the page itself could not be read.** This is common for products
 without variations. Only the title, rating, review count and Buy Box block were looked up, and any of
-those can still be null; `data.note` says what was not read. The title can have the item highlights
+those can still be null; `data.note` says what was not read. A null Buy Box block here means none was read,
+not that the listing has no Buy Box. A `shelf buybox` answer can carry the same label: its currency, stock,
+Prime and delivery location were not read. The title can have the item highlights
 joined onto it after a " | ", so do not judge the length or wording of the listing title from it. Tell the user the answer came from the
 offers list. The empty bullets, details, images, ranks and badge were not checked, so never call them
 missing from the listing, and do not record a `listing_issue` for them. Do not run `shelf offers` again
@@ -630,7 +632,7 @@ and a delete that went through answers `not_found`.
 | `shelf_not_enabled` | 6 | The organization is not on the shelf beta. Ask MixShift to turn it on. |
 | `shelf_not_enrolled` | 6 | The account has no organization set up yet. Ask MixShift to enroll it. |
 | `tracking_unavailable` | 6 | `shelf tracking` only: the MixShift service does not offer rank tracking yet (its tracking routes answer "no such shelf endpoint"). Say so; offer the MixShift request ("Tracking keywords over time"). |
-| `not_found` | 7 | On `shelf product` and `shelf buybox`: that page could not be read at this location. It does not mean the ASIN does not exist, so say that, and try `shelf offers <asin>` if this did not already come from it. On `shelf tracking`: no tracking set with that id. Run `shelf tracking list`. |
+| `not_found` | 7 | On `shelf product` and `shelf buybox`: it could not be read at this location, and the offers list did not answer for it either. Not charged. It does not mean the ASIN does not exist; try again later. On `shelf offers` and `shelf seller`: no such ASIN or seller on this marketplace. On `shelf tracking`: no tracking set with that id. Run `shelf tracking list`. |
 | `throttled` | 8 | Shelf data is busy. Wait `retry_after_ms`, then retry. |
 | `shelf_allowance_exhausted` | 10 | The month's included requests are used; carries `period`, `allowance`, `used`, `resets_at` and `request_more`. Say when it resets and offer to ask for more ("Requesting more" above). |
 | `tracking_over_allowance` | 10 | `shelf tracking` only: the change would take the projected monthly use past the allowance, so nothing changed; carries `projected_calls_per_month`, `allowance` and `request_more`. Give both numbers and the options ("Manage what's tracked"). |
