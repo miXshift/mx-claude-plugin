@@ -6,5 +6,4 @@
   you confirm them. When customers describe the product in public with the same phrase, search term negation
   sends the term to review instead of suggesting to negate it, and the relevance check calls it borderline.
   The monthly report can describe the brand with claims that name their source. Your brand context still
-  wins wherever the two disagree. Teammates see your corrections only when both the MixShift service and
-  their plugin support sharing research; until then they stay on your computer.
+  wins wherever the two disagree.

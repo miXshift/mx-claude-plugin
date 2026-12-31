@@ -391,10 +391,18 @@ function evidenceChips(evidence: unknown): Array<{ label: string; href?: string 
   });
 }
 
+/** Only the title was wrong: the claim, its rating and its sources still stand. */
+function isTitleOnlyCorrection(p: Record<string, unknown>): boolean {
+  if (!correctedTitle(p.correction)) return false;
+  const claim = correctedClaim(p.correction);
+  const prior = researchText(asRecord(p.correction)?.prior_claim);
+  return !claim || (claim === researchText(p.summary) && (!prior || prior === claim));
+}
+
 /** One proof card, or null when the entry holds nothing to show. */
 function proofCard(point: unknown): ProofCardOptions | null {
   const p = asRecord(point) ?? { summary: point };
-  const corrected = isCorrected(p.correction);
+  const claimReplaced = isCorrected(p.correction) && !isTitleOnlyCorrection(p);
   const title = correctedTitle(p.correction) ?? researchText(p.title);
   const body = correctedClaim(p.correction) ?? researchText(p.summary);
   if (!title && !body) return null;
@@ -403,10 +411,10 @@ function proofCard(point: unknown): ProofCardOptions | null {
     : 'unrated';
   return {
     title: title ?? 'Untitled finding',
-    status: corrected ? 'corrected' : status,
+    status: claimReplaced ? 'corrected' : status,
     body: escapeHtml(body ?? 'No detail recorded.') + researchNotes(p),
     // The listed sources backed the claim that was replaced, not this one.
-    sources: corrected ? [] : evidenceChips(p.evidence),
+    sources: claimReplaced ? [] : evidenceChips(p.evidence),
   };
 }
 

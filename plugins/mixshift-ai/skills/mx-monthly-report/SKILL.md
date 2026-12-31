@@ -39,7 +39,7 @@ Read these files:
 
 **Using public research.** When `brand-intelligence.yaml` exists:
 - If the file cannot be read, or a part of it has an unexpected shape, ignore that part and continue as if it were absent; never stop for it.
-- Use only `proof_points[]` with `status: strong` or with a `correction`. Where there is a `correction`, use `correction.claim`, never the claim it replaced. Leave out an entry whose `disagreement` has no `decision`, and tell the person why in chat.
+- Use only `proof_points[]` with `status: strong` or with a `correction`. Where there is a `correction`, use `correction.claim`, never the claim it replaced. A correction that changed only the title (no `prior_claim`) does not count here: that entry still needs `status: strong` and cites its `evidence`. Leave out an entry whose `disagreement` has no `decision`, and tell the person why in chat.
 - Use only facts about the brand whose evidence is a public source. Leave out any entry that rests on account reports, search terms or performance, corrected or not, whatever its status says.
 - Every research claim in the report cites its source beside it (the entry's `evidence`). A corrected claim cites the correction instead, because the original source may still say the old thing: "corrected by the account team, 2026-11-10". Write "confirmed by the brand" only when the correction has `confirmed_by_brand: true`. In a client report, do not print a person's name.
 - Research never supplies a number, a target or a forecast, and it never explains a result. It says who the brand is, not why sales moved.

@@ -622,6 +622,36 @@ describe('brand-context render — public research', () => {
     expect(html).not.toContain('Official site');
   });
 
+  it.each([
+    ['the claim repeats the summary', { claim: point.summary }],
+    ['the claim is missing', {}],
+  ])('a title-only correction keeps the rating and the sources: %s', (_name, claim) => {
+    const html = summary({
+      proof_points: [
+        {
+          ...point,
+          title: 'Old heading',
+          correction: { ...claim, title: 'New heading', prior_title: 'Old heading', by: 'Jordan' },
+        },
+      ],
+    });
+    expect(html).toContain('New heading');
+    expect(html).not.toContain('Old heading');
+    expect(html).toContain('Strong');
+    expect(html).toContain('Official site');
+    expect(html).toContain('<b>Corrected</b> by Jordan');
+  });
+
+  it('a claim corrected together with its title loses the rating, even when the summary was updated', () => {
+    const html = summary({
+      proof_points: [
+        { ...point, summary: correction.claim, correction: { ...correction, title: 'New heading' } },
+      ],
+    });
+    expect(html).not.toContain('Strong');
+    expect(html).not.toContain('Official site');
+  });
+
   it('an uncorrected point keeps its rating and its sources', () => {
     const html = summary({ proof_points: [point] });
     expect(html).toContain('Strong');
