@@ -879,23 +879,23 @@ describe('applyPromotionDecision — promote_label (real filesystem writes)', ()
   });
 
   describe('ACoS target of the new sub-brand (mx-ops#904)', () => {
-    async function promoteWithParent(target: string | null, warehouse: number | null) {
-      const [seller] = (await discoverSellers()) as unknown as Array<Record<string, unknown>>;
-      mockedDiscoverSellers.mockResolvedValue([{ ...seller, acos_target: warehouse }]);
-      const plan = planWithForagerItem();
-      if (target !== null) {
-        await mkdir(join(clientsDir, 'acme'), { recursive: true });
+    type Brand = { slug: string; target: string; status?: string; bound?: boolean };
+
+    async function writeBrands(brands: Brand[]) {
+      if (brands.length > 0) await writeIndex(brands.map((b) => ({ slug: b.slug, display_name: b.slug, sellerIds: [1] })));
+      for (const b of brands) {
+        await mkdir(join(clientsDir, b.slug), { recursive: true });
         await writeFile(
-          join(clientsDir, 'acme', 'context.yaml'),
+          join(clientsDir, b.slug, 'context.yaml'),
           `schema_version: 1
-brand_slug: acme
-brand_name: Acme
+brand_slug: ${b.slug}
+brand_name: ${b.slug}
 last_updated: 2026-08-01
 accounts:
   - seller_id: 1
     seller_name: Acme Agency
     account_type: SC
-    status: active
+    status: ${b.status ?? 'active'}
     role: primary
 sources:
   ad_metrics: campaignmetric
@@ -906,10 +906,14 @@ sources:
 management:
   primary_metric: ACOS
   attribution_window_days: 14
-${target}`,
+${b.target}`,
         );
-        plan.old_brand = { slug: 'acme' } as PromotionPlan['old_brand'];
       }
+    }
+
+    async function promote(warehouse: number | null, plan = planWithForagerItem()) {
+      const [seller] = (await discoverSellers()) as unknown as Array<Record<string, unknown>>;
+      mockedDiscoverSellers.mockResolvedValue([{ ...seller, acos_target: warehouse }]);
       const result = await applyPromotionDecision(plan, { action: 'promote_label', label: 'Forager Pantry' }, opts);
       expect(result.status).toBe('ok');
       const raw = await readFile(join(clientsDir, 'forager-pantry', 'context.yaml'), 'utf-8');
@@ -917,26 +921,48 @@ ${target}`,
       return { pct: management.acos_target_pct, source: management.acos_target_source, detail: result.detail };
     }
 
-    it("starts on the parent's confirmed target, not the warehouse's, and says so", async () => {
-      const r = await promoteWithParent('  acos_target_pct: 20\n  acos_target_source: user\n', 28);
+    const set = (pct: number, source?: string) =>
+      `  acos_target_pct: ${pct}\n${source ? `  acos_target_source: ${source}\n` : ''}`;
+
+    it("starts on the old brand's confirmed target, not the warehouse's, and says so", async () => {
+      await writeBrands([{ slug: 'acme', target: set(20, 'user') }]);
+      const r = await promote(28);
       expect(r).toMatchObject({ pct: 20, source: 'user' });
-      expect(r.detail).toContain('starts at 20%, taken from "acme"');
+      expect(r.detail).toContain('starts at 20%, taken from "acme".');
     });
 
-    it('a parent target from before provenance existed is kept and stays unmarked', async () => {
-      expect(await promoteWithParent('  acos_target_pct: 20\n', 28)).toMatchObject({ pct: 20, source: undefined });
+    it('still finds it after the old brand was re-bound as another sub-brand', async () => {
+      await writeBrands([{ slug: 'acme', target: set(20, 'user') }]);
+      const plan = planWithForagerItem();
+      plan.items.push({ ...plan.items[0]!, label: 'Acme Core', proposed_slug: 'acme-core' });
+      const rebound = await applyPromotionDecision(
+        { ...plan, old_brand: { slug: 'acme' } as PromotionPlan['old_brand'] },
+        { action: 'rebind_old_brand', label: 'Acme Core' },
+        opts,
+      );
+      expect(rebound.status).toBe('ok');
+      expect(await promote(28)).toMatchObject({ pct: 20, source: 'user' });
     });
 
-    it.each(['default', 'warehouse'])('a parent target nobody chose (%s) leaves the warehouse value in charge', async (source) => {
-      const r = await promoteWithParent(`  acos_target_pct: 20\n  acos_target_source: ${source}\n`, 28);
+    it('a target from before provenance existed is used, stays unmarked, and asks for a check', async () => {
+      await writeBrands([{ slug: 'acme', target: set(20) }]);
+      const r = await promote(28);
+      expect(r).toMatchObject({ pct: 20, source: undefined });
+      expect(r.detail).toContain('confirm it');
+    });
+
+    it.each<[string, Brand[]]>([
+      ['a placeholder', [{ slug: 'acme', target: set(20, 'default') }]],
+      ['a warehouse number', [{ slug: 'acme', target: set(20, 'warehouse') }]],
+      ['a retired brand', [{ slug: 'acme', target: set(20, 'user'), status: 'retired' }]],
+      ['a brand that cannot be read', [{ slug: 'acme', target: '  acos_target_pct: nope\n' }]],
+      ['two brands that disagree', [{ slug: 'acme', target: set(20, 'user') }, { slug: 'other', target: set(35, 'user') }]],
+      ['no other brand', []],
+    ])('%s leaves the warehouse value in charge', async (_name, brands) => {
+      await writeBrands(brands);
+      const r = await promote(28);
       expect(r).toMatchObject({ pct: 28, source: 'warehouse' });
       expect(r.detail).not.toContain('taken from');
-    });
-
-    it('without a parent, or with one that cannot be read, nothing changes', async () => {
-      expect(await promoteWithParent(null, 28)).toMatchObject({ pct: 28, source: 'warehouse' });
-      await rm(join(clientsDir, 'forager-pantry'), { recursive: true });
-      expect(await promoteWithParent('  acos_target_pct: not-a-number\n', null)).toMatchObject({ pct: 20, source: 'default' });
     });
   });
 

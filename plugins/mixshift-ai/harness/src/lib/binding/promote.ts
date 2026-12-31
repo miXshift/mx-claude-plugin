@@ -67,6 +67,7 @@ import { validateBrandContext } from '../context/load.js';
 import {
   contextSchema,
   bindingSchema,
+  isRetiredBrand,
   type BindingBlock,
   type BrandContext,
 } from '../context/schema.js';
@@ -655,7 +656,7 @@ export async function applyPromotionDecision(
         `"${rawLabel}" is not in this plan's items. Re-run \`mixshift brand promote --seller-id ${plan.seller_id}\` to refresh the plan.`,
       );
     }
-    return await promoteLabelItem(item, plan.seller_id, opts, plan.old_brand?.slug);
+    return await promoteLabelItem(item, plan.seller_id, opts);
   }
 
   if (action === 'retire_old_brand') {
@@ -691,26 +692,40 @@ function failClosed(field: string, message: string): PromotionApplyResult {
 }
 
 /**
- * The whole-account brand's own ACoS target, for a sub-brand promoted out of it (mx-ops#904). A placeholder ('default') or a
- * number that came from the warehouse is not the brand's own choice, so those leave the fresh warehouse read in charge.
+ * The ACoS target this account already runs on, for a new sub-brand to start from (mx-ops#904).
+ *
+ * Read from the account's brands, not from the plan's `old_brand`: every apply rebuilds the plan, and once the old brand is
+ * re-bound as the dominant sub-brand it is no longer "old" there. A brand without a binding is the whole-account brand, so
+ * it wins; only without one do the sub-brands count. Brands that disagree settle nothing, and neither does a placeholder
+ * ('default'), a number that came from the warehouse, or a retired brand: then the fresh warehouse read stays in charge.
  */
-async function parentAcosTarget(
-  parentSlug: string | undefined,
-  dataDirOverride?: string,
-): Promise<{ pct: number; source?: 'user' } | undefined> {
-  if (!parentSlug) return undefined;
-  const parent = await validateBrandContext(parentSlug, dataDirOverride);
-  if (!parent.ok) return undefined;
-  const { acos_target_pct: pct, acos_target_source: source } = parent.context.management;
-  if (pct === undefined || source === 'default' || source === 'warehouse') return undefined;
-  return source === 'user' ? { pct, source } : { pct };
+async function accountAcosTarget(
+  opts: ApplyPromotionOptions,
+): Promise<{ pct: number; source?: 'user'; from: string } | undefined> {
+  const { index } = await readIndex(opts.dataDirOverride);
+  const whole: Array<{ pct: number; source?: 'user'; from: string }> = [];
+  const subBrands: typeof whole = [];
+  for (const brand of index.brands) {
+    if (!brand.accounts.some((a) => opts.resolvedSellerIds.includes(a.seller_id))) continue;
+    const validated = await validateBrandContext(brand.slug, opts.dataDirOverride);
+    if (!validated.ok || isRetiredBrand(validated.context)) continue;
+    const { acos_target_pct: pct, acos_target_source: source } = validated.context.management;
+    if (pct === undefined || source === 'default' || source === 'warehouse') continue;
+    (validated.context.binding ? subBrands : whole).push({
+      pct,
+      ...(source === 'user' ? { source } : {}),
+      from: brand.slug,
+    });
+  }
+  const pool = whole.length > 0 ? whole : subBrands;
+  if (pool.length === 0 || pool.some((t) => t.pct !== pool[0]!.pct)) return undefined;
+  return pool.find((t) => t.source === 'user') ?? pool[0];
 }
 
 async function promoteLabelItem(
   item: PromotionPlanItem,
   amazonSellerId: string,
   opts: ApplyPromotionOptions,
-  parentSlug?: string,
 ): Promise<PromotionApplyResult> {
   if (item.status === 'already_bound' && item.existing_slug) {
     return {
@@ -815,7 +830,7 @@ async function promoteLabelItem(
   });
   if (binding === null) return failClosed('label', noLabelFilterMessage(item.label));
 
-  const acosTarget = await parentAcosTarget(parentSlug, opts.dataDirOverride);
+  const acosTarget = await accountAcosTarget(opts);
   const { bootstrapBrand } = await import('../clients/bootstrap.js');
   try {
     // deferPush: publish ONCE, after the binding lands (see BootstrapOptions).
@@ -825,7 +840,7 @@ async function promoteLabelItem(
     await bootstrapBrand(suggestion, {
       dataDirOverride: opts.dataDirOverride,
       deferPush: true,
-      acosTarget,
+      ...(acosTarget ? { acosTarget: { pct: acosTarget.pct, source: acosTarget.source } } : {}),
     });
   } catch (err) {
     return failClosed('label', err instanceof Error ? err.message : String(err));
@@ -842,7 +857,8 @@ async function promoteLabelItem(
     status: 'ok',
     detail:
       `Promoted "${item.label}" to sub-brand "${slug}".` +
-      (acosTarget ? ` Its ACoS target starts at ${acosTarget.pct}%, taken from "${parentSlug}".` : ''),
+      (acosTarget ? ` Its ACoS target starts at ${acosTarget.pct}%, taken from "${acosTarget.from}"` +
+          (acosTarget.source === 'user' ? '.' : '; confirm it, nobody is recorded as having set it.') : ''),
     slug,
     did_write: true,
     validation_issues: [],
