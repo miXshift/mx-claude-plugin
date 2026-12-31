@@ -50,6 +50,11 @@ export interface BootstrapOptions {
    * the push means the first thing teammates ever see is the bound brand.
    */
   deferPush?: boolean;
+  /**
+   * The ACoS target to start from in place of the warehouse's. Sub-brand promotion passes the parent brand's own target
+   * (mx-ops#904). `source` is the parent's provenance; absent means the parent file predates provenance, and stays absent.
+   */
+  acosTarget?: { pct: number; source?: 'user' };
 }
 
 export interface BootstrapResult {
@@ -152,7 +157,7 @@ export async function bootstrapBrand(
   const existingBinding = options.force ? await readExistingBinding(ctxPath) : null;
 
   // 4. Build and validate the context.yaml shape
-  const context = buildContext(suggestion, validAccounts, options.asOfDate) as Record<
+  const context = buildContext(suggestion, validAccounts, options.asOfDate, options.acosTarget) as Record<
     string,
     unknown
   >;
@@ -236,6 +241,7 @@ function buildContext(
   suggestion: BrandSuggestion,
   accounts: SellerRow[],
   asOfDate?: string,
+  acosTarget?: BootstrapOptions['acosTarget'],
 ): unknown {
   const sorted = sortAccountsForPrimary(accounts);
   const primaryAccount = sorted[0]!;
@@ -251,9 +257,12 @@ function buildContext(
   const acosFromWarehouse = accounts
     .map((a) => a.acos_target)
     .find((v): v is number => typeof v === 'number' && v > 0);
-  const acosTargetPct = acosFromWarehouse ?? 20.0;
-  const acosTargetSource: 'warehouse' | 'default' =
-    acosFromWarehouse !== undefined ? 'warehouse' : 'default';
+  const acosTargetPct = acosTarget?.pct ?? acosFromWarehouse ?? 20.0;
+  const acosTargetSource: 'warehouse' | 'default' | 'user' | undefined = acosTarget
+    ? acosTarget.source
+    : acosFromWarehouse !== undefined
+      ? 'warehouse'
+      : 'default';
 
   return {
     schema_version: 1,
@@ -265,7 +274,7 @@ function buildContext(
     management: {
       primary_metric: 'ACOS',
       acos_target_pct: acosTargetPct,
-      acos_target_source: acosTargetSource,
+      ...(acosTargetSource ? { acos_target_source: acosTargetSource } : {}),
       attribution_window_days: 14,
     },
   };

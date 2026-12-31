@@ -655,7 +655,7 @@ export async function applyPromotionDecision(
         `"${rawLabel}" is not in this plan's items. Re-run \`mixshift brand promote --seller-id ${plan.seller_id}\` to refresh the plan.`,
       );
     }
-    return await promoteLabelItem(item, plan.seller_id, opts);
+    return await promoteLabelItem(item, plan.seller_id, opts, plan.old_brand?.slug);
   }
 
   if (action === 'retire_old_brand') {
@@ -690,10 +690,27 @@ function failClosed(field: string, message: string): PromotionApplyResult {
   return { status: 'validation_failed', detail: message, did_write: false, validation_issues: [{ field, message }] };
 }
 
+/**
+ * The whole-account brand's own ACoS target, for a sub-brand promoted out of it (mx-ops#904). A placeholder ('default') or a
+ * number that came from the warehouse is not the brand's own choice, so those leave the fresh warehouse read in charge.
+ */
+async function parentAcosTarget(
+  parentSlug: string | undefined,
+  dataDirOverride?: string,
+): Promise<{ pct: number; source?: 'user' } | undefined> {
+  if (!parentSlug) return undefined;
+  const parent = await validateBrandContext(parentSlug, dataDirOverride);
+  if (!parent.ok) return undefined;
+  const { acos_target_pct: pct, acos_target_source: source } = parent.context.management;
+  if (pct === undefined || source === 'default' || source === 'warehouse') return undefined;
+  return source === 'user' ? { pct, source } : { pct };
+}
+
 async function promoteLabelItem(
   item: PromotionPlanItem,
   amazonSellerId: string,
   opts: ApplyPromotionOptions,
+  parentSlug?: string,
 ): Promise<PromotionApplyResult> {
   if (item.status === 'already_bound' && item.existing_slug) {
     return {
@@ -798,13 +815,18 @@ async function promoteLabelItem(
   });
   if (binding === null) return failClosed('label', noLabelFilterMessage(item.label));
 
+  const acosTarget = await parentAcosTarget(parentSlug, opts.dataDirOverride);
   const { bootstrapBrand } = await import('../clients/bootstrap.js');
   try {
     // deferPush: publish ONCE, after the binding lands (see BootstrapOptions).
     // Publishing here would put an unbound, sub-brand-named brand into the
     // shared org store for as long as the binding write takes — or forever,
     // if it fails.
-    await bootstrapBrand(suggestion, { dataDirOverride: opts.dataDirOverride, deferPush: true });
+    await bootstrapBrand(suggestion, {
+      dataDirOverride: opts.dataDirOverride,
+      deferPush: true,
+      acosTarget,
+    });
   } catch (err) {
     return failClosed('label', err instanceof Error ? err.message : String(err));
   }
@@ -818,7 +840,9 @@ async function promoteLabelItem(
 
   return {
     status: 'ok',
-    detail: `Promoted "${item.label}" to sub-brand "${slug}".`,
+    detail:
+      `Promoted "${item.label}" to sub-brand "${slug}".` +
+      (acosTarget ? ` Its ACoS target starts at ${acosTarget.pct}%, taken from "${parentSlug}".` : ''),
     slug,
     did_write: true,
     validation_issues: [],
