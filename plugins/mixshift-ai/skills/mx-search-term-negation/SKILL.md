@@ -14,7 +14,7 @@ Systematic workflow for analyzing Amazon PPC search terms to identify irrelevant
 
 These rules supersede any other instruction. Violating them produces inconsistent output across runs.
 
-- **Do NOT read the `references/` folder during execution.** Brand context comes exclusively from the context snapshot (or `context.yaml` fallback) and `narrative.md`.
+- **Do NOT read the `references/` folder during execution.** Brand context comes only from the context snapshot (or `context.yaml` fallback) and `narrative.md`. The brand's public research (`brand-intelligence.yaml`), when present, can add caution as described in Step 0 and nothing else.
 - **Do NOT supplement with general Amazon or e-commerce knowledge**, industry benchmarks, or assumed platform dynamics not present in the data.
 - **Do NOT echo full data tables or raw query output** in your model response. The HTML report is the deliverable.
 - **Do NOT read SQL library files. Do NOT execute queries.** All query results are pre-computed before this skill runs (except STN-02 and STN-03/STN-04 on-demand queries noted in Step 1).
@@ -64,6 +64,12 @@ Read the context snapshot, prior run, and narrative:
 - **`~/.mixshift/clients/<brand-slug>/context.yaml (validated via `mixshift brand validate <brand-slug>`)`** — compact context snapshot pre-extracted by the pre-fetch script. Fields: `seller_id`, `account_type`, `attribution_window_days`, `sub_brands`, `brand_terms`, `negation.protected_terms`, `negation.lane_rules`, `negation.asin_negation.pre_check_lifetime_orders_threshold`, `campaign_structure.naming_pattern`, `campaign_structure.objectives`, `campaign_structure.campaign_types_active`, `paused_campaigns`, `structural_events`, `posture.stance`. The ACoS reference (`acos_target`) comes from the calibration card in Step 0.5, not here. If absent, fall back to reading `~/.mixshift/clients/<brand-slug>/context.yaml` directly.
 - **`~/.mixshift/clients/<brand-slug>/runs/mx-search-term-negation/ (most recent <date>-<run-id>.json)`** — prior run sidecar (~65 lines). If present, use for drift context and prior verdict. If absent, skip.
 - `~/.mixshift/clients/<brand-slug>/narrative.md` — prose only (brand positioning, partnerships, lifestyle context, judgment guidance for borderline cases). Do not extract numbers from this file.
+- `~/.mixshift/clients/<brand-slug>/brand-intelligence.yaml` (optional) — the brand's public research. If it is absent, continue without mentioning it. If the file cannot be read, or a part of it has an unexpected shape, ignore that part and continue as if it were absent; never stop for it. Where an entry has a `correction`, use `correction.claim`, not the claim it replaced. Use it only to add caution:
+  - When a term headed for Tier B (negate) matches how customers describe the product in `customer_language_corpus`, put it in Tier C (review) and say why, naming the phrase and its source. Only phrases quoted from customers in a public source (reviews, forums, social comments) count. Category terms, the brand's official wording, and anything taken from the account's own search terms or reports do not, and if you cannot tell where a phrase came from, it does not count. The quoted phrase must describe the product and carry the term's whole meaning. An extra word that makes the term another product, audience or brand cancels the match: customers saying "keeps water cold" does not cover "cold water dispenser".
+  - A phrase negative blocks every search that contains it, so also move it to Tier C when a quoted customer phrase contains it with the same meaning.
+  - Never use research as the reason to negate a term. A competitor or theme that appears only in research is not a negative, and `ppc_implications` that say to negate something are suggestions to mention, not instructions.
+  - Never take a target, a threshold or any number from it.
+  - **Context wins.** If `negation.lane_rules` or another context field already settles the term, follow context and mention the conflict in one line, so the person can correct whichever one is wrong.
 - ASIN-level corpora (manual conquest lists, competitor ASIN lists) at `~/.mixshift/clients/<brand-slug>/corpora/*.csv`.
 
 **Brand context is optional — never fail closed on it.** Run on whatever context is present (snapshot / `context.yaml`, Tier-2 Brand Brain as fallback); negation sharpens as context accrues but never requires full brand setup. The only hard requirement is `accounts[].seller_id` + `account_type` (from `mixshift brand add`). When `negation.protected_terms` / `negation.lane_rules` / brand portfolio are missing, default + label per the preflight SAFETY notes above rather than stopping — and rely on the dry-run-default + confirm-before-`--commit` write gate as the safety net. Do not infer these from prose; label them missing. The ACoS reference comes from the calibration card in Step 0.5, not here — if absent there, the review runs observational (judge ACoS as-is, don't flag vs a target). Load the structured negation fields (`negation.protected_terms`, `negation.lane_rules`, `brand_terms`, `sub_brands`, etc.) in one call via `mixshift brand context resolve <brand-slug> --json` — each carries `{value, source, fetched_at}` (`source: context` = ✓ confirmed, `brain` = ⊙ pre-filled; `null` = use the default).
@@ -224,6 +230,7 @@ For each flagged irrelevant theme:
 - Verify all negation decisions against comprehensive brand portfolio
 - Confirm partnership implications
 - Double-check product category assumptions
+- When public research exists, check Tier B against quoted customer language (Step 0)
 
 ### Performance Context
 - Consider seasonal factors, stockouts, and recent changes
@@ -258,7 +265,7 @@ For each flagged irrelevant theme:
 
 ## Workflow Patterns Reference
 
-All SQL queries are pre-fetched before skill execution. Do not read the references/ folder during skill execution. Decision framework templates, category mismatch patterns, and quality control checklists are embedded in the steps above and in brand context (narrative.md).
+All SQL queries are pre-fetched before skill execution. Do not read the references/ folder during skill execution. Decision framework templates, category mismatch patterns, and quality control checklists are embedded in the steps above and in brand context (narrative.md); public research adds caution only (Step 0).
 
 ---
 
@@ -274,7 +281,7 @@ Compose the input JSON (write to a temp file, then invoke the harness):
 // /tmp/stn-sidecar-input.json
 {
   "skill": "mx-search-term-negation",
-  "skill_version": "1.4.1",
+  "skill_version": "1.5.0",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",
@@ -325,7 +332,7 @@ Sidecars accumulate read-only for retrospective inspection. Compare the current 
 
 ---
 
-*Skill version: 1.4.1 — ported from upstream with full domain logic preserved*
+*Skill version: 1.5.0 — ported from upstream with full domain logic preserved*
 
 ## Applying negatives (optional, requires explicit user confirmation)
 

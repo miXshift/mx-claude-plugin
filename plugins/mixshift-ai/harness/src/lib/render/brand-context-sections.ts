@@ -284,41 +284,202 @@ export function sectionConfidenceSummary(s: ReportState): string {
 // 2. BRAND_SUMMARY — "What I Know About This Brand"
 // ---------------------------------------------------------------------------
 
+// Research is model-written YAML that syncs between machines and plugin
+// versions, so every field is read loosely: a bad part is skipped, never fatal.
+
+function researchText(v: unknown): string | undefined {
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+}
+
+function researchDate(v: unknown): string | undefined {
+  if (v instanceof Date) {
+    return Number.isNaN(v.getTime()) ? undefined : v.toISOString().slice(0, 10);
+  }
+  return typeof v === 'string' ? researchText(v) : undefined;
+}
+
+function asRecord(v: unknown): Record<string, unknown> | undefined {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)
+    ? (v as Record<string, unknown>)
+    : undefined;
+}
+
+/** The claim a person corrected an entry to. It always beats the entry's own
+ *  text, so a later research run that rewrites the text cannot undo it. */
+function correctedClaim(correction: unknown): string | undefined {
+  return researchText(asRecord(correction)?.claim);
+}
+
+function correctedTitle(correction: unknown): string | undefined {
+  return researchText(asRecord(correction)?.title);
+}
+
+function isCorrected(correction: unknown): boolean {
+  return !!(correctedClaim(correction) ?? correctedTitle(correction));
+}
+
+/** " by X on D", from whichever of the two is recorded. */
+function byAndDate(rec: Record<string, unknown> | undefined): string {
+  const by = researchText(rec?.by);
+  const date = researchDate(rec?.date);
+  return `${by ? ` by ${escapeHtml(by)}` : ''}${date ? ` on ${escapeHtml(date)}` : ''}`;
+}
+
+/** Lines under an entry: when it was checked, who corrected it, what disagrees.
+ *  The replaced claim is deliberately not printed. */
+function researchNotes(entry: {
+  checked_at?: unknown;
+  correction?: unknown;
+  disagreement?: unknown;
+}): string {
+  const lines: string[] = [];
+  const checked = researchDate(entry.checked_at);
+  if (checked) lines.push(`Public source checked ${escapeHtml(checked)}`);
+  if (isCorrected(entry.correction)) {
+    const c = asRecord(entry.correction)!;
+    const why = researchText(c.why);
+    lines.push(`<b>Corrected</b>${byAndDate(c)}${why ? `: ${escapeHtml(why)}` : ''}`);
+  }
+  const d = asRecord(entry.disagreement);
+  const found = researchText(d?.found);
+  if (found) {
+    const decision = asRecord(d?.decision);
+    const outcome = researchText(decision?.outcome);
+    if (outcome) {
+      lines.push(`<b>Disagreement settled</b>${byAndDate(decision)}: ${escapeHtml(outcome)}`);
+    } else {
+      const detail = [researchText(d?.source), researchDate(d?.date)].filter(Boolean).join(', ');
+      lines.push(
+        `<b>A later check disagrees</b>: ${escapeHtml(found)}${detail ? ` (${escapeHtml(detail)})` : ''}`,
+      );
+    }
+  }
+  return lines
+    .map((l) => `<div style="color: var(--rc-text-sub); font-size: 12px; margin-top: 6px;">${l}</div>`)
+    .join('');
+}
+
+/** Entries with a correction or disagreement, in the parts of the research the
+ *  page does not print. Keeps looking inside an entry that has one itself. */
+function otherAnnotated(
+  node: unknown,
+  seen: Set<unknown> = new Set(),
+): Array<Record<string, unknown>> {
+  if (node === null || typeof node !== 'object' || seen.has(node)) return [];
+  seen.add(node);
+  if (Array.isArray(node)) return node.flatMap((n) => otherAnnotated(n, seen));
+  const { correction, disagreement, ...rest } = node as Record<string, unknown>;
+  const annotated = isCorrected(correction) || !!researchText(asRecord(disagreement)?.found);
+  return [
+    ...(annotated ? [node as Record<string, unknown>] : []),
+    ...Object.values(rest).flatMap((n) => otherAnnotated(n, seen)),
+  ];
+}
+
+const PROOF_STATUSES: readonly string[] = ['strong', 'partial', 'identified_no_counts', 'needs_capture'];
+
+function evidenceChips(evidence: unknown): Array<{ label: string; href?: string }> {
+  const items = Array.isArray(evidence) ? evidence : [evidence];
+  return items.flatMap((e: unknown) => {
+    const rec = asRecord(e);
+    const link = researchText(rec?.href) ?? researchText(rec?.url);
+    const label = researchText(e) ?? researchText(rec?.label) ?? link;
+    if (!label) return [];
+    // The file can come from another machine: only web links become links.
+    return [link && /^https?:\/\//i.test(link) ? { label, href: link } : { label }];
+  });
+}
+
+/** Only the title was wrong: the claim, its rating and its sources still stand. */
+function isTitleOnlyCorrection(p: Record<string, unknown>): boolean {
+  if (!correctedTitle(p.correction)) return false;
+  const claim = correctedClaim(p.correction);
+  const prior = researchText(asRecord(p.correction)?.prior_claim);
+  return !claim || (claim === researchText(p.summary) && (!prior || prior === claim));
+}
+
+/** One proof card, or null when the entry holds nothing to show. */
+function proofCard(point: unknown): ProofCardOptions | null {
+  const p = asRecord(point) ?? { summary: point };
+  const claimReplaced = isCorrected(p.correction) && !isTitleOnlyCorrection(p);
+  const title = correctedTitle(p.correction) ?? researchText(p.title);
+  const body = correctedClaim(p.correction) ?? researchText(p.summary);
+  if (!title && !body) return null;
+  const status = PROOF_STATUSES.includes(p.status as string)
+    ? (p.status as ProofCardOptions['status'])
+    : 'unrated';
+  return {
+    title: title ?? 'Untitled finding',
+    status: claimReplaced ? 'corrected' : status,
+    body: escapeHtml(body ?? 'No detail recorded.') + researchNotes(p),
+    // The listed sources backed the claim that was replaced, not this one.
+    sources: claimReplaced ? [] : evidenceChips(p.evidence),
+  };
+}
+
+function researchList(title: string, items: string[]): string {
+  if (items.length === 0) return '';
+  return `<div style="margin-top: 14px; font-size: 13px;"><b>${title}</b><ul style="margin: 6px 0 0; padding-left: 20px;">${items.map((i) => `<li>${i}</li>`).join('')}</ul></div>`;
+}
+
 export function sectionBrandSummary(s: ReportState): string {
-  const intel = s.sources.brand_intelligence as
-    | {
-        hero_narrative?: string;
-        proof_points?: Array<{
-          title: string;
-          status: 'strong' | 'partial' | 'identified_no_counts' | 'needs_capture';
-          summary: string;
-          evidence?: Array<string | { label: string; href?: string }>;
-        }>;
-      }
-    | null;
-  const heroFromIntel = intel?.hero_narrative;
+  const intel = asRecord(s.sources.brand_intelligence);
+  const heroFromIntel =
+    correctedClaim(intel?.hero_correction) ??
+    researchText(intel?.hero_narrative) ??
+    researchText(asRecord(intel?.hero_narrative)?.text);
   const heroFallback = findSection(s.narrative_sections, ['brand identity', 'brand positioning']);
   const heroProse = heroFromIntel ?? heroFallback;
-  const proofPoints = intel?.proof_points ?? [];
+  const heroNotes = heroFromIntel
+    ? researchNotes({
+        checked_at: intel?.hero_checked_at,
+        correction: intel?.hero_correction,
+        disagreement: intel?.hero_disagreement,
+      })
+    : '';
 
   const heroBlock = heroProse
-    ? `<div style="padding: 14px 18px; background: var(--rc-subtle); border-left: 4px solid var(--rc-info); border-radius: 6px; margin-bottom: 14px; font-size: 14px; line-height: 1.65;">${mdToHtmlParagraphs(heroProse)}</div>`
+    ? `<div style="padding: 14px 18px; background: var(--rc-subtle); border-left: 4px solid var(--rc-info); border-radius: 6px; margin-bottom: 14px; font-size: 14px; line-height: 1.65;">${mdToHtmlParagraphs(heroProse)}${heroNotes}</div>`
     : `<div class="rc-empty">No brand summary yet. Add a hero narrative in <code>brand-intelligence.yaml::hero_narrative</code> or <code>narrative.md ## Brand Identity</code>.</div>`;
 
-  const proofCards: ProofCardOptions[] = proofPoints.map((p) => ({
-    title: p.title,
-    status: p.status,
-    body: escapeHtml(p.summary),
-    sources: (p.evidence ?? []).map((e) =>
-      typeof e === 'string'
-        ? { label: e }
-        : { label: e.label, href: e.href },
+  const proofPoints = Array.isArray(intel?.proof_points) ? intel.proof_points : [];
+  const proofCards = proofPoints.map(proofCard).filter((c): c is ProofCardOptions => c !== null);
+
+  const researchedAt = researchDate(intel?.researched_at);
+  const dateLine = intel
+    ? `<div style="color: var(--rc-text-sub); font-size: 12px; margin-bottom: 12px;">Public research: ${researchedAt ? `last full check ${escapeHtml(researchedAt)}` : 'date not recorded'}</div>`
+    : '';
+  const corrections = researchList(
+    'Other corrections and disagreements in the research',
+    otherAnnotated([intel?.ppc_implications, intel?.customer_language_corpus, intel?.sources]).map(
+      (e) =>
+        escapeHtml(
+          correctedClaim(e.correction) ??
+            correctedTitle(e.correction) ??
+            researchText(e.text) ??
+            'Research entry',
+        ) + researchNotes(e),
     ),
-  }));
+  );
+  const gaps = researchList(
+    'Still open in the research',
+    (Array.isArray(intel?.open_research_gaps) ? intel.open_research_gaps : [])
+      .map((g: unknown) => {
+        const rec = asRecord(g);
+        const text =
+          researchText(g) ??
+          correctedClaim(rec?.correction) ??
+          researchText(rec?.text) ??
+          researchText(rec?.description);
+        return text ? escapeHtml(text) + (rec ? researchNotes(rec) : '') : '';
+      })
+      .filter(Boolean),
+  );
 
   return renderCard({
     title: 'What I know about this brand',
-    body: `${heroBlock}${proofCards.length > 0 ? renderProofGrid(proofCards) : ''}`,
+    body: `${dateLine}${heroBlock}${proofCards.length > 0 ? renderProofGrid(proofCards) : ''}${corrections}${gaps}`,
   });
 }
 

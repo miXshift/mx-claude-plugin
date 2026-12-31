@@ -1,6 +1,6 @@
 ---
 name: mx-ppc-relevance-check
-version: 1.1.0
+version: 1.2.0
 description: >
   Semantic relevance classification for search terms and ASIN targets. Operates on
   a provided list of search terms or the Tier B/C set from phase 1 exact-term negation.
@@ -64,6 +64,12 @@ Read `~/.mixshift/clients/<brand-slug>/context.yaml` (schema-validated by `mixsh
 - `negation.asin_negation.pre_check_lifetime_orders_threshold` — for ASIN relevance phase
 
 Also read `~/.mixshift/clients/<brand-slug>/narrative.md` for prose positioning, borderline-theme judgment, and competitive context. Do not extract numbers from this file.
+
+If `~/.mixshift/clients/<brand-slug>/brand-intelligence.yaml` exists, read it too. It is the brand's public research, it is optional, and a run without it is a normal run. If the file cannot be read, or a part of it has an unexpected shape, ignore that part and continue as if it were absent; never stop for it. Where an entry has a `correction`, use `correction.claim`, not the claim it replaced. It can only add caution or wording:
+
+- When a term you would call IRRELEVANT matches how customers describe the product in `customer_language_corpus`, call it BORDERLINE instead and name the phrase and its source in the reasoning. Only phrases quoted from customers in a public source (reviews, forums, social comments) count. Category terms, the brand's official wording, and anything taken from the account's own search terms or reports do not, and if you cannot tell where a phrase came from, it does not count. The quoted phrase must describe the product and carry the term's whole meaning. An extra word that makes the term another product, audience or brand cancels the match: customers saying "keeps water cold" does not cover "cold water dispenser".
+- Research alone never makes a term IRRELEVANT, never raises confidence, and never supplies a number.
+- **Context wins.** If `negation.lane_rules` or any other context field already settles the term, keep that verdict and mention the conflict in the reasoning, so the manager can correct whichever one is wrong.
 
 ASIN corpora used for the ASIN relevance phase live at `~/.mixshift/clients/<brand-slug>/corpora/*.csv`.
 
@@ -213,7 +219,7 @@ Compose the input JSON (write to a temp file, then invoke the harness):
 // /tmp/prc-sidecar-input.json — use the upstream search-term window end date for data_date
 {
   "skill": "mx-ppc-relevance-check",
-  "skill_version": "1.1.0",
+  "skill_version": "1.2.0",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",

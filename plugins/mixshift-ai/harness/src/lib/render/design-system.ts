@@ -1074,7 +1074,15 @@ export function renderConfidenceList(items: ConfidenceListItem[]): string {
 
 export interface ProofCardOptions {
   title: string;
-  status: 'strong' | 'partial' | 'identified_no_counts' | 'needs_capture';
+  /** 'corrected': a person replaced the claim, so the sources' rating no longer
+   *  applies. 'unrated': the file gives no status we know. */
+  status:
+    | 'strong'
+    | 'partial'
+    | 'identified_no_counts'
+    | 'needs_capture'
+    | 'corrected'
+    | 'unrated';
   /** Body prose. Caller is responsible for escaping if injecting HTML. */
   body: string;
   /** Source chips — array of {label, href?}. href makes it a link. */
@@ -1087,12 +1095,16 @@ export function renderProofCard(opts: ProofCardOptions): string {
     partial: 'partial',
     identified_no_counts: 'partial',
     needs_capture: 'missing',
+    corrected: 'runtime',
+    unrated: 'partial',
   };
   const statusLabelMap: Record<ProofCardOptions['status'], string> = {
     strong: 'Strong',
     partial: 'Partial',
     identified_no_counts: 'Identified',
     needs_capture: 'Needs capture',
+    corrected: 'Corrected',
+    unrated: 'Not rated',
   };
   const tone = statusToneMap[opts.status];
   const sources = opts.sources ?? [];

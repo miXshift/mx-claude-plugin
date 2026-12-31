@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { stringify as stringifyYaml } from 'yaml';
 import { composeBrandContextReport } from './brand-context-composer.js';
 import {
+  sectionBrandSummary,
   sectionSeasonality,
   sectionSubBrands,
   PLACEHOLDER_NOTE,
@@ -522,6 +523,229 @@ function stateWithSubBrands(
     resolved_fields: resolved,
   };
 }
+
+describe('brand-context render — public research', () => {
+  const summary = (intel: Record<string, unknown> | null): string => {
+    const s = stateWithSubBrands([]);
+    s.sources.brand_intelligence = intel;
+    return sectionBrandSummary(s);
+  };
+  const point = {
+    title: 'Where it is made',
+    status: 'strong',
+    summary: 'Made in Oregon.',
+    evidence: ['Official site'],
+  };
+  const correction = {
+    claim: 'Assembled in Ohio.',
+    by: 'Jordan <AM>',
+    date: '2026-05-02',
+    why: 'Production moved.',
+    prior_claim: 'Made in Oregon.',
+  };
+
+  it('shows the research date and the open gaps', () => {
+    const html = summary({
+      researched_at: '2026-03-01',
+      proof_points: [point],
+      open_research_gaps: ['Storefront <blocked>', { text: 'Review volume', checked_at: '2026-04-01' }],
+    });
+    expect(html).toContain('last full check 2026-03-01');
+    expect(html).toContain('Storefront &lt;blocked&gt;');
+    expect(html).toContain('Review volume');
+    expect(html).toContain('Public source checked 2026-04-01');
+  });
+
+  it('a file with none of the optional fields still renders, with the date marked unknown', () => {
+    const html = summary({ hero_narrative: 'A brand.', proof_points: [point] });
+    expect(html).toContain('date not recorded');
+    expect(html).toContain('Made in Oregon.');
+    expect(html).not.toContain('Corrected');
+    expect(html).not.toContain('Still open in the research');
+  });
+
+  it('no research file: no research line', () => {
+    expect(summary(null)).not.toContain('Public research');
+  });
+
+  it("shows the person's correction and never the claim it replaced, even if a rerun rewrote the text", () => {
+    // point.summary still holds the old claim, as a careless rerun would leave it.
+    const html = summary({ proof_points: [{ ...point, correction }] });
+    expect(html).toContain('Assembled in Ohio.');
+    expect(html).not.toContain('Made in Oregon.');
+    expect(html).toContain('by Jordan &lt;AM&gt; on 2026-05-02: Production moved.');
+  });
+
+  it('corrects the lead paragraph too', () => {
+    const html = summary({ hero_narrative: 'Made in Oregon.', hero_correction: correction });
+    expect(html).toContain('Assembled in Ohio.');
+    expect(html).not.toContain('Made in Oregon.');
+  });
+
+  it('shows a later disagreement beside the correction', () => {
+    const html = summary({
+      proof_points: [
+        {
+          ...point,
+          correction,
+          disagreement: { found: 'The site names another state.', source: 'About page', date: '2026-06-01' },
+        },
+      ],
+    });
+    expect(html).toContain('Assembled in Ohio.');
+    expect(html).toContain('A later check disagrees</b>: The site names another state. (About page, 2026-06-01)');
+  });
+
+  it('lists corrections made in the parts the page does not print', () => {
+    const html = summary({
+      ppc_implications: ['plain', { text: 'Made in Oregon.', correction }],
+      customer_language_corpus: { praise: ['cold all day'] },
+    });
+    expect(html).toContain('Other corrections and disagreements in the research');
+    expect(html).toContain('Assembled in Ohio.');
+    expect(html).not.toContain('Made in Oregon.');
+  });
+
+  it('corrects the title, and drops the Strong pill and the sources of the replaced claim', () => {
+    const html = summary({
+      proof_points: [
+        {
+          ...point,
+          title: 'Oregon made',
+          correction: { ...correction, title: 'Ohio assembled', prior_title: 'Oregon made' },
+        },
+      ],
+    });
+    expect(html).toContain('Ohio assembled');
+    expect(html).not.toContain('Oregon');
+    expect(html).not.toContain('Strong');
+    expect(html).not.toContain('Official site');
+  });
+
+  it.each([
+    ['the claim repeats the summary', { claim: point.summary }],
+    ['the claim is missing', {}],
+  ])('a title-only correction keeps the rating and the sources: %s', (_name, claim) => {
+    const html = summary({
+      proof_points: [
+        {
+          ...point,
+          title: 'Old heading',
+          correction: { ...claim, title: 'New heading', prior_title: 'Old heading', by: 'Jordan' },
+        },
+      ],
+    });
+    expect(html).toContain('New heading');
+    expect(html).not.toContain('Old heading');
+    expect(html).toContain('Strong');
+    expect(html).toContain('Official site');
+    expect(html).toContain('<b>Corrected</b> by Jordan');
+  });
+
+  it('a claim corrected together with its title loses the rating, even when the summary was updated', () => {
+    const html = summary({
+      proof_points: [
+        { ...point, summary: correction.claim, correction: { ...correction, title: 'New heading' } },
+      ],
+    });
+    expect(html).not.toContain('Strong');
+    expect(html).not.toContain('Official site');
+  });
+
+  it('an uncorrected point keeps its rating and its sources', () => {
+    const html = summary({ proof_points: [point] });
+    expect(html).toContain('Strong');
+    expect(html).toContain('Official site');
+  });
+
+  it('shows the check date and the disagreement on the lead paragraph', () => {
+    const html = summary({
+      hero_narrative: 'A brand.',
+      hero_checked_at: '2026-05-20',
+      hero_disagreement: { found: 'The site changed owners.', date: '2026-05-21' },
+    });
+    expect(html).toContain('Public source checked 2026-05-20');
+    expect(html).toContain('A later check disagrees</b>: The site changed owners. (2026-05-21)');
+  });
+
+  it("a person's decision closes a disagreement", () => {
+    const html = summary({
+      proof_points: [
+        {
+          ...point,
+          correction,
+          disagreement: {
+            found: 'The site names another state.',
+            decision: { outcome: 'Keep the correction.', by: 'Jordan', date: '2026-06-03' },
+          },
+        },
+      ],
+    });
+    expect(html).toContain('Disagreement settled</b> by Jordan on 2026-06-03: Keep the correction.');
+    expect(html).not.toContain('A later check disagrees');
+  });
+
+  it('a correction inside a corrected entry still shows', () => {
+    const html = summary({
+      ppc_implications: [
+        {
+          text: 'x',
+          correction: { claim: 'Outer fix.' },
+          items: [{ text: 'y', correction: { claim: 'Inner fix.' } }],
+        },
+      ],
+    });
+    expect(html).toContain('Outer fix.');
+    expect(html).toContain('Inner fix.');
+  });
+
+  it('a file from another machine with broken parts still renders the good ones', () => {
+    const html = summary({
+      hero_narrative: ['not', 'text'],
+      proof_points: [
+        null,
+        7.5,
+        'A bare sentence.',
+        {},
+        { title: 'Only a title', status: 'certain' },
+        { summary: 'Only a summary.', status: { a: 1 }, evidence: 'One source' },
+        {
+          ...point,
+          evidence: [null, 3, {}, { label: 'Bad link', href: 'javascript:alert(1)' }, { url: 'https://example.invalid/a' }],
+        },
+      ],
+    });
+    expect(html).toContain('No brand summary yet');
+    expect(html).toContain('A bare sentence.');
+    expect(html).toContain('Only a title');
+    expect(html).toContain('No detail recorded.');
+    expect(html).toContain('Untitled finding');
+    expect(html).toContain('Not rated');
+    expect(html).toContain('One source');
+    expect(html).toContain('Bad link');
+    expect(html).not.toContain('javascript:');
+    expect(html).toContain('href="https://example.invalid/a"');
+  });
+
+  it.each([['text'], [['a']], [{ proof_points: { a: 1 } }], [{ proof_points: 'none' }]])(
+    'a file of the wrong shape is not fatal: %j',
+    (intel) => {
+      expect(() => summary(intel as unknown as Record<string, unknown>)).not.toThrow();
+    },
+  );
+
+  it('malformed optional fields are ignored, not fatal', () => {
+    const html = summary({
+      researched_at: 20260301,
+      hero_correction: 'yes',
+      proof_points: [{ ...point, correction: { by: 'Jordan' }, disagreement: [] }],
+      open_research_gaps: 'none',
+    });
+    expect(html).toContain('date not recorded');
+    expect(html).toContain('Made in Oregon.');
+    expect(html).not.toContain('Corrected');
+  });
+});
 
 describe('brand-context render — seasonality honesty', () => {
   const seasonalityState = (events?: unknown): ReportState => {
