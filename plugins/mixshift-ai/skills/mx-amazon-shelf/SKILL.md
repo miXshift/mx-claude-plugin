@@ -195,7 +195,7 @@ carries the inputs, the fields worth reading first, and a question it answers:
 | `shelf rank-history <query>` | where your ASINs ranked for a keyword your organization tracks, day by day at one zip, desktop or mobile: absolute, organic and sponsored rank per day and ASIN; `not_tracked` for anything not tracked | free |
 | `shelf tracking list` / `show <set>` | the tracking sets: keywords, zips, views, pages, ASINs, calls a day, last run; the projected monthly use against the allowance; whether you can change them | free |
 | `shelf tracking create` / `add` / `remove` / `pause` / `resume` / `delete` | change the tracking (owners, admins, managers and builders) | free to change; each running set uses its calls a day |
-| `shelf product <asin>` | the product page: title, bullets, details, images, best-seller ranks, rating, badge, Buy Box block, customers say (beta) | counts 1 |
+| `shelf product <asin>` | the product page: title, bullets, details, images, best-seller ranks, rating, badge, Buy Box block, customers say (beta). When the page cannot be read, the answer can come from the offers list instead (`taken_from: "offers"`), with fewer fields | counts 1 |
 | `shelf seller <seller-id>` | who a third-party seller is: storefront name, rating, business details | counts 1 |
 | `shelf zips` | the shopper locations per country | free |
 | `shelf usage` | this month's allowance, used, remaining, reset date | free |
@@ -467,6 +467,14 @@ the review count could not be confirmed, ask the user to check the product page,
 the zero or the null in a decision, such as which products need a Review Requests
 budget, until they have. A new product can truly have none.
 
+**`data.taken_from: "offers"` means the page itself could not be read.** This is common for products
+without variations. Only the title, rating, review count and Buy Box block were looked up, and any of
+those can still be null; `data.note` says what was not read. The title can have the item highlights
+joined onto it after a " | ", so do not judge the length or wording of the listing title from it. Tell the user the answer came from the
+offers list. The empty bullets, details, images, ranks and badge were not checked, so never call them
+missing from the listing, and do not record a `listing_issue` for them. Do not run `shelf offers` again
+for the review count: this answer already came from there.
+
 ## Demo ("demo Amazon shelf")
 
 A guided walkthrough of this skill on the user's own ASIN and keyword,
@@ -564,7 +572,9 @@ Next time, just say: *"where do we rank for <keyword> in New York, desktop and m
 rating and review count, "bought in past month", best-seller ranks by
 category, the number of images, the first two bullet points, the Buy Box block,
 and one line of "customers say". Say the call is beta: a field can be missing
-on some listings, and this answer says `beta: true`.
+on some listings, and this answer says `beta: true`. If the answer says
+`taken_from: "offers"`, show the title, rating, review count and Buy Box block, and say
+the rest of the page could not be read this time.
 
 What is this: the listing itself, parsed, so you can check what the page
 shows today or compare a competitor's page with yours.
@@ -620,7 +630,7 @@ and a delete that went through answers `not_found`.
 | `shelf_not_enabled` | 6 | The organization is not on the shelf beta. Ask MixShift to turn it on. |
 | `shelf_not_enrolled` | 6 | The account has no organization set up yet. Ask MixShift to enroll it. |
 | `tracking_unavailable` | 6 | `shelf tracking` only: the MixShift service does not offer rank tracking yet (its tracking routes answer "no such shelf endpoint"). Say so; offer the MixShift request ("Tracking keywords over time"). |
-| `not_found` | 7 | `shelf tracking` only: no tracking set with that id. Run `shelf tracking list`. |
+| `not_found` | 7 | On `shelf product` and `shelf buybox`: that page could not be read at this location. It does not mean the ASIN does not exist, so say that, and try `shelf offers <asin>` if this did not already come from it. On `shelf tracking`: no tracking set with that id. Run `shelf tracking list`. |
 | `throttled` | 8 | Shelf data is busy. Wait `retry_after_ms`, then retry. |
 | `shelf_allowance_exhausted` | 10 | The month's included requests are used; carries `period`, `allowance`, `used`, `resets_at` and `request_more`. Say when it resets and offer to ask for more ("Requesting more" above). |
 | `tracking_over_allowance` | 10 | `shelf tracking` only: the change would take the projected monthly use past the allowance, so nothing changed; carries `projected_calls_per_month`, `allowance` and `request_more`. Give both numbers and the options ("Manage what's tracked"). |

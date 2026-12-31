@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Command } from 'commander';
 
-import { registerShelfCommands, renderBuybox, renderOffers, renderRankHistory, renderSearch } from './shelf.js';
+import { registerShelfCommands, renderBuybox, renderOffers, renderProduct, renderRankHistory, renderSearch } from './shelf.js';
 import { shelfBuybox, shelfOffers, shelfRankHistory, shelfSearch, shelfSeller, shelfUsage, shelfZips } from '../lib/shelf/client.js';
 import { SHELF_CATALOG } from '../lib/shelf/catalog.js';
 import { track } from '../lib/telemetry/index.js';
@@ -485,6 +485,21 @@ Heads-up: ${warning.message}
     expect(stdout).toContain('### zips (free)');
     expect(stdout).toContain('demo Amazon shelf');
     expect(lastTrack().event_name).toBe('shelf.catalog_listed');
+  });
+
+  it('a product or Buy Box taken from the offers list says so, and never counts what was not read', () => {
+    const page = {
+      landing_asin: null, title: 'Example nut mix', rating: 4.4, reviews: 2500, monthly_sales: null, badge_text: null, buybox: null,
+      media: { primary_image: null, images: [], videos: [] }, bullet_points: [], details: {}, bsr: [], customer_say: null,
+    };
+    const fromOffers = renderProduct({ ...page, taken_from: 'offers', note: 'Images were not read.' });
+    expect(fromOffers).toContain('rating: 4.4 (2500 reviews)');
+    expect(fromOffers).toContain('Images were not read.');
+    expect(fromOffers).not.toMatch(/images: 0|bought in past month/);
+    expect(renderProduct({ ...page, taken_from: 'offers' })).toContain('not checked');
+    expect(renderProduct(page)).toContain('images: 0');
+    expect(renderBuybox({ ...ANSWER.data, taken_from: 'offers', note: 'From the offers list.' })).toContain('From the offers list.');
+    expect(renderBuybox(ANSWER.data)).not.toContain('offers list');
   });
 
   it('renderBuybox and renderOffers handle the empty cases', () => {
