@@ -878,6 +878,106 @@ describe('applyPromotionDecision — promote_label (real filesystem writes)', ()
     expect(parsed.binding?.scope_note).toBeTruthy();
   });
 
+  describe('ACoS target of the new sub-brand (mx-ops#904)', () => {
+    type Brand = { slug: string; target: string; status?: string; bound?: boolean };
+
+    async function writeBrands(brands: Brand[]) {
+      if (brands.length > 0) await writeIndex(brands.map((b) => ({ slug: b.slug, display_name: b.slug, sellerIds: [1] })));
+      for (const b of brands) {
+        await mkdir(join(clientsDir, b.slug), { recursive: true });
+        await writeFile(
+          join(clientsDir, b.slug, 'context.yaml'),
+          `schema_version: 1
+brand_slug: ${b.slug}
+brand_name: ${b.slug}
+last_updated: 2026-08-01
+accounts:
+  - seller_id: 1
+    seller_name: Acme Agency
+    account_type: SC
+    status: ${b.status ?? 'active'}
+    role: primary
+sources:
+  ad_metrics: campaignmetric
+  ops_revenue: business_reports_dpst_date
+  ops_revenue_field: SalesAmount
+  ops_units_field: UnitsOrdered
+  ops_date_field: DateTime
+management:
+  primary_metric: ACOS
+  attribution_window_days: 14
+${b.target}${b.bound ? bindingYamlFor('Launch').trimStart() : ''}`,
+        );
+      }
+    }
+
+    async function promote(warehouse: number | null, plan = planWithForagerItem()) {
+      const [seller] = (await discoverSellers()) as unknown as Array<Record<string, unknown>>;
+      mockedDiscoverSellers.mockResolvedValue([{ ...seller, acos_target: warehouse }]);
+      const result = await applyPromotionDecision(plan, { action: 'promote_label', label: 'Forager Pantry' }, opts);
+      expect(result.status).toBe('ok');
+      const raw = await readFile(join(clientsDir, 'forager-pantry', 'context.yaml'), 'utf-8');
+      const { management } = parseYaml(raw) as { management: { acos_target_pct: number; acos_target_source?: string } };
+      return { pct: management.acos_target_pct, source: management.acos_target_source, detail: result.detail };
+    }
+
+    const set = (pct: number, source?: string) =>
+      `  acos_target_pct: ${pct}\n${source ? `  acos_target_source: ${source}\n` : ''}`;
+
+    it("starts on the old brand's confirmed target, not the warehouse's, and says so", async () => {
+      await writeBrands([{ slug: 'acme', target: set(20, 'user') }]);
+      const r = await promote(28);
+      expect(r).toMatchObject({ pct: 20, source: 'user' });
+      expect(r.detail).toContain('starts at 20%, taken from "acme".');
+    });
+
+    it('still finds it after the old brand was re-bound as another sub-brand', async () => {
+      await writeBrands([{ slug: 'acme', target: set(20, 'user') }]);
+      const plan = planWithForagerItem();
+      plan.items.push({ ...plan.items[0]!, label: 'Acme Core', proposed_slug: 'acme-core' });
+      const rebound = await applyPromotionDecision(
+        { ...plan, old_brand: { slug: 'acme' } as PromotionPlan['old_brand'] },
+        { action: 'rebind_old_brand', label: 'Acme Core' },
+        opts,
+      );
+      expect(rebound.status).toBe('ok');
+      const r = await promote(28);
+      expect(r).toMatchObject({ pct: 20, source: undefined });
+      expect(r.detail).toContain('confirm it');
+    });
+
+    it('a target from before provenance existed is used, stays unmarked, and asks for a check', async () => {
+      await writeBrands([{ slug: 'acme', target: set(20) }]);
+      const r = await promote(28);
+      expect(r).toMatchObject({ pct: 20, source: undefined });
+      expect(r.detail).toContain('confirm it');
+    });
+
+    it('a sub-brand does not stand in for a whole-account brand that has only a warehouse number', async () => {
+      await writeBrands([{ slug: 'acme', target: set(28, 'warehouse') }, { slug: 'launch', target: set(45, 'user'), bound: true }]);
+      expect(await promote(28)).toMatchObject({ pct: 28, source: 'warehouse' });
+    });
+
+    it('brands that disagree are named as the reason', async () => {
+      await writeBrands([{ slug: 'acme', target: set(20, 'user') }, { slug: 'other', target: set(35, 'user') }]);
+      expect((await promote(28)).detail).toContain('different ACoS targets');
+    });
+
+    it.each<[string, Brand[]]>([
+      ['a placeholder', [{ slug: 'acme', target: set(20, 'default') }]],
+      ['a warehouse number', [{ slug: 'acme', target: set(20, 'warehouse') }]],
+      ['a retired brand', [{ slug: 'acme', target: set(20, 'user'), status: 'retired' }]],
+      ['a brand that cannot be read', [{ slug: 'acme', target: '  acos_target_pct: nope\n' }]],
+      ['two brands that disagree', [{ slug: 'acme', target: set(20, 'user') }, { slug: 'other', target: set(35, 'user') }]],
+      ['no other brand', []],
+    ])('%s leaves the warehouse value in charge', async (_name, brands) => {
+      await writeBrands(brands);
+      const r = await promote(28);
+      expect(r).toMatchObject({ pct: 28, source: 'warehouse' });
+      expect(r.detail).not.toContain('taken from');
+    });
+  });
+
   it('upserts a registry row so slug-based lookups can find the new sub-brand', async () => {
     await applyPromotionDecision(
       planWithForagerItem(),

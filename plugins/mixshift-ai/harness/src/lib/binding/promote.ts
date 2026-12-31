@@ -67,6 +67,7 @@ import { validateBrandContext } from '../context/load.js';
 import {
   contextSchema,
   bindingSchema,
+  isRetiredBrand,
   type BindingBlock,
   type BrandContext,
 } from '../context/schema.js';
@@ -690,6 +691,42 @@ function failClosed(field: string, message: string): PromotionApplyResult {
   return { status: 'validation_failed', detail: message, did_write: false, validation_issues: [{ field, message }] };
 }
 
+/**
+ * The ACoS target this account already runs on, for a new sub-brand to start from (mx-ops#904).
+ *
+ * Read from the account's brands, not from the plan's `old_brand`: every apply rebuilds the plan, and once the old brand is
+ * re-bound as the dominant sub-brand it is no longer "old" there. A brand without a binding is the whole-account brand, so
+ * it wins; only when there is none do the sub-brands count, and a number set for a sibling is never passed on as confirmed.
+ * Brands that disagree settle nothing, and neither does a placeholder ('default'), a number that came from the warehouse,
+ * or a retired brand: then the fresh warehouse read stays in charge.
+ */
+async function accountAcosTarget(
+  opts: ApplyPromotionOptions,
+): Promise<{ pct: number; source?: 'user'; from: string } | 'disagree' | undefined> {
+  const { index } = await readIndex(opts.dataDirOverride);
+  const whole: Array<{ pct: number; source?: 'user'; from: string }> = [];
+  const subBrands: typeof whole = [];
+  let hasWholeBrand = false;
+  for (const brand of index.brands) {
+    if (!brand.accounts.some((a) => opts.resolvedSellerIds.includes(a.seller_id))) continue;
+    const validated = await validateBrandContext(brand.slug, opts.dataDirOverride);
+    if (!validated.ok || isRetiredBrand(validated.context)) continue;
+    const isSubBrand = validated.context.binding !== undefined;
+    if (!isSubBrand) hasWholeBrand = true;
+    const { acos_target_pct: pct, acos_target_source: source } = validated.context.management;
+    if (pct === undefined || source === 'default' || source === 'warehouse') continue;
+    (isSubBrand ? subBrands : whole).push({
+      pct,
+      ...(source === 'user' && !isSubBrand ? { source } : {}),
+      from: brand.slug,
+    });
+  }
+  const pool = hasWholeBrand ? whole : subBrands;
+  if (pool.length === 0) return undefined;
+  if (pool.some((t) => t.pct !== pool[0]!.pct)) return 'disagree';
+  return pool.find((t) => t.source === 'user') ?? pool[0];
+}
+
 async function promoteLabelItem(
   item: PromotionPlanItem,
   amazonSellerId: string,
@@ -798,13 +835,19 @@ async function promoteLabelItem(
   });
   if (binding === null) return failClosed('label', noLabelFilterMessage(item.label));
 
+  const found = await accountAcosTarget(opts);
+  const acosTarget = found === 'disagree' ? undefined : found;
   const { bootstrapBrand } = await import('../clients/bootstrap.js');
   try {
     // deferPush: publish ONCE, after the binding lands (see BootstrapOptions).
     // Publishing here would put an unbound, sub-brand-named brand into the
     // shared org store for as long as the binding write takes — or forever,
     // if it fails.
-    await bootstrapBrand(suggestion, { dataDirOverride: opts.dataDirOverride, deferPush: true });
+    await bootstrapBrand(suggestion, {
+      dataDirOverride: opts.dataDirOverride,
+      deferPush: true,
+      ...(acosTarget ? { acosTarget: { pct: acosTarget.pct, source: acosTarget.source } } : {}),
+    });
   } catch (err) {
     return failClosed('label', err instanceof Error ? err.message : String(err));
   }
@@ -818,7 +861,13 @@ async function promoteLabelItem(
 
   return {
     status: 'ok',
-    detail: `Promoted "${item.label}" to sub-brand "${slug}".`,
+    detail:
+      `Promoted "${item.label}" to sub-brand "${slug}".` +
+      (acosTarget ? ` Its ACoS target starts at ${acosTarget.pct}%, taken from "${acosTarget.from}"` +
+          (acosTarget.source === 'user' ? '.' : '; confirm it is right for this one.')
+        : found === 'disagree'
+          ? ' The brands on this account have different ACoS targets, so it starts on the stored account value; set the right one.'
+          : ''),
     slug,
     did_write: true,
     validation_issues: [],

@@ -315,7 +315,8 @@ that impossible to do by accident.
    assuming the roster changed for everyone. `rebind_old_brand` keeps that brand's slug and history
    alive as the surviving sub-brand for its dominant label. Either way, run
    step 3's per-sub-brand loop for every OTHER promoted label same as a
-   fresh account. **The first live promotion on a real customer account
+   fresh account, and BEFORE you retire the old brand: each new sub-brand
+   starts on its ACoS target, which cannot be read once it is parked. **The first live promotion on a real customer account
    needs MixShift ops sign-off before `--apply` runs against it** — the
    command's own output says so; don't skip that check because the plan
    looks obviously correct.
