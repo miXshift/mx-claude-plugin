@@ -548,6 +548,16 @@ describe('two-way sync + stake leg', () => {
     await writeFile(join(dir, 'narrative.md'), 'local-only narrative\n', 'utf8');
   }
 
+  it('uploads a brand-intelligence.yaml the team does not have yet (mx-ops#903)', async () => {
+    const dir = brandDir('acme', testDir);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'brand-intelligence.yaml'), 'proof_points: []\n', 'utf8');
+    const { client, state } = countingClient([manifestBrand('acme', [])], {});
+    const result = await maybeAutoSync('acme', { dataDirOverride: testDir, client, env: LIVE_ENV });
+    expect(result).toMatchObject({ ran: true, pushed: 1, errors: 0 });
+    expect(state.docPushes).toEqual(['research']);
+  });
+
   it('pushes a local-only doc (the two-way half) and reports pushed/created', async () => {
     await writeLocalOnlyDoc();
     const { client, state } = countingClient([manifestBrand('acme', [])], {});

@@ -265,6 +265,7 @@ describe('argument parsing', () => {
   it('parses doc keys and refuses unsafe corpus names', () => {
     expect(parseDocKey(undefined)).toEqual({ key: 'context', docType: 'context' });
     expect(parseDocKey('narrative')).toEqual({ key: 'narrative', docType: 'narrative' });
+    expect(parseDocKey('research')).toEqual({ key: 'research', docType: 'research' });
     expect(parseDocKey('corpus/faq.md')).toEqual({ key: 'corpus/faq.md', docType: 'corpus', corpusName: 'faq.md' });
     expect(parseDocKey('corpus/../evil')).toBeNull();
     expect(parseDocKey('corpus/')).toBeNull();

@@ -55,13 +55,19 @@ export interface DocTarget {
 }
 
 /**
- * Parse `--doc`: context (default), narrative, brain, config, or
- * corpus/<file name>. Returns null for anything else, including an unsafe
+ * Parse `--doc`: context (default), narrative, brain, config, research
+ * (brand-intelligence.yaml), or corpus/<file name>. Returns null for anything else, including an unsafe
  * corpus name.
  */
 export function parseDocKey(raw: string | undefined): DocTarget | null {
   const key = (raw ?? 'context').trim();
-  if (key === 'context' || key === 'narrative' || key === 'brain' || key === 'config') {
+  if (
+    key === 'context' ||
+    key === 'narrative' ||
+    key === 'brain' ||
+    key === 'config' ||
+    key === 'research'
+  ) {
     return { key, docType: key };
   }
   if (key.startsWith('corpus/')) {
@@ -186,7 +192,7 @@ function checkTarget(
     writeError(
       root,
       'bad_params',
-      '--doc must be context, narrative, brain, config, or corpus/<file name> (default: context).',
+      '--doc must be context, narrative, brain, config, research, or corpus/<file name> (default: context).',
     );
     return null;
   }
@@ -223,7 +229,7 @@ export function registerRevisionsCommands(context: Command): void {
         'with `context diff --rev <n>`.',
     )
     .option('--brand <slug>', 'the brand (required)')
-    .option('--doc <key>', 'context (default), narrative, brain, config, or corpus/<file name>')
+    .option('--doc <key>', 'context (default), narrative, brain, config, research, or corpus/<file name>')
     .option('--limit <n>', `how many revisions to list, 1 to ${MAX_REVISIONS_LIMIT} (default 50)`)
     .option('--before <rev>', 'list revisions older than this one (the next page)')
     .action(
@@ -309,7 +315,7 @@ export function registerRevisionsCommands(context: Command): void {
     )
     .option('--brand <slug>', 'the brand (required)')
     .option('--rev <n>', 'the earlier revision to compare from (required)')
-    .option('--doc <key>', 'context (default), narrative, brain, config, or corpus/<file name>')
+    .option('--doc <key>', 'context (default), narrative, brain, config, research, or corpus/<file name>')
     .option('--against <target>', 'head (default: the current shared revision), local, or a revision number')
     .action(
       async (

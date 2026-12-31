@@ -19,6 +19,8 @@
  *     | 409 { ok:false, kind:'revision_conflict', friendly, server:{...} }
  *     | 403 { ok:false, kind:'insufficient_scope', friendly }
  *     | 400 { ok:false, kind:'bad_params'|'too_large', friendly }
+ *     | 400 { kind:'bad_params', issues:[{ path:['doc_type'], ... }] }
+ *                                  (older service: it does not know the type)
  *   PUT /api/context/assignments  { op:'add'|'remove', brand_slug, role }
  *     → 200 { ok:true }   (actor defaults server-side to the caller)
  *     | 403 { ok:false, kind:'insufficient_scope', friendly }
@@ -313,7 +315,8 @@ export function createContextSyncClient(
         ) {
           return { ok: true, status: json.status, revision: json.revision };
         }
-        return failureFromEnvelope(json, res.status);
+        const failure = failureFromEnvelope(json, res.status);
+        return refusesDocType(json, res.status) ? { ...failure, kind: 'unsupported_doc_type' } : failure;
       } catch (err) {
         return failureFromException(err);
       }
@@ -398,6 +401,7 @@ export function createContextSyncClient(
           TEXT_DOC_TIMEOUT_MS,
         );
         const json = await parseEnvelope(res);
+        if (revisionsRefuseDocType(json, res.status, docType)) return DOC_TYPE_UNSUPPORTED;
         return revisionListResultFrom(json, res.status);
       } catch (err) {
         return failureFromException(err);
@@ -422,12 +426,36 @@ export function createContextSyncClient(
           timeoutMs,
         );
         const json = await parseEnvelope(res);
+        if (revisionsRefuseDocType(json, res.status, docType)) return DOC_TYPE_UNSUPPORTED;
         return revisionDocResultFrom(json, res.status);
       } catch (err) {
         return failureFromException(err);
       }
     },
   };
+}
+
+const DOC_TYPE_UNSUPPORTED_MESSAGE =
+  'The MixShift service does not store this file yet, so it has no saved revisions. ' +
+  'Nothing was changed. Try again after the service is updated.';
+
+const DOC_TYPE_UNSUPPORTED: RevisionFailure = {
+  ok: false,
+  kind: 'unsupported',
+  message: DOC_TYPE_UNSUPPORTED_MESSAGE,
+  friendly: DOC_TYPE_UNSUPPORTED_MESSAGE,
+  http_status: 400,
+};
+
+/**
+ * A revisions read of a doc type the service predates. That refusal carries no
+ * `issues`, only a sentence listing the types it knows ("... type one of:
+ * context, narrative, ..."), so the type missing from that list is the tell.
+ */
+function revisionsRefuseDocType(json: WireEnvelope, httpStatus: number, docType: DocType): boolean {
+  if (httpStatus !== 400 || json.kind !== 'bad_params') return false;
+  const known = /type one of: ([a-z_, ]+)/.exec(json.friendly ?? '')?.[1];
+  return known !== undefined && !known.split(',').some((t) => t.trim() === docType);
 }
 
 /** Said when the service answers the revisions route as an unknown route. */
@@ -762,6 +790,8 @@ export interface WireEnvelope {
   doc?: unknown;
   status?: string;
   revision?: unknown;
+  /** Validation refusals: which body fields were refused, and why. */
+  issues?: unknown;
   /** Manifest (brand retire): how many of the tenant's brands are retired. */
   retired_count?: unknown;
   /** POST /api/context/lifecycle fields. */
@@ -792,6 +822,20 @@ const KNOWN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'bad_params',
   'too_large',
 ]);
+
+/**
+ * A 400 whose ONLY complaint is the doc_type. The plugin sends doc types from
+ * its own closed list, so this is a service that predates the type, never a
+ * bad request. Any other refused field stays a plain bad_params.
+ */
+function refusesDocType(json: WireEnvelope, httpStatus: number): boolean {
+  if (httpStatus !== 400 || json.kind !== 'bad_params') return false;
+  if (!Array.isArray(json.issues) || json.issues.length === 0) return false;
+  return json.issues.every((issue: unknown) => {
+    const path = (issue as { path?: unknown } | null)?.path;
+    return Array.isArray(path) && path.length === 1 && path[0] === 'doc_type';
+  });
+}
 
 function failureFromEnvelope(json: WireEnvelope, httpStatus: number): ContextSyncFailure {
   const kind: ContextSyncFailureKind =

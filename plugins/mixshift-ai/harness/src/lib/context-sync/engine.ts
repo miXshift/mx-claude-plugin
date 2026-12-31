@@ -145,6 +145,7 @@ const KNOWN_DOC_TYPES: ReadonlySet<string> = new Set([
   'narrative',
   'brain',
   'config',
+  'research',
   'corpus',
 ]);
 
@@ -183,11 +184,11 @@ function verdictFor(
 }
 
 /** Stable display order: fixed text docs first, then corpora alphabetically. */
-const KEY_ORDER: Record<string, number> = { context: 0, narrative: 1, brain: 2, config: 3 };
+const KEY_ORDER: Record<string, number> = { context: 0, narrative: 1, brain: 2, config: 3, research: 4 };
 
 function compareKeys(a: DocKey, b: DocKey): number {
-  const ra = KEY_ORDER[a] ?? 4;
-  const rb = KEY_ORDER[b] ?? 4;
+  const ra = KEY_ORDER[a] ?? 5;
+  const rb = KEY_ORDER[b] ?? 5;
   if (ra !== rb) return ra - rb;
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -372,7 +373,7 @@ export async function computeStatus(
  * Validate doc content before it touches the local cache (pull) or the org
  * store (push, sync, pushAfterWrite and migrate, all through pushOneDoc). context docs must be YAML AND pass the brand-context Zod
  * schema (with the legacy-tacos pre-normalization the loader applies);
- * brain/config must parse as YAML; narrative/corpus travel as-is.
+ * brain/config/research must parse as YAML; narrative/corpus travel as-is.
  */
 export function validateDocContent(
   docType: DocType,
@@ -664,6 +665,24 @@ async function pushOneDoc(
       : '';
     return {
       report: reportFor(pair, 'conflict', `${who}${conflictInstructions(brandSlug)}`),
+    };
+  }
+  if (result.kind === 'unsupported_doc_type') {
+    // The service is older than this doc type (mx-ops#903). Nothing is wrong
+    // with the file and the user can do nothing about it, so it is not an
+    // error: the rest of the sync stands, no ledger entry is written, and the
+    // doc stays 'local-only' so the first sync after the service is updated
+    // uploads it.
+    return {
+      report: {
+        ...reportFor(
+          pair,
+          'skipped',
+          'the MixShift service cannot store this file yet; it stays on this computer and is ' +
+            'shared by the first sync after the service is updated',
+        ),
+        kind: result.kind,
+      },
     };
   }
   // Red-team fix 6: thread the client failure's classified `kind`

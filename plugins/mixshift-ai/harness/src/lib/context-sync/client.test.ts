@@ -296,6 +296,36 @@ describe('putDoc', () => {
     }
   });
 
+  it('reads a 400 about doc_type alone as a service that predates the type; any other refusal stays bad_params', async () => {
+    const put = async (issues: unknown) => {
+      const { fetchImpl } = makeFetch(() =>
+        jsonResponse(400, { ok: false, kind: 'bad_params', friendly: 'Invalid request', issues }),
+      );
+      const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });
+      const result = await client.putDoc({ brand_slug: 'acme', doc_type: 'research', content: 'a: 1' });
+      return result.ok ? 'ok' : result.kind;
+    };
+    const docType = { code: 'invalid_value', path: ['doc_type'], message: 'Invalid option' };
+    expect(await put([docType])).toBe('unsupported_doc_type');
+    expect(await put([docType, { path: ['content'], message: 'Required' }])).toBe('bad_params');
+    expect(await put([{ path: ['brand_slug'], message: 'Invalid' }])).toBe('bad_params');
+    expect(await put([])).toBe('bad_params');
+    expect(await put(undefined)).toBe('bad_params');
+  });
+
+  it('reads a revisions refusal that does not list the doc type as unsupported', async () => {
+    const list = async (friendly: string) => {
+      const { fetchImpl } = makeFetch(() => jsonResponse(400, { ok: false, kind: 'bad_params', friendly }));
+      const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });
+      const result = await client.listRevisions!('acme', 'research', undefined);
+      return result.ok ? 'ok' : result.kind;
+    };
+    const text = 'brand must be a valid slug and type one of: context, narrative, brain, config,';
+    expect(await list(`${text} corpus.`)).toBe('unsupported');
+    expect(await list(`${text} research, corpus.`)).toBe('bad_params');
+    expect(await list('limit must be a number')).toBe('bad_params');
+  });
+
   it('classifies an unrecognized envelope as kind unknown with the HTTP status', async () => {
     const { fetchImpl } = makeFetch(() => new Response('gateway error', { status: 502 }));
     const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });

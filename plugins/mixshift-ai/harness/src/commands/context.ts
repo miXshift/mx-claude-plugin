@@ -430,7 +430,7 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
   if (spec.hasRev) {
     sub
       .option('--rev <n>', 'read this earlier revision of one doc instead of syncing (needs --brand)')
-      .option('--doc <key>', 'with --rev: context (default), narrative, brain, config, or corpus/<file name>')
+      .option('--doc <key>', 'with --rev: context (default), narrative, brain, config, research, or corpus/<file name>')
       .option('--out <file>', 'with --rev: write the revision to this file instead of printing it');
   }
   sub.action(async (

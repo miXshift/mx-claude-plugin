@@ -8,6 +8,7 @@
  *   narrative.md      → doc_type 'narrative'
  *   brand-brain.yaml  → doc_type 'brain'
  *   config.yaml       → doc_type 'config'
+ *   brand-intelligence.yaml → doc_type 'research'
  *   corpora/<file>    → doc_type 'corpus' + corpus_name=<file>
  *                       (regular files directly in corpora/, any extension)
  *
@@ -28,6 +29,7 @@ import {
   contextPath,
   corporaDir,
   narrativePath,
+  researchPath,
 } from '../paths/resolve.js';
 import type { DocKey, LocalDoc, TextDocType } from './types.js';
 
@@ -57,7 +59,7 @@ export async function listLocalBrands(dataDirOverride?: string): Promise<string[
   }
 }
 
-/** The four fixed-filename text docs, in stable display order. */
+/** The five fixed-filename text docs, in stable display order. */
 const TEXT_DOCS: Array<{
   docType: TextDocType;
   pathFor: (brandSlug: string, dataDirOverride?: string) => string;
@@ -66,6 +68,7 @@ const TEXT_DOCS: Array<{
   { docType: 'narrative', pathFor: narrativePath },
   { docType: 'brain', pathFor: brainPath },
   { docType: 'config', pathFor: brandConfigPath },
+  { docType: 'research', pathFor: researchPath },
 ];
 
 /**
@@ -182,6 +185,8 @@ export function localPathForKey(
       return brainPath(brandSlug, dataDirOverride);
     case 'config':
       return brandConfigPath(brandSlug, dataDirOverride);
+    case 'research':
+      return researchPath(brandSlug, dataDirOverride);
     default: {
       const corpusName = key.slice('corpus/'.length);
       // Last-ditch traversal defense: the engine filters unsafe manifest

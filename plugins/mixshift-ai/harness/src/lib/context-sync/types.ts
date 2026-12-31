@@ -17,7 +17,7 @@
 // ---------------------------------------------------------------------------
 
 /** Text doc types with a fixed filename in the brand dir. */
-export type TextDocType = 'context' | 'narrative' | 'brain' | 'config';
+export type TextDocType = 'context' | 'narrative' | 'brain' | 'config' | 'research';
 
 /** Wire doc_type enum (frozen contract). */
 export type DocType = TextDocType | 'corpus';
@@ -175,6 +175,8 @@ export type ContextSyncFailureKind =
   | 'insufficient_scope'
   | 'bad_params'
   | 'too_large'
+  /** PUT only: the MixShift service predates this doc type (mx-ops#903). */
+  | 'unsupported_doc_type'
   | 'host_unreachable'
   | 'unknown';
 
