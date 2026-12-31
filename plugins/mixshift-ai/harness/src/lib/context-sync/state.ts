@@ -106,6 +106,13 @@ export interface ContextSyncState {
    */
   diverged_docs?: string[];
   /**
+   * Doc keys the MixShift service refused because it predates their type
+   * (mx-ops#903), recorded by engine.ts so `context status` can say so
+   * instead of asking for a push that cannot work. A key drops off as soon as
+   * the service takes the doc. Identity-bound like `docs`.
+   */
+  unsupported_docs?: string[];
+  /**
    * Outcome of the last automatic publish after a local write (see
    * push-after-write.ts): 'failed' when that push failed, timed out or
    * reported per-doc errors, 'success' once a later push or two-way sync of
@@ -120,6 +127,11 @@ export interface ContextSyncState {
 /** Docs the ledger records as diverged (empty when none). */
 export function ledgerDivergedDocs(state: ContextSyncState): string[] {
   return Array.isArray(state.diverged_docs) ? state.diverged_docs : [];
+}
+
+/** Docs the ledger records as not supported by the service (empty when none). */
+export function ledgerUnsupportedDocs(state: ContextSyncState): string[] {
+  return Array.isArray(state.unsupported_docs) ? state.unsupported_docs : [];
 }
 
 export function emptyState(identity?: string | null): ContextSyncState {
@@ -254,6 +266,10 @@ export async function loadState(
     const divergedDocs = Array.isArray(storedDiverged)
       ? storedDiverged.filter((k): k is string => typeof k === 'string')
       : [];
+    const storedUnsupported = (parsed as { unsupported_docs?: unknown }).unsupported_docs;
+    const unsupportedDocs = Array.isArray(storedUnsupported)
+      ? storedUnsupported.filter((k): k is string => typeof k === 'string')
+      : [];
     const storedLastPush = (parsed as { last_push?: unknown }).last_push;
     const lastPush =
       typeof storedLastPush === 'object' &&
@@ -278,6 +294,7 @@ export async function loadState(
         : {}),
       ...(stakes !== undefined ? { stakes } : {}),
       ...(divergedDocs.length > 0 ? { diverged_docs: divergedDocs } : {}),
+      ...(unsupportedDocs.length > 0 ? { unsupported_docs: unsupportedDocs } : {}),
       ...(lastPush !== undefined ? { last_push: lastPush } : {}),
       docs,
     };

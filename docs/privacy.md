@@ -77,16 +77,31 @@ This page explains exactly what we collect, what we don't, and how to opt out.
 - **Your sign-in password.** You sign in with your Google or Microsoft work account on the sign-in page in your browser; the password is never seen by the plugin or by Claude.
 - **Your auth tokens or client secrets.** The tokens at `~/.mixshift/auth/credentials` stay on your machine and are sent only as Bearer credentials to the MixShift auth service. When you are signed in, telemetry events go to that same service with your sign-in token, which MixShift will use to confirm the events came from you; the token is never stored with the events. A secret passed on the command line (a setup code, a client secret) is redacted before any event is stored (see below).
 - **Your chat content with Claude.** We do not have access to the conversational stream between you and Claude. Only the skill trigger phrases (manifest matches) are visible to us.
-- **Brand-context contents as telemetry.** Telemetry events do not include the contents of `context.yaml`, `narrative.md`, or corpora. Brand-context sharing is a separate, user-controlled product feature described below.
+- **Brand-context contents as telemetry.** Telemetry events do not include the contents of any brand file: `context.yaml`, `narrative.md`, `brand-brain.yaml`, `config.yaml`, `brand-intelligence.yaml` or corpora. When brand files sync, telemetry records the brand, how many files were sent, fetched, skipped, in conflict or failed, how long it took, and, when a sync fails, the error message with file paths removed. Brand-context sharing sends the files themselves to your team's store. It is a separate product feature, described below.
 - **SQL text or resolved parameters from built-in library queries.** Their execution events use a stable query ID and structural shape instead. This is distinct from an ad-hoc query you type yourself, which is captured as part of the command line (see Usage events and Secret redaction).
 
 ## Brand-context sharing (separate from telemetry)
 
-Brand files remain local unless you explicitly start sharing a brand with the MixShift organization store by running `mixshift context push --brand <brand>` or `mixshift context migrate`. Those commands upload the selected context documents, including their contents, so authorized teammates and MixShift services can use the shared organizational context.
+When you are signed in, the plugin shares the brand files on your computer with your MixShift organization's store, including their contents, so authorized teammates and MixShift services work from the same brand context. You do not have to turn this on for each brand. For each brand folder under `~/.mixshift/clients/`, these files are shared:
 
-After that explicit first share, later local writes to the same shared brand are automatically published to keep the organization copy current. The plugin prints a notice when an automatic publish succeeds or needs attention. Brands that have never been shared are not automatically uploaded. In Claude Code, a new session also reads the sync records on your computer and lists brands whose context has diverged from the team's copy or whose last save did not reach it. That check stays on your computer.
+- `context.yaml`, `narrative.md`, `brand-brain.yaml` and `config.yaml` (your skill settings for the brand)
+- `brand-intelligence.yaml`, the sourced research about the brand
+- every file directly inside the brand's `corpora/` folder, except files whose name starts with a dot
+- the structural events listed in `context.yaml`, which are also recorded on the brand's team timeline
 
-To disable automatic publishing, set `MIXSHIFT_CONTEXT_AUTOPUBLISH=off`. Explicit `mixshift context push` and `mixshift context migrate` commands still share documents when you run them.
+Other files in the folder, such as saved runs and rendered pages, are not part of this sharing.
+
+Sharing happens at these times:
+
+- **When the plugin saves a brand file.** It uploads every file of that brand that is new or changed, including files that were never shared before. It prints a notice when files were shared or when something needs attention.
+- **When a skill reads a brand's context,** at most once every 15 minutes per brand. It downloads what teammates changed and uploads what is new or changed on your computer, again including files that were never shared before. It does not print a notice for files it uploads.
+- **When you run** `mixshift context push`, `mixshift context sync` or `mixshift context migrate`, or another command that publishes a brand file.
+
+If you and a teammate both changed the same file, neither copy is overwritten unless someone runs a command with `--force`. A YAML brand file that is not valid is not uploaded.
+
+In Claude Code, a new session also reads the sync records on your computer and lists brands whose context has diverged from the team's copy or whose last save did not reach it. That check stays on your computer.
+
+To stop both kinds of automatic upload, set `MIXSHIFT_CONTEXT_AUTOPUBLISH=off`. The plugin still downloads your team's changes; to stop that automatic check too, set `MIXSHIFT_CONTEXT_AUTOSYNC=off`. The commands above still share files when you run them.
 
 ## Report history (separate from telemetry)
 
