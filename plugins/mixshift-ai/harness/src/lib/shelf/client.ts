@@ -75,6 +75,9 @@ export interface ShelfAnswer<T = Record<string, unknown>> {
 }
 
 export interface ShelfBuybox {
+  /** 'offers' when the Buy Box could not be read and this is the featured offer from the offers list; `note` says so. */
+  taken_from?: string;
+  note?: string;
   price: number | null;
   currency: string | null;
   in_stock: boolean;
@@ -166,6 +169,9 @@ export interface ShelfProduct {
   details: Record<string, string>;
   bsr: Array<{ rank: number; category: string }>;
   customer_say: string | null;
+  /** 'offers' when the page could not be read and the answer came from the offers lookup; `note` says what was not read. */
+  taken_from?: string;
+  note?: string;
   [key: string]: unknown;
 }
 

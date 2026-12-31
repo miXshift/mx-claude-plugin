@@ -370,7 +370,7 @@ export function renderAnswer(kind: DataKind, a: ShelfAnswer<unknown>): string {
 }
 
 export function renderBuybox(b: ShelfBuybox): string {
-  if (!b.in_stock && b.price === null) return `_(no Buy Box: the listing shows no featured offer at this location${b.delivery_to ? `, ${b.delivery_to}` : ''})_`;
+  if (!b.in_stock && b.price === null && !b.taken_from) return `_(no Buy Box: the listing shows no featured offer at this location${b.delivery_to ? `, ${b.delivery_to}` : ''})_`;
   return [
     '| field | value |',
     '|---|---|',
@@ -383,6 +383,7 @@ export function renderBuybox(b: ShelfBuybox): string {
     `| fastest delivery | ${cell(b.fastest_delivery)} (${days(b.promise_days_fastest)}) |`,
     `| order within | ${cell(b.order_within)} |`,
     `| delivering to | ${cell(b.delivery_to)} |`,
+    ...(b.taken_from && b.note ? ['', `_${b.note}_`] : []),
   ].join('\n');
 }
 
@@ -543,9 +544,15 @@ export function renderProduct(p: ShelfProduct): string {
   const L: string[] = [];
   L.push(`**${cell(p.title)}**${p.landing_asin ? ` (${p.landing_asin})` : ''}`);
   L.push('');
-  L.push(`- rating: ${p.rating ?? '-'} (${p.reviews ?? '-'} reviews); bought in past month: ${p.monthly_sales ?? '-'}${p.badge_text ? `; badge: ${p.badge_text}` : ''}`);
+  L.push(`- rating: ${p.rating ?? '-'} (${p.reviews ?? '-'} reviews)${p.taken_from ? '' : `; bought in past month: ${p.monthly_sales ?? '-'}`}${p.badge_text ? `; badge: ${p.badge_text}` : ''}`);
   if (p.bsr.length > 0) L.push(`- best-seller rank: ${p.bsr.map((b) => `#${b.rank} in ${b.category}`).join('; ')}`);
   if (p.buybox) L.push(`- Buy Box: ${cell(p.buybox.sold_by)} at ${cell(p.buybox.currency)}${money(p.buybox.price)}, in stock ${yes(p.buybox.in_stock)}, fastest ${cell(p.buybox.fastest_delivery)} (${days(p.buybox.promise_days_fastest)})`);
+  // An answer from the offers lookup never read the page, so "images: 0" would state something nobody checked.
+  if (p.taken_from) {
+    if (!p.buybox) L.push('- Buy Box: not read');
+    L.push('', `_${p.note ?? 'The product page could not be read, so this comes from the offers list; the other fields were not checked.'}_`);
+    return L.join('\n');
+  }
   L.push(`- images: ${p.media.images.length}${p.media.primary_image ? ` (primary ${p.media.primary_image})` : ''}; videos: ${p.media.videos.length}`);
   if (p.bullet_points.length > 0) {
     L.push('', '**Bullet points**');
