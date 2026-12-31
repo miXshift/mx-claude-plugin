@@ -510,9 +510,9 @@ Run after Phase 0, before Phase 1. The AM doesn't need to be present. Search seq
 
 **Required AM-supplied or discovered inputs:** official website, Amazon storefront if one exists, official social/community surfaces, app/review-marketplace surfaces when relevant, known competitor/reference brand set, and any press/history surfaces that explain the brand's public story. If the AM does not provide competitors, derive them from source-backed public research and current ad-data targeting evidence where available; do not make the AM provide a list unless the data is ambiguous. If unavailable, document the gap in `brand-intelligence.yaml::open_research_gaps`.
 
-**Outputs:** official positioning, Amazon storefront surface, Reddit/forum presence, YouTube positioning, social presence, customer language samples, competitive set, negative press flags, brand awareness stage, source-backed milestone facts, and brand-manager-facing proof points. Write the durable research map to `brand-intelligence.yaml`; feed concise prose into `narrative.md ## Brand Identity` and carry typed terms/guardrails to Phase 2 as suggestions. **Research suggests, a person confirms:** a competitor, brand term or guardrail that research turned up goes into `context.yaml::brand_terms` / `negation` only after the AM confirms it in Phase 2. Show each suggestion with its source, and when it is confirmed, write that source beside it as a YAML comment (`- rival brand  # confirmed 2026-08-03; source: <page>`). Suggestions nobody has confirmed stay in research. Confirmed competitor/reference brands belong in `context.yaml::negation.competitor_brands` so the renderer can show a Competitive / Reference Brand Dictionary and enrichment can suppress competitor collisions from brand-misspelling review. Keep competitor names separate from protected brand terms: competitors are comparison surfaces, not automatic negatives. If a surface returns zero signal (e.g., no Reddit presence), document it as a baseline finding rather than silently omitting.
+**Outputs:** official positioning, Amazon storefront surface, Reddit/forum presence, YouTube positioning, social presence, customer language samples, competitive set, negative press flags, brand awareness stage, source-backed milestone facts, and brand-manager-facing proof points. Write the durable research map to `brand-intelligence.yaml`, and carry prose for `narrative.md` and typed terms/guardrails to Phase 2 as suggestions. **Research suggests, a person confirms:** prose drawn from research goes into `narrative.md` only after the AM confirms it in Phase 2. If nobody is there to confirm, leave it in the research file and add an `open_research_gaps[]` item that starts "Awaiting confirmation:" for each piece, so the page lists it. In the same way, a competitor, brand term or guardrail that research turned up goes into `context.yaml::brand_terms` / `negation` only after the AM confirms it in Phase 2. Show each suggestion with its source, and when it is confirmed, write that source beside it as a YAML comment (`- rival brand  # confirmed 2026-08-03; source: <page>`). Suggestions nobody has confirmed stay in research. Confirmed competitor/reference brands belong in `context.yaml::negation.competitor_brands` so the renderer can show a Competitive / Reference Brand Dictionary and enrichment can suppress competitor collisions from brand-misspelling review. Keep competitor names separate from protected brand terms: competitors are comparison surfaces, not automatic negatives. If a surface returns zero signal (e.g., no Reddit presence), document it as a baseline finding rather than silently omitting.
 
-**Customer-language auto-population contract:** Do not leave Brand Voice / Buyer Language partial if the brand has enough evidence in public surfaces or the brain's converting-term signal. Build a compact buyer-language corpus from three layers: (1) official product/support wording for intended product jobs, (2) review/forum/editorial language for customer pain and failure modes, and (3) the brain's `brand_term_typos` clusters for the brand-variant nouns customers actually type (the brain derives these from the converting search-term corpus; for deeper buyer-vocabulary mining the operator can pull the full corpus via mx-data-explore). Write durable prose to `narrative.md` using `## Brand Positioning` or `## Brand Identity` plus `## Customer Language Samples`; write structured examples to `brand-intelligence.yaml::customer_language_corpus`. Use short phrases and intent clusters, not full review dumps. If Amazon reviews or forums are blocked, say so in `open_research_gaps[]` only after using available brain-derived and official/support language.
+**Customer-language auto-population contract:** Do not leave Brand Voice / Buyer Language partial if the brand has enough evidence in public surfaces. Build `brand-intelligence.yaml::customer_language_corpus` from public sources only, in separate groups: (1) official product/support wording for intended product jobs, and (2) phrases quoted from customers in reviews, forums and social comments, each group or phrase naming its `source`. Keep the two apart, because other skills treat only the quoted customer phrases as customer language. **The account's own search terms are not research and never go in this file.** The brain already holds them (`brand_term_typos`, for the brand-variant nouns customers actually type; the operator can pull more via mx-data-explore), and Phase 2 can use them from there. Use short phrases and intent clusters, not full review dumps. Suggested prose for `narrative.md` (`## Brand Positioning` or `## Brand Identity`, plus `## Customer Language Samples`) waits for the AM's confirmation as above. If Amazon reviews or forums are blocked, say so in `open_research_gaps[]`.
 
 **Mindblowing first-paragraph rule:** `brand-intelligence.yaml::hero_narrative` must explain what the brand is, and why the public story matters for PPC. It should connect company/product history, category position, competitors, and social/press/customer signals. Do not make claims without source-backed evidence. Internal management facts and ad-account interpretation go in `narrative.md`, not here.
 
@@ -717,6 +717,7 @@ without learning the schema.
 | Runtime inputs | "Runtime artifacts at report time" | "Do you currently provide reports (forecast, H-Bridge, monthly bridges) you'd like me to match?" |
 | `structural_events[]` | "Structural events" | "Anything happening right now I should know about? Promos, stockouts, launches, brand migrations, viral moments, off-Amazon media programs, assortment rotations" |
 | `negation.competitor_brands` | "Competitor brand list" | "Which brands are you most often compared to or compete with on Amazon?" When research or targeting data suggests names, list them with the source and ask which to keep. |
+| Brand prose for `narrative.md` | "What public research says about the brand" | Show the suggested positioning and customer-language prose with its sources and ask: "Is this right, and may I keep it as your brand's description?" |
 | `negation.protected_terms` | "Protected terms array" | "Are there words my negation skills should NEVER negate? (e.g. generic product nouns that are core to your category)" |
 
 ### Phase 2 sub-step — Reporting Style Intake (optional, high-leverage)
@@ -773,7 +774,7 @@ Populate every required and applicable optional section per the Zod schema (run 
 | `objective_calibration` | Phase 1 (CS-24, objectives you resolved) | Per-objective expected ACOS — used by health-check skills. Only fill it for objectives you actually resolved; record `coverage_spend_pct` alongside so a consumer can tell a thin calibration from a complete one. |
 | `campaign_structure` | Phase 1 (CS-24 names) + brain shape | `naming_pattern` with `{Token}` placeholders. `objectives` token map — the vocabulary you match name **segments** against, not positions. Distinct objectives/groups/brands + `objective_tag_completeness_pct` come from the brain. |
 | `paused_campaigns[]` | Brain (`paused_campaign_count`) + Phase 2 | The brain gives the paused count; capture specific campaign names from AM input when the names matter. |
-| `negation` | Phase 0.5 + Phase 2 | `protected_terms[]`, `lane_rules{}`, `asin_negation.pre_check_lifetime_orders_threshold`. |
+| `negation` | Phase 2 (Phase 0.5 only suggests) | `protected_terms[]`, `lane_rules{}`, `asin_negation.pre_check_lifetime_orders_threshold`. |
 | `reporting` | Phase 2 | `audience ∈ {executive, account_manager, analyst}`. `voice_lint[]` regexes. |
 | `delivery` | Phase 2 + Phase 3 setup | Local reports dir, archive path. |
 | `open_gaps[]` | Whatever you couldn't populate | Explicit list — do not silently omit. |
@@ -818,7 +819,7 @@ Every visible page section must map to a compact, targeted source so downstream 
 For interpretation that doesn't fit a typed field. Use these canonical H2 headings — the renderer (Phase 3b) injects each into a specific spot in `brand-context.html`:
 
 - `## Brand Identity` or `## Brand Positioning` — who this brand is, positioning, customer language. **Drives the Brand Identity section** of the audit page.
-- `## Customer Language Samples` or `## Buyer Language` — concise customer/review/forum/search-term phrases by lane and product job. Required for a GREEN Brand Voice / Buyer Language bucket unless web/review/search evidence is genuinely unavailable.
+- `## Customer Language Samples` or `## Buyer Language` — concise customer/review/forum/search-term phrases by lane and product job. Written once the AM confirms it. Required for a GREEN Brand Voice / Buyer Language bucket unless web/review/search evidence is genuinely unavailable.
 - `## Current Quarter Context` — what's happening right now that AI should know. Drives the Active Conditions lead-in.
 - `## Historical Notes` — management transitions, strategic pivots, brand migrations. Drives a footer-adjacent block.
 - Other H2 headings render as a generic appendix.
@@ -836,47 +837,63 @@ Create this file for every fresh brand setup unless web access is unavailable or
 - `sources{}` with official site, Amazon storefront if present, review/app/social/press/competitor sources as applicable.
 - `hero_narrative` for the human-facing "What I Know About This Brand" lead paragraph.
 - `proof_points[]` with `title`, `status` (`strong|partial|identified_no_counts|needs_capture`), `summary`, `evidence[]`.
-- `customer_language_corpus{}` with compact phrase clusters sourced from CS-31, official/support pages, review/editorial surfaces, forums, or a clear `needs_capture` explanation.
+- `customer_language_corpus{}` with compact phrase clusters from public sources, official wording and quoted customer phrases in separate groups that name their `source`, or a clear `needs_capture` explanation. Never the account's own search terms.
 - `ppc_implications[]` explaining how each brand fact changes PPC interpretation.
 - `open_research_gaps[]` for dynamic or uncaptured surfaces.
 
-Do not put SellerIDs, targets, thresholds, or SQL in this file. It holds public, source-backed research. Phrases taken from the account's own search terms may sit in `customer_language_corpus` when they are labeled as such.
+Do not put SellerIDs, targets, thresholds, or SQL in this file. It holds public, source-backed research. The account's own reports, search terms and performance are not research. If an older file holds such entries, do not cite them as public research or customer language; offer to remove them the next time you update the file.
 
 **Dates and corrections (all optional; a file without them stays valid):**
 
 ```yaml
 researched_at: 2026-08-03          # last full pass over the public sources
+hero_narrative: "..."
+hero_checked_at: 2026-11-10        # hero_correction and hero_disagreement take the fields shown below
 proof_points:
-  - title: "Made in the USA"
-    status: strong
+  - title: "Assembled in Ohio"
+    status: strong                 # how well the public sources support the original claim
     summary: "Bottles are assembled in Ohio."
     evidence: ["Official site, About page"]
-    checked_at: 2026-11-10         # this entry was looked at again after the full pass
+    checked_at: 2026-10-02         # the public source was looked at again after the full pass
     correction:                    # a person said the entry was wrong
       claim: "Bottles are assembled in Ohio."
+      title: "Assembled in Ohio"   # only when the title was wrong too
       by: "Jordan, account manager"
+      confirmed_by_brand: true     # only when the brand itself said so
       date: 2026-11-10
       why: "Production moved in the spring; the site is out of date."
       prior_claim: "Bottles are made in Oregon."
+      prior_title: "Made in Oregon"
     disagreement:                  # a later check found something else
       found: "The site still says Oregon."
       source: "Official site, About page"
       date: 2026-12-01
-hero_correction: {}                # the same fields, for hero_narrative
+      decision:                    # added when a person settles it
+        outcome: "Keep the correction; the site is out of date."
+        by: "Jordan, account manager"
+        date: 2026-12-03
 ```
 
 An item in `ppc_implications`, `customer_language_corpus` or `open_research_gaps` can be a plain string or a map with `text` plus the same optional fields.
 
-**Corrections:** when a person says a research entry is wrong, set the entry's text (`summary`, `text` or `hero_narrative`) and `correction.claim` to the corrected wording, set `checked_at`, and keep who, when, why and the prior claim. Use a name or role in `by`, never an email address. If they correct the same entry again, `prior_claim` keeps the claim research originally made. Wherever an entry has a `correction.claim`, that is the claim to use.
+**Corrections:** when a person says a research entry is wrong:
+
+1. **Find every place the claim appears.** Search the whole research file (`hero_narrative`, titles, summaries, `ppc_implications`, `customer_language_corpus`, open gaps) and `narrative.md` for the same claim, by meaning and not only by wording. Show the person every hit with its proposed new text, and correct them together on their yes. If a value in `context.yaml` rests on the old claim, point it out and ask.
+2. In the research file, each corrected entry gets its own `correction` block: who, when, why and the prior claim. Set the entry's own text (`summary`, `title`, `text` or `hero_narrative`) to the corrected wording as well. In `narrative.md`, change the text itself.
+3. `hero_correction.claim` is the whole corrected paragraph, not just the changed sentence, because the page prints it in place of `hero_narrative`.
+4. Do not change `checked_at`: it records when a public source was looked at, and a correction is not that.
+5. Use a name or role in `by`, never an email address. If the entry is corrected again, `prior_claim` keeps the claim research originally made.
+
+Wherever an entry has a `correction.claim` (or `correction.title`), that is the wording to use.
 
 
-**Competitive set:** summarize source-backed competitor/reference brand names in `brand-intelligence.yaml::proof_points[]`, with their sources. Copy a name into `context.yaml::negation.competitor_brands` only after the AM confirms it. If current ASIN targets provide the stronger competitive evidence, write the ASIN rows to `corpora/conq_asins.csv` and cite that corpus in `sources{}`.
+**Competitive set:** summarize source-backed competitor/reference brand names in `brand-intelligence.yaml::proof_points[]`, with their sources. Copy a name into `context.yaml::negation.competitor_brands` only after the AM confirms it. If current ASIN targets provide the stronger competitive evidence, write the ASIN rows to `corpora/conq_asins.csv` and name that corpus as the source when you suggest the competitor in Phase 2. It is account data, so it does not go in the research file's `sources{}`.
 
 ---
 
 ## Phase 3b — Render brand-context.html (deterministic)
 
-Run the renderer. It reads `context.yaml` + `narrative.md` + `corpora/*.csv` + the schema and audit-labels map, and writes the Brand Context HTML, a compact `headline.json`, the `review.json`, and the run sidecar — all in one call.
+Run the renderer. It reads `context.yaml` + `narrative.md` + `brand-intelligence.yaml` + `corpora/*.csv` + the schema and audit-labels map, and writes the Brand Context HTML, a compact `headline.json`, the `review.json`, and the run sidecar — all in one call.
 
 ```bash
 mixshift brand render-context <brand-slug> --date <YYYY-MM-DD>
@@ -1017,11 +1034,12 @@ How to update:
 
 1. Bring the shared copy up to date first (`mixshift context pull --brand <brand-slug>`), then read the existing file. Never start from a blank one.
 2. Change only the entries you checked again, and set `checked_at` on each. Leave every other entry exactly as it is. Change `researched_at` only after a full pass.
-3. **Never undo a person's correction.** Leave the corrected text and the `correction` block in place. If the public record still says something else, record that in `disagreement` and show both sides; the person decides. If the public record now agrees, remove an old `disagreement` and keep the correction.
+3. **Never undo a person's correction.** Leave the corrected text and the `correction` block in place. If the public record says something else, record that in `disagreement` and show both sides; the person decides. **Their decision closes the disagreement:** record it in `disagreement.decision` (outcome, who, when), and do not raise the same finding again. If they side with the public record, put that wording in the `correction` too, in every place the claim appears. Only a different finding opens a new disagreement. If the public record now agrees with the correction, remove the `disagreement` and keep the correction.
 4. Do not remove a claim quietly. Before you save, show the person what you changed or would remove: the old claim, the new one, and the source. Remove a claim only when they agree.
 5. New competitors, terms or guardrails are suggestions: show them with the source, and add them to context only when the person confirms.
 6. If research and context disagree, context stays as it is. Mention the conflict and ask.
 7. Render the page again (Phase 3b).
+8. **Say whether the change reached the team.** Research is shared only when both the MixShift service and the installed plugin support syncing it. Run `mixshift context push --brand <brand-slug>` and read its result for `research`. If it is `skipped` or not listed, tell the person that the change is on this computer only and teammates do not see it yet. If it is a conflict, a teammate shared a different version: show both and ask which to keep.
 
 ---
 

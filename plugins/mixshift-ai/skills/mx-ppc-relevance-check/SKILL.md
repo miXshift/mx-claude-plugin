@@ -65,11 +65,11 @@ Read `~/.mixshift/clients/<brand-slug>/context.yaml` (schema-validated by `mixsh
 
 Also read `~/.mixshift/clients/<brand-slug>/narrative.md` for prose positioning, borderline-theme judgment, and competitive context. Do not extract numbers from this file.
 
-If `~/.mixshift/clients/<brand-slug>/brand-intelligence.yaml` exists, read it too. It is the brand's public research, it is optional, and a run without it is a normal run. Where an entry has a `correction`, use `correction.claim`, not the claim it replaced. It can only add caution or wording:
+If `~/.mixshift/clients/<brand-slug>/brand-intelligence.yaml` exists, read it too. It is the brand's public research, it is optional, and a run without it is a normal run. If the file cannot be read, or a part of it has an unexpected shape, ignore that part and continue as if it were absent; never stop for it. Where an entry has a `correction`, use `correction.claim`, not the claim it replaced. It can only add caution or wording:
 
-- When a term you would call IRRELEVANT matches `customer_language_corpus` (how real customers describe the product), call it BORDERLINE instead and name the phrase in the reasoning.
+- When a term you would call IRRELEVANT matches how customers describe the product in `customer_language_corpus`, call it BORDERLINE instead and name the phrase and its source in the reasoning. Only phrases quoted from customers in a public source (reviews, forums, social comments) count. Category terms, the brand's official wording, and anything taken from the account's own search terms or reports do not, and if you cannot tell where a phrase came from, it does not count. The quoted phrase must describe the product and carry the term's whole meaning. An extra word that makes the term another product, audience or brand cancels the match: customers saying "keeps water cold" does not cover "cold water dispenser".
 - Research alone never makes a term IRRELEVANT, never raises confidence, and never supplies a number.
-- **Context wins.** If `negation.lane_rules`, `negation.protected_terms` or `brand_terms` already settles the term, keep that verdict and mention the conflict in the reasoning, so the manager can correct whichever one is wrong.
+- **Context wins.** If `negation.lane_rules` or any other context field already settles the term, keep that verdict and mention the conflict in the reasoning, so the manager can correct whichever one is wrong.
 
 ASIN corpora used for the ASIN relevance phase live at `~/.mixshift/clients/<brand-slug>/corpora/*.csv`.
 

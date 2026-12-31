@@ -69,7 +69,7 @@ Required surfaces: official website, Amazon storefront if one exists, official s
 Quality bar for the first paragraph:
 - It should make the brand manager feel MixShift studied the company, not merely the ad account.
 - It should connect public brand truth to PPC interpretation.
-- It should include only source-backed facts or internal context facts.
+- It should include only facts from public sources. Internal facts go in `narrative.md`.
 - Dynamic or uncaptured surfaces must be labeled `needs_capture`, not presented as verified facts.
 
 Search sequence:
@@ -84,13 +84,13 @@ Search sequence:
 
 Buyer-language checklist:
 - Pull compact phrase clusters from public review/forum/support surfaces when accessible.
-- Pull top converting CS-31 search terms by brand lane / product job.
+- Quote customers only from public sources, and name the source. The account's own search terms are not research: the Brand Brain already holds them.
 - Separate official product language from customer pain language and support/failure-mode language.
-- Preserve blocked review/forum surfaces as `needs_capture`, but do not leave Brand Voice partial if CS-31 plus official/support language is enough to establish buyer vocabulary.
+- Preserve blocked review/forum surfaces as `needs_capture`, but do not leave Brand Voice partial if the public sources you could read are enough to establish buyer vocabulary.
 
-Findings populate `brand-intelligence.yaml` first: source map, hero narrative, proof points, `customer_language_corpus`, PPC implications, and open research gaps. Durable prose feeds `narrative.md ## Brand Identity` or `## Brand Positioning` plus `## Customer Language Samples`; typed terms, competitors and guardrails become suggestions I bring back in Step 4 with their sources, and they enter `context.yaml::brand_terms` / `negation` only when you confirm them.
+Findings populate `brand-intelligence.yaml` first: source map, hero narrative, proof points, `customer_language_corpus`, PPC implications, and open research gaps. Everything else becomes suggestions I bring back in Step 4 with their sources: prose for `narrative.md` (`## Brand Identity` or `## Brand Positioning`, plus `## Customer Language Samples`), and typed terms, competitors and guardrails for `context.yaml::brand_terms` / `negation`. They enter your brand context only when you confirm them. Until then they stay in the research file, listed as awaiting confirmation.
 
-Research is what an outsider could check. What you tell me here or on a call goes in brand context, not in the research. If something in the research is wrong, tell me: I record your correction with the reason, and later research does not undo it.
+Research is what an outsider could check. What you tell me here or on a call goes in brand context, not in the research. If something in the research is wrong, tell me: I find every place that says it, record your correction with the reason, and later research does not undo it.
 
 **MixShift data I already have**
 

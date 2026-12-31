@@ -553,7 +553,7 @@ describe('brand-context render — public research', () => {
     expect(html).toContain('last full check 2026-03-01');
     expect(html).toContain('Storefront &lt;blocked&gt;');
     expect(html).toContain('Review volume');
-    expect(html).toContain('Checked 2026-04-01');
+    expect(html).toContain('Public source checked 2026-04-01');
   });
 
   it('a file with none of the optional fields still renders, with the date marked unknown', () => {
@@ -601,10 +601,108 @@ describe('brand-context render — public research', () => {
       ppc_implications: ['plain', { text: 'Made in Oregon.', correction }],
       customer_language_corpus: { praise: ['cold all day'] },
     });
-    expect(html).toContain('Other corrections to the research');
+    expect(html).toContain('Other corrections and disagreements in the research');
     expect(html).toContain('Assembled in Ohio.');
     expect(html).not.toContain('Made in Oregon.');
   });
+
+  it('corrects the title, and drops the Strong pill and the sources of the replaced claim', () => {
+    const html = summary({
+      proof_points: [
+        {
+          ...point,
+          title: 'Oregon made',
+          correction: { ...correction, title: 'Ohio assembled', prior_title: 'Oregon made' },
+        },
+      ],
+    });
+    expect(html).toContain('Ohio assembled');
+    expect(html).not.toContain('Oregon');
+    expect(html).not.toContain('Strong');
+    expect(html).not.toContain('Official site');
+  });
+
+  it('an uncorrected point keeps its rating and its sources', () => {
+    const html = summary({ proof_points: [point] });
+    expect(html).toContain('Strong');
+    expect(html).toContain('Official site');
+  });
+
+  it('shows the check date and the disagreement on the lead paragraph', () => {
+    const html = summary({
+      hero_narrative: 'A brand.',
+      hero_checked_at: '2026-05-20',
+      hero_disagreement: { found: 'The site changed owners.', date: '2026-05-21' },
+    });
+    expect(html).toContain('Public source checked 2026-05-20');
+    expect(html).toContain('A later check disagrees</b>: The site changed owners. (2026-05-21)');
+  });
+
+  it("a person's decision closes a disagreement", () => {
+    const html = summary({
+      proof_points: [
+        {
+          ...point,
+          correction,
+          disagreement: {
+            found: 'The site names another state.',
+            decision: { outcome: 'Keep the correction.', by: 'Jordan', date: '2026-06-03' },
+          },
+        },
+      ],
+    });
+    expect(html).toContain('Disagreement settled</b> by Jordan on 2026-06-03: Keep the correction.');
+    expect(html).not.toContain('A later check disagrees');
+  });
+
+  it('a correction inside a corrected entry still shows', () => {
+    const html = summary({
+      ppc_implications: [
+        {
+          text: 'x',
+          correction: { claim: 'Outer fix.' },
+          items: [{ text: 'y', correction: { claim: 'Inner fix.' } }],
+        },
+      ],
+    });
+    expect(html).toContain('Outer fix.');
+    expect(html).toContain('Inner fix.');
+  });
+
+  it('a file from another machine with broken parts still renders the good ones', () => {
+    const html = summary({
+      hero_narrative: ['not', 'text'],
+      proof_points: [
+        null,
+        7.5,
+        'A bare sentence.',
+        {},
+        { title: 'Only a title', status: 'certain' },
+        { summary: 'Only a summary.', status: { a: 1 }, evidence: 'One source' },
+        {
+          ...point,
+          evidence: [null, 3, {}, { label: 'Bad link', href: 'javascript:alert(1)' }, { url: 'https://example.invalid/a' }],
+        },
+      ],
+    });
+    expect(html).toContain('No brand summary yet');
+    expect(html).toContain('A bare sentence.');
+    expect(html).toContain('Only a title');
+    expect(html).toContain('No detail recorded.');
+    expect(html).toContain('Untitled finding');
+    expect(html).toContain('Not rated');
+    expect(html).toContain('One source');
+    expect(html).toContain('Bad link');
+    expect(html).not.toContain('javascript:');
+    expect(html).toContain('href="https://example.invalid/a"');
+  });
+
+  it.each([['text'], [['a']], [{ proof_points: { a: 1 } }], [{ proof_points: 'none' }]])(
+    'a file of the wrong shape is not fatal: %j',
+    (intel) => {
+      expect(() => summary(intel as unknown as Record<string, unknown>)).not.toThrow();
+    },
+  );
 
   it('malformed optional fields are ignored, not fatal', () => {
     const html = summary({

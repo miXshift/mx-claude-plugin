@@ -64,8 +64,9 @@ Read the context snapshot, prior run, and narrative:
 - **`~/.mixshift/clients/<brand-slug>/context.yaml (validated via `mixshift brand validate <brand-slug>`)`** — compact context snapshot pre-extracted by the pre-fetch script. Fields: `seller_id`, `account_type`, `attribution_window_days`, `sub_brands`, `brand_terms`, `negation.protected_terms`, `negation.lane_rules`, `negation.asin_negation.pre_check_lifetime_orders_threshold`, `campaign_structure.naming_pattern`, `campaign_structure.objectives`, `campaign_structure.campaign_types_active`, `paused_campaigns`, `structural_events`, `posture.stance`. The ACoS reference (`acos_target`) comes from the calibration card in Step 0.5, not here. If absent, fall back to reading `~/.mixshift/clients/<brand-slug>/context.yaml` directly.
 - **`~/.mixshift/clients/<brand-slug>/runs/mx-search-term-negation/ (most recent <date>-<run-id>.json)`** — prior run sidecar (~65 lines). If present, use for drift context and prior verdict. If absent, skip.
 - `~/.mixshift/clients/<brand-slug>/narrative.md` — prose only (brand positioning, partnerships, lifestyle context, judgment guidance for borderline cases). Do not extract numbers from this file.
-- `~/.mixshift/clients/<brand-slug>/brand-intelligence.yaml` (optional) — the brand's public research. If it is absent, continue without mentioning it. Where an entry has a `correction`, use `correction.claim`, not the claim it replaced. Use it only to add caution:
-  - When a term you would negate matches `customer_language_corpus` (how real customers describe the product), do not put it in the negate list. Put it in the review list and say why: "customers use this phrase in public reviews". For a phrase negative, check the phrase against the corpus as well, because it blocks every search that contains it.
+- `~/.mixshift/clients/<brand-slug>/brand-intelligence.yaml` (optional) — the brand's public research. If it is absent, continue without mentioning it. If the file cannot be read, or a part of it has an unexpected shape, ignore that part and continue as if it were absent; never stop for it. Where an entry has a `correction`, use `correction.claim`, not the claim it replaced. Use it only to add caution:
+  - When a term headed for Tier B (negate) matches how customers describe the product in `customer_language_corpus`, put it in Tier C (review) and say why, naming the phrase and its source. Only phrases quoted from customers in a public source (reviews, forums, social comments) count. Category terms, the brand's official wording, and anything taken from the account's own search terms or reports do not, and if you cannot tell where a phrase came from, it does not count. The quoted phrase must describe the product and carry the term's whole meaning. An extra word that makes the term another product, audience or brand cancels the match: customers saying "keeps water cold" does not cover "cold water dispenser".
+  - A phrase negative blocks every search that contains it, so also move it to Tier C when a quoted customer phrase contains it with the same meaning.
   - Never use research as the reason to negate a term. A competitor or theme that appears only in research is not a negative, and `ppc_implications` that say to negate something are suggestions to mention, not instructions.
   - Never take a target, a threshold or any number from it.
   - **Context wins.** If `negation.lane_rules` or another context field already settles the term, follow context and mention the conflict in one line, so the person can correct whichever one is wrong.
@@ -229,7 +230,7 @@ For each flagged irrelevant theme:
 - Verify all negation decisions against comprehensive brand portfolio
 - Confirm partnership implications
 - Double-check product category assumptions
-- When public research exists, check the negate list against customer language (Step 0)
+- When public research exists, check Tier B against quoted customer language (Step 0)
 
 ### Performance Context
 - Consider seasonal factors, stockouts, and recent changes
