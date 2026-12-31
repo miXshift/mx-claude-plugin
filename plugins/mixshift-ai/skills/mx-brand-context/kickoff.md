@@ -88,7 +88,7 @@ Buyer-language checklist:
 - Separate official product language from customer pain language and support/failure-mode language.
 - Preserve blocked review/forum surfaces as `needs_capture`, and build the buyer vocabulary from the public sources you could read. Brand Voice prose is filled in once you confirm it.
 
-Findings populate `brand-intelligence.yaml` first: source map, hero narrative, proof points, `customer_language_corpus`, PPC implications, and open research gaps. **Research suggests, a person confirms.** This covers prose, competitors, brand terms and guardrails alike. Show each suggestion with its source. It enters brand context only after a person says yes. Until then, whether or not anyone is there to ask, it stays in the research file as an `open_research_gaps[]` item that starts "Awaiting confirmation:". Remove that item once the person says yes or no.
+Findings populate `brand-intelligence.yaml` first: source map, hero narrative, proof points, `customer_language_corpus`, PPC implications, and open research gaps. **Research suggests, a person confirms.** This covers prose, competitors, brand terms and guardrails alike. Claude shows each suggestion with its source. It enters brand context only after a person says yes. Until then, whether or not anyone is there to ask, it stays in the research file as an `open_research_gaps[]` item that starts "Awaiting confirmation:". Claude removes that item once the person says yes or no.
 
 I ask you in Step 4. On a yes, prose goes to `narrative.md` (`## Brand Identity` or `## Brand Positioning`, plus `## Customer Language Samples`), and terms, competitors and guardrails go to `context.yaml::brand_terms` / `negation`.
 
