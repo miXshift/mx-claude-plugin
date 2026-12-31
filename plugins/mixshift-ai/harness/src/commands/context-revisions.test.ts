@@ -265,6 +265,7 @@ describe('argument parsing', () => {
   it('parses doc keys and refuses unsafe corpus names', () => {
     expect(parseDocKey(undefined)).toEqual({ key: 'context', docType: 'context' });
     expect(parseDocKey('narrative')).toEqual({ key: 'narrative', docType: 'narrative' });
+    expect(parseDocKey('research')).toEqual({ key: 'research', docType: 'research' });
     expect(parseDocKey('corpus/faq.md')).toEqual({ key: 'corpus/faq.md', docType: 'corpus', corpusName: 'faq.md' });
     expect(parseDocKey('corpus/../evil')).toBeNull();
     expect(parseDocKey('corpus/')).toBeNull();
@@ -472,9 +473,9 @@ describe('context pull --rev', () => {
     expect(process.exitCode).toBe(1);
   });
 
-  it('--doc or --out without --rev is refused, not a sync', async () => {
+  it('--out without --rev is refused, not a sync', async () => {
     await run('context', 'pull', '--brand', BRAND, '--out', join(tmpDataDir, 'x.yaml'));
-    expect(err()).toContain('only apply with --rev');
+    expect(err()).toContain('--out only applies with --rev');
     expect(h.fetchCalls).toEqual([]);
     expect(process.exitCode).toBe(1);
   });

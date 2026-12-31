@@ -72,7 +72,7 @@
 
 import { push } from './engine.js';
 import { createContextSyncClient, type ContextSyncClient } from './client.js';
-import { brandDirExists, isSafeBrandSlug } from './local.js';
+import { brandDirExists, docFileName, isSafeBrandSlug } from './local.js';
 import { loadState, saveState } from './state.js';
 import { DEADLINE, raceDeadline } from '../utils/deadline.js';
 import { runBudgetedStakeLeg, type StakeLegSummary } from '../timeline/stake-sync.js';
@@ -457,8 +457,16 @@ function noticeLineFor(brandSlug: string, result: PushAfterWriteResult): string 
         ? ` ${result.conflicts} doc(s) have diverged from your team's copy and were not shared; ` +
           `your work is saved locally. Run \`mixshift context status --brand ${brandSlug}\`.`
         : '';
-    if (shared <= 0 && result.conflicts > 0) {
-      return `Could not share ${brandSlug} to your team:${conflictNote}${stakeNote}`;
+    // A file that does not validate is refused on every save until it is
+    // fixed, so name it and say why (mx-ops#903).
+    const refused = result.reports.filter((r) => r.problem !== undefined);
+    const refusedNote =
+      refused.length > 0
+        ? ` Not shared: ${refused.map((r) => `${docFileName(r.key)} (${r.problem})`).join('; ')}. ` +
+          'Your work is saved locally; fix the file and it is shared the next time this brand syncs.'
+        : '';
+    if (shared <= 0 && (result.conflicts > 0 || refused.length > 0)) {
+      return `Could not share ${brandSlug} to your team:${conflictNote}${refusedNote}${stakeNote}`;
     }
     // Published but nothing actually moved (all noop / server-side):
     // no news to report, unless events landed.
@@ -468,7 +476,7 @@ function noticeLineFor(brandSlug: string, result: PushAfterWriteResult): string 
       // after the colon (do not trim it away).
       return `✓ ${brandSlug}:${stakeNote}`;
     }
-    return `✓ Shared ${brandSlug} to your team's brand context (${shared} doc(s)).${conflictNote}${stakeNote}`;
+    return `✓ Shared ${brandSlug} to your team's brand context (${shared} doc(s)).${conflictNote}${refusedNote}${stakeNote}`;
   }
   switch (result.reason) {
     case 'disabled':

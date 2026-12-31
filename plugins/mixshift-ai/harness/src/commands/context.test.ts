@@ -323,6 +323,7 @@ describe('autosync command', () => {
       created: 0,
       conflicts: 0,
       errors: 0,
+      skipped: 2,
       reports: [],
     });
 
@@ -358,6 +359,7 @@ describe('autosync command', () => {
       created: 0,
       conflicts: 0,
       errors: 0,
+      skipped: 2,
       reports: [],
       seeded: true,
     });
@@ -385,6 +387,7 @@ describe('autosync command', () => {
       created: 0,
       conflicts: 0,
       errors: 0,
+      skipped: 2,
       reports: [],
       seeded: true,
     });
@@ -408,6 +411,7 @@ describe('autosync command', () => {
       created: 0,
       conflicts: 0,
       errors: 0,
+      skipped: 2,
       reports: [],
     });
 
@@ -504,6 +508,101 @@ describe('status unshared CTA', () => {
 
     const parsed = JSON.parse(stdoutChunks.join('')) as { unshared: number };
     expect(parsed.unshared).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// --doc on push/pull, and a status that says why a file is not shared (mx-ops#903)
+// ---------------------------------------------------------------------------
+
+describe('one file at a time, and why a file is not shared', () => {
+  let out: string[];
+  let puts: string[];
+  let supportsResearch: boolean;
+  const file = (name: string, content: string) =>
+    writeFile(join(tmpDataDir, 'clients', 'acme', name), content, 'utf8');
+  const flags = ['--brand', 'acme', '--data-dir'] as const;
+
+  beforeEach(() => {
+    out = [];
+    puts = [];
+    supportsResearch = true;
+    vi.mocked(process.stdout.write).mockImplementation((chunk: unknown): boolean => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.mocked(createContextSyncClient).mockReturnValue({
+      ...fakeClient([{ brand_slug: 'acme', docs: [] }]),
+      putDoc: async (input: PutDocInput) => {
+        puts.push(input.doc_type);
+        return input.doc_type === 'research' && !supportsResearch
+          ? { ok: false as const, kind: 'unsupported_doc_type' as const, message: 'Invalid request', friendly: 'Invalid request' }
+          : { ok: true as const, status: 'created' as const, revision: 1 };
+      },
+    });
+  });
+
+  it('push --doc research uploads that file alone', async () => {
+    await file('brand-intelligence.yaml', 'a: 1\n');
+    await file('narrative.md', 'n\n');
+    await runContext('push', '--doc', 'research', ...flags, tmpDataDir);
+    expect(puts).toEqual(['research']);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it.each([
+    [['push', '--doc', 'research'], '--doc requires --brand'],
+    [['pull', '--doc', 'research'], '--doc requires --brand'],
+    [['push', '--doc', 'nope', '--brand', 'acme'], '--doc must be'],
+    [['pull', '--doc', 'research', '--brand', 'acme'], 'has no brand-intelligence.yaml'],
+  ])('%j is refused with a reason, nothing uploaded', async (args, message) => {
+    await file('narrative.md', 'n\n');
+    await runContext(...args, '--data-dir', tmpDataDir);
+    expect(stderrText()).toContain(message);
+    expect(process.exitCode).toBe(1);
+    expect(puts).toEqual([]);
+  });
+
+  it('after a skip, status says the service does not support the file, not "run push"', async () => {
+    supportsResearch = false;
+    await file('brand-intelligence.yaml', 'a: 1\n');
+    await runContext('push', ...flags, tmpDataDir);
+    expect(process.exitCode ?? 0).toBe(0);
+    out = [];
+    await runContext('status', ...flags, tmpDataDir);
+    expect(out.join('')).toContain('brand-intelligence.yaml stays on this computer: the MixShift service does not support');
+    expect(out.join('')).not.toContain('context push');
+  });
+
+  it('status names a malformed file and the reason, not a plain "run push"', async () => {
+    await file('brand-intelligence.yaml', 'a: [unclosed\n  - ]: {{\n');
+    await runContext('status', ...flags, tmpDataDir);
+    expect(out.join('')).toMatch(/acme brand-intelligence\.yaml cannot be shared as it is: malformed YAML: .+line \d+/);
+    expect(out.join('')).not.toContain('not yet shared with your team');
+  });
+
+  it('status gives the exact command per diverged file', async () => {
+    await file('brand-intelligence.yaml', 'mine: 1\n');
+    vi.mocked(createContextSyncClient).mockReturnValue(
+      fakeClient([
+        {
+          brand_slug: 'acme',
+          docs: [
+            {
+              doc_type: 'research',
+              revision: 1,
+              content_hash: 'ab'.repeat(32),
+              sensitivity: 'internal',
+              updated_at: '2026-07-04T00:00:00.000Z',
+              updated_by_actor: 'jane@example.com',
+            },
+          ],
+        },
+      ]),
+    );
+    await runContext('status', ...flags, tmpDataDir);
+    expect(out.join('')).toContain('`mixshift context pull --brand acme --doc research --force`');
+    expect(out.join('')).toContain('`mixshift context push --brand acme --doc research --force`');
   });
 });
 

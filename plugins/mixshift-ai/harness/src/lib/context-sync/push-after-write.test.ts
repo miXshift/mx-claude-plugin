@@ -11,7 +11,8 @@ import {
 } from './push-after-write.js';
 import { push } from './engine.js';
 import type { DocActionReport } from './types.js';
-import type { ContextSyncState } from './state.js';
+import type { ContextSyncClient } from './client.js';
+import { loadState, type ContextSyncState } from './state.js';
 import { brandDir, contextSyncStatePath, credentialsPath } from '../paths/resolve.js';
 import { track } from '../telemetry/index.js';
 
@@ -953,5 +954,48 @@ describe('telemetry emit is bounded (FIX D)', () => {
     // Bounded by TELEMETRY_EMIT_BUDGET_MS (plus real overhead) — nowhere near
     // a hang into the suite timeout.
     expect(elapsed).toBeLessThan(TELEMETRY_EMIT_BUDGET_MS + 2_000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Research doc on the save path (mx-ops#903), through the REAL engine.push
+// ---------------------------------------------------------------------------
+
+describe('a save with a brand-intelligence.yaml that cannot be shared', () => {
+  async function save(content: string) {
+    const actual = await vi.importActual<typeof import('./engine.js')>('./engine.js');
+    vi.mocked(push).mockImplementation(actual.push);
+    await makeBrandDir('acme');
+    await writeFile(join(brandDir('acme', testDir), 'narrative.md'), 'n\n', 'utf8');
+    await writeFile(join(brandDir('acme', testDir), 'brand-intelligence.yaml'), content, 'utf8');
+    const client: ContextSyncClient = {
+      fetchManifest: async () => ({ ok: true, brands: [] }),
+      fetchDoc: async () => ({ ok: false, kind: 'not_found', message: 'nf', friendly: 'nf' }),
+      putDoc: async (input) =>
+        input.doc_type === 'research'
+          ? { ok: false as const, kind: 'unsupported_doc_type' as const, message: 'Invalid request', friendly: 'Invalid request' }
+          : { ok: true, status: 'created', revision: 1 },
+      putAssignment: async () => ({ ok: true }),
+    };
+    const result = await pushAfterWrite('acme', { dataDirOverride: testDir, client, env: LIVE_ENV });
+    const ledger = await loadState('acme', testDir);
+    return { result, ledger };
+  }
+
+  it('an older service: the rest is shared, with no error and no failed-save mark', async () => {
+    const { result, ledger } = await save('proof_points: []\n');
+    expect(result).toMatchObject({ published: true, created: 1, errors: 0 });
+    expect(ledger.last_push).toBeUndefined();
+    expect(ledger.unsupported_docs).toEqual(['research']);
+    expect(stderrText()).toBe(`✓ Shared acme to your team's brand context (1 doc(s)).\n`);
+  });
+
+  it('a malformed file: the notice names it and says why, and the rest is shared', async () => {
+    const { result, ledger } = await save('a: [unclosed\n  - ]: {{\n');
+    expect(result).toMatchObject({ published: true, created: 1, errors: 1 });
+    expect(ledger.last_push?.outcome).toBe('failed');
+    expect(stderrText()).toMatch(
+      /^✓ Shared acme .+ Not shared: brand-intelligence\.yaml \(malformed YAML: .+ at line \d+, column \d+\)\. .*fix the file.*\n$/,
+    );
   });
 });

@@ -218,6 +218,8 @@ export type AutoSyncResult =
       created: number;
       conflicts: number;
       errors: number;
+      /** Docs left alone on purpose (server-deleted, or a file the service does not support yet). */
+      skipped: number;
       reports: DocActionReport[];
       /** Present when the publish half ran (see PUSH_AFTER_WRITE_ENV). */
       stake_events?: StakeLegSummary;
@@ -356,6 +358,7 @@ export async function maybeAutoSync(
                       created: result.created,
                       conflicts: result.conflicts,
                       errors: result.errors,
+                      skipped: result.skipped,
                     }
                   : {
                       reason: result.reason,
@@ -694,6 +697,7 @@ export async function maybeAutoSync(
       const created = raced.reports.filter((r) => r.action === 'created').length;
       const conflicts = raced.reports.filter((r) => r.action === 'conflict').length;
       const errors = raced.reports.filter((r) => r.action === 'error').length;
+      const skipped = raced.reports.filter((r) => r.action === 'skipped').length;
       // mx-ops#120: autosync leaves diverged docs alone by design, which made
       // them silent. The preflight now names them once per brand per process.
       // The manual `context autosync` prints its own per-doc report instead.
@@ -748,6 +752,7 @@ export async function maybeAutoSync(
         created,
         conflicts,
         errors,
+        skipped,
         reports: raced.reports,
         // FIX H: additive on the ran:true result itself (not just the
         // internal telemetry payload, which already carried this via the

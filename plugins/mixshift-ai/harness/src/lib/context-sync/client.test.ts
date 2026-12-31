@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createContextSyncClient, revisionDocResultFrom, revisionListResultFrom } from './client.js';
+import { pull, push } from './engine.js';
 
 // NOTE for the reviewer: the 401-force-refresh-retry path is exercised by
 // authedRequest via getValidAccessToken(dataDir, true), which performs the
@@ -294,6 +295,113 @@ describe('putDoc', () => {
         expect(result.friendly).toBe(`err: ${kind}`);
       }
     }
+  });
+
+  it('reads a 400 about doc_type alone as a service that predates the type; any other refusal stays bad_params', async () => {
+    const put = async (issues: unknown) => {
+      const { fetchImpl } = makeFetch(() =>
+        jsonResponse(400, { ok: false, kind: 'bad_params', friendly: 'Invalid request', issues }),
+      );
+      const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });
+      const result = await client.putDoc({ brand_slug: 'acme', doc_type: 'research', content: 'a: 1' });
+      return result.ok ? 'ok' : result.kind;
+    };
+    const docType = { code: 'invalid_value', path: ['doc_type'], message: 'Invalid option' };
+    expect(await put([docType])).toBe('unsupported_doc_type');
+    expect(await put([docType, { path: ['content'], message: 'Required' }])).toBe('bad_params');
+    expect(await put([{ path: ['brand_slug'], message: 'Invalid' }])).toBe('bad_params');
+    expect(await put([])).toBe('bad_params');
+    expect(await put(undefined)).toBe('bad_params');
+  });
+
+  it('reads a doc fetch refusal that does not list the doc type the same way', async () => {
+    const fetchDoc = async (friendly: string) => {
+      const { fetchImpl } = makeFetch(() => jsonResponse(400, { ok: false, kind: 'bad_params', friendly }));
+      const result = await createContextSyncClient({ dataDirOverride: testDir, fetchImpl }).fetchDoc('acme', 'research');
+      return result.ok ? 'ok' : result.kind;
+    };
+    const text = 'brand must be a valid slug and type one of: context, narrative, brain, config,';
+    expect(await fetchDoc(`${text} corpus.`)).toBe('unsupported_doc_type');
+    expect(await fetchDoc(`${text} research, corpus.`)).toBe('bad_params');
+  });
+
+  // The bodies below are what a gateway without `research` answers on the wire.
+  it('client and engine together: a real 400 body skips the file on push and on pull, and the rest syncs', async () => {
+    const PUT_REFUSAL = {
+      ok: false,
+      kind: 'bad_params',
+      friendly: 'Invalid request',
+      issues: [
+        {
+          code: 'invalid_value',
+          values: ['context', 'narrative', 'brain', 'config', 'corpus'],
+          path: ['doc_type'],
+          message: 'Invalid option: expected one of "context"|"narrative"|"brain"|"config"|"corpus"',
+        },
+      ],
+    };
+    const GET_REFUSAL = {
+      ok: false,
+      kind: 'bad_params',
+      friendly: 'brand must be a valid slug and type one of: context, narrative, brain, config, corpus.',
+    };
+    let brands: unknown[] = [];
+    const { fetchImpl } = makeFetch((url, init) => {
+      if (url.includes('/manifest')) return jsonResponse(200, { ok: true, brands });
+      if (init?.method === 'PUT') {
+        const { doc_type } = JSON.parse(String(init.body)) as { doc_type: string };
+        return doc_type === 'research'
+          ? jsonResponse(400, PUT_REFUSAL)
+          : jsonResponse(200, { ok: true, status: 'created', revision: 1 });
+      }
+      return jsonResponse(400, GET_REFUSAL);
+    });
+    const options = {
+      client: createContextSyncClient({ dataDirOverride: testDir, fetchImpl }),
+      dataDirOverride: testDir,
+    };
+    const dir = join(testDir, 'clients', 'acme');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'brand-intelligence.yaml'), 'a: 1\n', 'utf8');
+    await writeFile(join(dir, 'narrative.md'), 'n\n', 'utf8');
+
+    const pushed = await push('acme', options);
+    expect(pushed.ok && pushed.reports.map((r) => [r.key, r.action])).toEqual([
+      ['narrative', 'created'],
+      ['research', 'skipped'],
+    ]);
+
+    await rm(dir, { recursive: true, force: true });
+    brands = [
+      {
+        brand_slug: 'acme',
+        docs: [
+          {
+            doc_type: 'research',
+            revision: 1,
+            content_hash: 'ab'.repeat(32),
+            sensitivity: 'internal',
+            updated_at: '2026-07-01T00:00:00.000Z',
+            updated_by_actor: 'jane@example.com',
+          },
+        ],
+      },
+    ];
+    const pulled = await pull('acme', options);
+    expect(pulled.ok && pulled.reports.map((r) => [r.key, r.action])).toEqual([['research', 'skipped']]);
+  });
+
+  it('reads a revisions refusal that does not list the doc type as unsupported', async () => {
+    const list = async (friendly: string) => {
+      const { fetchImpl } = makeFetch(() => jsonResponse(400, { ok: false, kind: 'bad_params', friendly }));
+      const client = createContextSyncClient({ dataDirOverride: testDir, fetchImpl });
+      const result = await client.listRevisions!('acme', 'research', undefined);
+      return result.ok ? 'ok' : result.kind;
+    };
+    const text = 'brand must be a valid slug and type one of: context, narrative, brain, config,';
+    expect(await list(`${text} corpus.`)).toBe('unsupported');
+    expect(await list(`${text} research, corpus.`)).toBe('bad_params');
+    expect(await list('limit must be a number')).toBe('bad_params');
   });
 
   it('classifies an unrecognized envelope as kind unknown with the HTTP status', async () => {

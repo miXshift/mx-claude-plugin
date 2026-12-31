@@ -25,8 +25,13 @@ import {
 import { registerDspAdvertiserCommands } from './context-dsp-advertiser.js';
 import { registerAmcInstanceCommands } from './context-amc-instance.js';
 import { registerProposeCommand } from './context-propose.js';
-import { registerRevisionsCommands, runRevisionPull } from './context-revisions.js';
-import { brandDirExists, listLocalBrands } from '../lib/context-sync/local.js';
+import {
+  DOC_KEY_USAGE,
+  parseDocKey,
+  registerRevisionsCommands,
+  runRevisionPull,
+} from './context-revisions.js';
+import { brandDirExists, docFileName, listLocalBrands } from '../lib/context-sync/local.js';
 import {
   loadRegisteredBrands,
   partitionRegistered,
@@ -36,7 +41,7 @@ import {
 } from '../lib/context-sync/registered-slug.js';
 import { BrandArgumentError } from '../lib/errors.js';
 import { resolveBrandArgument } from './brand-context.js';
-import type { DocActionReport, DocStatusReport, WireManifestBrand } from '../lib/context-sync/types.js';
+import type { DocActionReport, DocKey, DocStatusReport, WireManifestBrand } from '../lib/context-sync/types.js';
 import { syncStakes, type StakeSyncResult } from '../lib/timeline/stake-sync.js';
 import { track, EventName, type EventNameValue } from '../lib/telemetry/index.js';
 import {
@@ -157,24 +162,54 @@ export function registerContextCommands(program: Command): void {
         }
         lines.push('');
         if (conflicts > 0) {
-          lines.push(
-            `${conflicts} conflict(s): resolve with \`mixshift context pull --brand <slug> --force\` ` +
-              '(take the server version) or `mixshift context push --brand <slug> --force` (overwrite it).',
-          );
+          // One command pair per doc: --force without --doc acts on every
+          // diverged doc of the brand.
+          lines.push(`${conflicts} conflict(s). Your copy and the server's copy differ:`);
+          for (const { brand, key } of docsWith(results, (d) => d.verdict === 'diverged')) {
+            lines.push(
+              `  ${brand} ${docFileName(key)}: take the server version with ` +
+                `\`mixshift context pull --brand ${brand} --doc ${key} --force\`, or overwrite it with ` +
+                `\`mixshift context push --brand ${brand} --doc ${key} --force\`.`,
+            );
+          }
           lines.push('');
         }
         if (serverDeleted > 0) {
           lines.push(
             `${serverDeleted} doc(s) deleted from the org store: delete the local file to accept ` +
-              'the deletion, or recreate it with `mixshift context push --brand <slug> --force`.',
+              'the deletion, or recreate it:',
           );
+          for (const { brand, key } of docsWith(results, (d) => d.verdict === 'server-deleted')) {
+            lines.push(`  \`mixshift context push --brand ${brand} --doc ${key} --force\``);
+          }
           lines.push('');
         }
+        // A file that does not validate is refused by every push until it is
+        // fixed, and one the service does not support yet cannot be pushed at
+        // all (mx-ops#903): say which and why, instead of "run push".
+        const refused = docsWith(results, (d) => d.problem !== undefined);
+        for (const { brand, key, doc } of refused) {
+          lines.push(
+            `${brand} ${docFileName(key)} cannot be shared as it is: ${doc.problem}. Fix the file, then run ` +
+              `\`mixshift context push --brand ${brand} --doc ${key}\`.`,
+          );
+        }
+        if (refused.length > 0) lines.push('');
+        const unsupported = docsWith(results, (d) => d.unsupported === true && d.problem === undefined);
+        for (const { brand, key } of unsupported) {
+          lines.push(
+            `${brand} ${docFileName(key)} stays on this computer: the MixShift service does not support ` +
+              'this file yet. There is nothing to run; the first sync after the service is updated shares it.',
+          );
+        }
+        if (unsupported.length > 0) lines.push('');
         // Unshared work gets a per-brand CTA (the push command is brand-scoped,
         // so name the slug) so "am I accruing to the team?" is answerable at a
         // glance and the commit path is always in reach.
         for (const r of results) {
-          const localOnly = r.docs.filter((d) => d.verdict === 'local-only').length;
+          const localOnly = r.docs.filter(
+            (d) => d.verdict === 'local-only' && d.problem === undefined && !d.unsupported,
+          ).length;
           if (localOnly > 0) {
             lines.push(
               `${localOnly} doc(s) not yet shared with your team: run ` +
@@ -208,11 +243,13 @@ export function registerContextCommands(program: Command): void {
     description:
       'Fetch server-side changes into the local cache. Only touches docs the ' +
         'server moved; local edits are skipped (push them instead). --force ' +
-        'overwrites diverged docs with the server version. With --rev <n> (and ' +
+        'overwrites diverged docs with the server version; add --doc <key> to act ' +
+        'on one doc and leave the rest of the brand alone. With --rev <n> (and ' +
         '--brand), prints that earlier revision of one doc instead (--doc picks ' +
         'the doc, default context; --out writes it to a file, --force lets it ' +
         'overwrite one); it changes nothing else. `context revisions` lists them.',
     hasForce: true,
+    hasDoc: true,
     hasRev: true,
     run: (brand, opts) => pull(brand, opts),
     eventName: EventName.ContextPullCompleted,
@@ -223,7 +260,8 @@ export function registerContextCommands(program: Command): void {
     description:
       'Upload local changes to the org store. Only touches docs edited ' +
         'locally; server-side moves are skipped (pull them instead). --force ' +
-        'overwrites diverged docs with the local version. Also publishes the ' +
+        'overwrites diverged docs with the local version; add --doc <key> to act ' +
+        'on one doc and leave the rest of the brand alone. Also publishes the ' +
         "brand's structural_events to the timeline as declared stakes " +
         '(idempotent). Pushes only to brands your team has registered ' +
         '(`mixshift brand list`): --brand takes a registered slug or an exact ' +
@@ -231,6 +269,7 @@ export function registerContextCommands(program: Command): void {
         'registered slugs unless --force (which then creates it). Without ' +
         '--brand, unregistered local folders are skipped and named in one warning.',
     hasForce: true,
+    hasDoc: true,
     run: (brand, opts) => push(brand, opts),
     eventName: EventName.ContextPushCompleted,
     syncStakesAfter: true,
@@ -379,11 +418,13 @@ interface ActionSpec {
   name: 'pull' | 'push' | 'sync';
   description: string;
   hasForce: boolean;
+  /** pull/push only (mx-ops#903): --doc <key> limits the run to one doc. */
+  hasDoc?: boolean;
   /** sync only: --quiet suppresses human output when nothing happened. */
   hasQuiet?: boolean;
   run: (
     brand: string,
-    opts: EngineOptions & { force?: boolean },
+    opts: EngineOptions & { force?: boolean; onlyKeys?: readonly DocKey[] },
   ) => Promise<BrandActionResult>;
   eventName: EventNameValue;
   /** push/sync only (#37499): after the doc run, publish each brand's
@@ -427,10 +468,17 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
       false,
     );
   }
+  if (spec.hasDoc) {
+    sub.option(
+      '--doc <key>',
+      `only this doc (needs --brand): context, narrative, brain, config, research, or corpus/<file name>${
+        spec.hasRev ? '; with --rev the default is context' : ''
+      }`,
+    );
+  }
   if (spec.hasRev) {
     sub
       .option('--rev <n>', 'read this earlier revision of one doc instead of syncing (needs --brand)')
-      .option('--doc <key>', 'with --rev: context (default), narrative, brain, config, or corpus/<file name>')
       .option('--out <file>', 'with --rev: write the revision to this file instead of printing it');
   }
   sub.action(async (
@@ -450,10 +498,26 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
       await runRevisionPull(opts, root);
       return;
     }
-    if (spec.hasRev && (opts.doc !== undefined || opts.out !== undefined)) {
-      emitError('--doc and --out only apply with --rev <n> (an earlier revision).', root);
+    if (spec.hasRev && opts.out !== undefined) {
+      emitError('--out only applies with --rev <n> (an earlier revision).', root);
       return;
     }
+    let onlyDoc: DocKey | undefined;
+    if (spec.hasDoc && opts.doc !== undefined) {
+      if (!opts.brand) {
+        emitError('--doc requires --brand <slug>: it names one doc of one brand.', root);
+        return;
+      }
+      const target = parseDocKey(opts.doc);
+      if (!target) {
+        emitError(`${DOC_KEY_USAGE}.`, root);
+        return;
+      }
+      onlyDoc = target.key;
+    }
+    // Structural events live in context.yaml: a run limited to another doc
+    // must not publish them.
+    const runStakes = Boolean(spec.syncStakesAfter) && (onlyDoc === undefined || onlyDoc === 'context');
     try {
       // --force overwrites diverged docs wholesale; unscoped it would sweep
       // EVERY local brand in one command. Require an explicit blast radius.
@@ -496,9 +560,17 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
         const r = await spec.run(brand, {
           ...engineOptions,
           ...(spec.hasForce ? { force: opts.force ?? false } : {}),
+          ...(onlyDoc !== undefined ? { onlyKeys: [onlyDoc] } : {}),
         });
         if (!r.ok) {
           emitError(r.message, root);
+          return;
+        }
+        if (onlyDoc !== undefined && r.reports.length === 0) {
+          emitError(
+            `${brand} has no ${docFileName(onlyDoc)}, on this computer or in the org store.`,
+            root,
+          );
           return;
         }
         results.push({ brand: r.brand, reports: r.reports });
@@ -509,7 +581,7 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
       // both can carry the counts. Idempotent server-side, so re-running the
       // command is always safe.
       const stakeRuns: Array<{ brand: string; result: StakeSyncResult }> = [];
-      if (spec.syncStakesAfter) {
+      if (runStakes) {
         for (const r of results) {
           stakeRuns.push({
             brand: r.brand,
@@ -534,7 +606,7 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
             brands: results.length,
             force: opts.force ?? false,
             ...counts,
-            ...(spec.syncStakesAfter ? stakeCounts : {}),
+            ...(runStakes ? stakeCounts : {}),
             ...(retiredSkipped.length > 0 ? { retired_skipped: retiredSkipped.length } : {}),
             ...(unregisteredSkipped.length > 0
               ? { unregistered_skipped: unregisteredSkipped.length }
@@ -554,9 +626,10 @@ function registerActionSubcommand(context: Command, spec: ActionSpec): void {
                 ? { unregistered_skipped: unregisteredSkipped }
                 : {}),
               force: opts.force ?? false,
+              ...(onlyDoc !== undefined ? { doc: onlyDoc } : {}),
               brands: results,
               counts,
-              ...(spec.syncStakesAfter
+              ...(runStakes
                 ? { stake_events: stakeRuns.map((s) => s.result) }
                 : {}),
               ...(retiredSkipped.length > 0
@@ -684,6 +757,7 @@ function registerAutosyncSubcommand(context: Command): void {
                     created: result.created,
                     conflicts: result.conflicts,
                     errors: result.errors,
+                    skipped: result.skipped,
                     // FIX H: surface the seed outcome on manual runs too —
                     // previously only the internal preflight hook's own
                     // (trigger-suppressed, for manual) emit carried this.
@@ -705,6 +779,7 @@ function registerAutosyncSubcommand(context: Command): void {
                     pulled: result.pulled,
                     conflicts: result.conflicts,
                     errors: result.errors,
+                    skipped: result.skipped,
                     reports: result.reports,
                     // FIX H: additive — present only when this run seeded
                     // (created) the brand's local directory.
@@ -875,6 +950,16 @@ async function resolveBrandsAndManifest(
           server: new Set(manifest.brands.map((b) => b.brand_slug)).size,
         },
   };
+}
+
+/** Every doc across the brands that matches, with its brand. */
+function docsWith(
+  results: ReadonlyArray<{ brand: string; docs: DocStatusReport[] }>,
+  match: (doc: DocStatusReport) => boolean,
+): Array<{ brand: string; key: DocKey; doc: DocStatusReport }> {
+  return results.flatMap((r) =>
+    r.docs.filter(match).map((doc) => ({ brand: r.brand, key: doc.key, doc })),
+  );
 }
 
 /** JSON shape of the org-store brands with no local folder (mx-ops#273, additive). */

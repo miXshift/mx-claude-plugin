@@ -28,6 +28,7 @@ import {
   brandDir,
   contextPath,
   narrativePath,
+  researchPath,
 } from '../paths/resolve.js';
 import { loadBrain, PLACEHOLDER_NOTE } from '../brain/read.js';
 
@@ -61,7 +62,7 @@ export async function readBrandContextSources(
   const ctxPath = contextPath(brandSlug, dataDirOverride);
   const narPath = narrativePath(brandSlug, dataDirOverride);
   const dir = brandDir(brandSlug, dataDirOverride);
-  const briPath = join(dir, 'brand-intelligence.yaml');
+  const briPath = researchPath(brandSlug, dataDirOverride);
   const corporaPath = join(dir, 'corpora');
   const [context, narrative, intel, corpora, brainResult] = await Promise.all([
     readYamlIfExists(ctxPath),

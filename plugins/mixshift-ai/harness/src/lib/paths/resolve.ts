@@ -167,6 +167,14 @@ export function brainPath(brandSlug: string, dataDirOverride?: string): string {
 }
 
 /**
+ * Sourced research about the brand (doc_type 'research' in context sync). The
+ * file keeps the name the brand setup skill has always written.
+ */
+export function researchPath(brandSlug: string, dataDirOverride?: string): string {
+  return join(brandDir(brandSlug, dataDirOverride), 'brand-intelligence.yaml');
+}
+
+/**
  * Background brain-fetch progress file. Written by `mixshift brand brain
  * fetch`; polled by the chat surface for up to ~90s after a key-add so it
  * can render the "discovery done" line without blocking the user.

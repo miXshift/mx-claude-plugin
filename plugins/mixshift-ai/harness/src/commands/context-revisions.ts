@@ -23,11 +23,11 @@
  */
 
 import { access, readFile, writeFile } from 'node:fs/promises';
-import { basename, resolve as resolvePath } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 import type { Command } from 'commander';
 import { createContextSyncClient, REVISIONS_UNSUPPORTED_MESSAGE } from '../lib/context-sync/client.js';
 import type { ContextSyncClient } from '../lib/context-sync/client.js';
-import { isSafeBrandSlug, isSafeCorpusName, localPathForKey } from '../lib/context-sync/local.js';
+import { docFileName, isSafeBrandSlug, isSafeCorpusName, localPathForKey } from '../lib/context-sync/local.js';
 import type {
   DocKey,
   DocType,
@@ -55,13 +55,19 @@ export interface DocTarget {
 }
 
 /**
- * Parse `--doc`: context (default), narrative, brain, config, or
- * corpus/<file name>. Returns null for anything else, including an unsafe
+ * Parse `--doc`: context (default), narrative, brain, config, research
+ * (brand-intelligence.yaml), or corpus/<file name>. Returns null for anything else, including an unsafe
  * corpus name.
  */
 export function parseDocKey(raw: string | undefined): DocTarget | null {
   const key = (raw ?? 'context').trim();
-  if (key === 'context' || key === 'narrative' || key === 'brain' || key === 'config') {
+  if (
+    key === 'context' ||
+    key === 'narrative' ||
+    key === 'brain' ||
+    key === 'config' ||
+    key === 'research'
+  ) {
     return { key, docType: key };
   }
   if (key.startsWith('corpus/')) {
@@ -72,6 +78,10 @@ export function parseDocKey(raw: string | undefined): DocTarget | null {
   return null;
 }
 
+/** Said when --doc names no doc. */
+export const DOC_KEY_USAGE =
+  '--doc must be context, narrative, brain, config, research, or corpus/<file name>';
+
 /** A whole revision number (1 or more, no sign, up to 9 digits), or null. */
 export function parseRevisionNumber(raw: string | undefined): number | null {
   if (raw === undefined) return null;
@@ -81,8 +91,7 @@ export function parseRevisionNumber(raw: string | undefined): number | null {
 
 /** The doc's file name as it sits in the brand folder (context.yaml, corpora/<name>, ...). */
 function docLabel(target: DocTarget): string {
-  if (target.docType === 'corpus') return `corpora/${target.corpusName}`;
-  return basename(localPathForKey('brand', target.key));
+  return docFileName(target.key);
 }
 
 /** ` --doc <key>` for printed commands, empty for the default doc. */
@@ -186,7 +195,7 @@ function checkTarget(
     writeError(
       root,
       'bad_params',
-      '--doc must be context, narrative, brain, config, or corpus/<file name> (default: context).',
+      `${DOC_KEY_USAGE} (default: context).`,
     );
     return null;
   }
@@ -223,7 +232,7 @@ export function registerRevisionsCommands(context: Command): void {
         'with `context diff --rev <n>`.',
     )
     .option('--brand <slug>', 'the brand (required)')
-    .option('--doc <key>', 'context (default), narrative, brain, config, or corpus/<file name>')
+    .option('--doc <key>', 'context (default), narrative, brain, config, research, or corpus/<file name>')
     .option('--limit <n>', `how many revisions to list, 1 to ${MAX_REVISIONS_LIMIT} (default 50)`)
     .option('--before <rev>', 'list revisions older than this one (the next page)')
     .action(
@@ -309,7 +318,7 @@ export function registerRevisionsCommands(context: Command): void {
     )
     .option('--brand <slug>', 'the brand (required)')
     .option('--rev <n>', 'the earlier revision to compare from (required)')
-    .option('--doc <key>', 'context (default), narrative, brain, config, or corpus/<file name>')
+    .option('--doc <key>', 'context (default), narrative, brain, config, research, or corpus/<file name>')
     .option('--against <target>', 'head (default: the current shared revision), local, or a revision number')
     .action(
       async (
@@ -469,7 +478,7 @@ export async function runRevisionPull(
         lines.push(
           'That is your local copy of the shared doc: it is now locally edited and is published the next ' +
             `time it syncs (mixshift context push --brand ${brand} publishes it now; ` +
-            `mixshift context pull --brand ${brand} --force takes the shared copy back).`,
+            `mixshift context pull --brand ${brand} --doc ${target.key} --force takes the shared copy back).`,
         );
       } else {
         lines.push('Nothing else changed: your local copy and the shared copy are as they were.');
