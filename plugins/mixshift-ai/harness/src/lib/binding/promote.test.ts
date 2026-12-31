@@ -906,7 +906,7 @@ sources:
 management:
   primary_metric: ACOS
   attribution_window_days: 14
-${b.target}`,
+${b.target}${b.bound ? bindingYamlFor('Launch').trimStart() : ''}`,
         );
       }
     }
@@ -941,7 +941,9 @@ ${b.target}`,
         opts,
       );
       expect(rebound.status).toBe('ok');
-      expect(await promote(28)).toMatchObject({ pct: 20, source: 'user' });
+      const r = await promote(28);
+      expect(r).toMatchObject({ pct: 20, source: undefined });
+      expect(r.detail).toContain('confirm it');
     });
 
     it('a target from before provenance existed is used, stays unmarked, and asks for a check', async () => {
@@ -949,6 +951,16 @@ ${b.target}`,
       const r = await promote(28);
       expect(r).toMatchObject({ pct: 20, source: undefined });
       expect(r.detail).toContain('confirm it');
+    });
+
+    it('a sub-brand does not stand in for a whole-account brand that has only a warehouse number', async () => {
+      await writeBrands([{ slug: 'acme', target: set(28, 'warehouse') }, { slug: 'launch', target: set(45, 'user'), bound: true }]);
+      expect(await promote(28)).toMatchObject({ pct: 28, source: 'warehouse' });
+    });
+
+    it('brands that disagree are named as the reason', async () => {
+      await writeBrands([{ slug: 'acme', target: set(20, 'user') }, { slug: 'other', target: set(35, 'user') }]);
+      expect((await promote(28)).detail).toContain('different ACoS targets');
     });
 
     it.each<[string, Brand[]]>([
