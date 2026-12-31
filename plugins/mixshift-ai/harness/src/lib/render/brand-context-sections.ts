@@ -284,6 +284,74 @@ export function sectionConfidenceSummary(s: ReportState): string {
 // 2. BRAND_SUMMARY — "What I Know About This Brand"
 // ---------------------------------------------------------------------------
 
+/** Research entries are model-written YAML: read every optional field loosely. */
+function researchText(v: unknown): string | undefined {
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+}
+
+function asRecord(v: unknown): Record<string, unknown> | undefined {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)
+    ? (v as Record<string, unknown>)
+    : undefined;
+}
+
+/** The claim a person corrected an entry to. It always beats the entry's own
+ *  text, so a later research run that rewrites the text cannot undo it. */
+function correctedClaim(correction: unknown): string | undefined {
+  return researchText(asRecord(correction)?.claim);
+}
+
+/** Lines under an entry: when it was checked, who corrected it, what disagrees.
+ *  The replaced claim is deliberately not printed. */
+function researchNotes(entry: {
+  checked_at?: unknown;
+  correction?: unknown;
+  disagreement?: unknown;
+}): string {
+  const lines: string[] = [];
+  const checked = researchText(entry.checked_at);
+  if (checked) lines.push(`Checked ${escapeHtml(checked)}`);
+  if (correctedClaim(entry.correction)) {
+    const c = asRecord(entry.correction)!;
+    const by = researchText(c.by);
+    const date = researchText(c.date);
+    const why = researchText(c.why);
+    lines.push(
+      `<b>Corrected</b>${by ? ` by ${escapeHtml(by)}` : ''}${date ? ` on ${escapeHtml(date)}` : ''}${why ? `: ${escapeHtml(why)}` : ''}`,
+    );
+  }
+  const d = asRecord(entry.disagreement);
+  const found = researchText(d?.found);
+  if (found) {
+    const detail = [researchText(d?.source), researchText(d?.date)].filter(Boolean).join(', ');
+    lines.push(
+      `<b>A later check disagrees</b>: ${escapeHtml(found)}${detail ? ` (${escapeHtml(detail)})` : ''}`,
+    );
+  }
+  return lines
+    .map((l) => `<div style="color: var(--rc-text-sub); font-size: 12px; margin-top: 6px;">${l}</div>`)
+    .join('');
+}
+
+/** Corrected entries in the parts of the research the page does not print. */
+function otherCorrections(
+  node: unknown,
+  seen: Set<unknown> = new Set(),
+): Array<Record<string, unknown>> {
+  if (node === null || typeof node !== 'object' || seen.has(node)) return [];
+  seen.add(node);
+  if (Array.isArray(node)) return node.flatMap((n) => otherCorrections(n, seen));
+  const rec = node as Record<string, unknown>;
+  if (correctedClaim(rec.correction)) return [rec];
+  return Object.values(rec).flatMap((n) => otherCorrections(n, seen));
+}
+
+function researchList(title: string, items: string[]): string {
+  if (items.length === 0) return '';
+  return `<div style="margin-top: 14px; font-size: 13px;"><b>${title}</b><ul style="margin: 6px 0 0; padding-left: 20px;">${items.map((i) => `<li>${i}</li>`).join('')}</ul></div>`;
+}
+
 export function sectionBrandSummary(s: ReportState): string {
   const intel = s.sources.brand_intelligence as
     | {
@@ -293,22 +361,30 @@ export function sectionBrandSummary(s: ReportState): string {
           status: 'strong' | 'partial' | 'identified_no_counts' | 'needs_capture';
           summary: string;
           evidence?: Array<string | { label: string; href?: string }>;
+          checked_at?: unknown;
+          correction?: unknown;
+          disagreement?: unknown;
         }>;
+        researched_at?: unknown;
+        hero_correction?: unknown;
+        ppc_implications?: unknown;
+        customer_language_corpus?: unknown;
+        open_research_gaps?: unknown;
       }
     | null;
-  const heroFromIntel = intel?.hero_narrative;
+  const heroFromIntel = correctedClaim(intel?.hero_correction) ?? intel?.hero_narrative;
   const heroFallback = findSection(s.narrative_sections, ['brand identity', 'brand positioning']);
   const heroProse = heroFromIntel ?? heroFallback;
   const proofPoints = intel?.proof_points ?? [];
 
   const heroBlock = heroProse
-    ? `<div style="padding: 14px 18px; background: var(--rc-subtle); border-left: 4px solid var(--rc-info); border-radius: 6px; margin-bottom: 14px; font-size: 14px; line-height: 1.65;">${mdToHtmlParagraphs(heroProse)}</div>`
+    ? `<div style="padding: 14px 18px; background: var(--rc-subtle); border-left: 4px solid var(--rc-info); border-radius: 6px; margin-bottom: 14px; font-size: 14px; line-height: 1.65;">${mdToHtmlParagraphs(heroProse)}${researchNotes({ correction: intel?.hero_correction })}</div>`
     : `<div class="rc-empty">No brand summary yet. Add a hero narrative in <code>brand-intelligence.yaml::hero_narrative</code> or <code>narrative.md ## Brand Identity</code>.</div>`;
 
   const proofCards: ProofCardOptions[] = proofPoints.map((p) => ({
     title: p.title,
     status: p.status,
-    body: escapeHtml(p.summary),
+    body: escapeHtml(correctedClaim(p.correction) ?? p.summary) + researchNotes(p),
     sources: (p.evidence ?? []).map((e) =>
       typeof e === 'string'
         ? { label: e }
@@ -316,9 +392,34 @@ export function sectionBrandSummary(s: ReportState): string {
     ),
   }));
 
+  const researchedAt = researchText(intel?.researched_at);
+  const dateLine = intel
+    ? `<div style="color: var(--rc-text-sub); font-size: 12px; margin-bottom: 12px;">Public research: ${researchedAt ? `last full check ${escapeHtml(researchedAt)}` : 'date not recorded'}</div>`
+    : '';
+  const corrections = researchList(
+    'Other corrections to the research',
+    otherCorrections([intel?.ppc_implications, intel?.customer_language_corpus]).map(
+      (e) => escapeHtml(correctedClaim(e.correction)!) + researchNotes(e),
+    ),
+  );
+  const gaps = researchList(
+    'Still open in the research',
+    (Array.isArray(intel?.open_research_gaps) ? intel.open_research_gaps : [])
+      .map((g: unknown) => {
+        const rec = asRecord(g);
+        const text =
+          researchText(g) ??
+          correctedClaim(rec?.correction) ??
+          researchText(rec?.text) ??
+          researchText(rec?.description);
+        return text ? escapeHtml(text) + (rec ? researchNotes(rec) : '') : '';
+      })
+      .filter(Boolean),
+  );
+
   return renderCard({
     title: 'What I know about this brand',
-    body: `${heroBlock}${proofCards.length > 0 ? renderProofGrid(proofCards) : ''}`,
+    body: `${dateLine}${heroBlock}${proofCards.length > 0 ? renderProofGrid(proofCards) : ''}${corrections}${gaps}`,
   });
 }
 

@@ -1,6 +1,6 @@
 ---
 name: mx-brand-context
-description: "Set up Brand Context for a brand: build its Tier 3 brand context for a new Amazon PPC account from scratch (a typed context.yaml, narrative.md, corpora/, and a reviewable Brand Context page). Use it whenever the user mentions setting up or building brand context, onboarding a brand, a cold start, new account setup, or kicking off a new client, even if they don't say 'brand context'. ALSO the entry point for SUB-BRAND work in a seller account with many brands: finding the sub-brands or brand labels in one account, building or reviewing a promotion plan, promoting a label into a real brand, or demoting or reversing one (e.g. 'what brands are in this account', 'set up each of our brands separately'). ALSO use it to retire, archive, or restore a brand the team no longer works on (confirm first; it applies to the whole team). Always run it before any other Amazon PPC skill on an account without a populated ~/.mixshift/clients/[brand]/context.yaml."
+description: "Set up Brand Context for a brand: build its Tier 3 brand context for a new Amazon PPC account from scratch (a typed context.yaml, narrative.md, corpora/, and a reviewable Brand Context page). Use it whenever the user mentions setting up or building brand context, onboarding a brand, a cold start, new account setup, or kicking off a new client, even if they don't say 'brand context'. ALSO the entry point for SUB-BRAND work in a seller account with many brands: finding the sub-brands or brand labels in one account, building or reviewing a promotion plan, promoting a label into a real brand, or demoting or reversing one (e.g. 'what brands are in this account', 'set up each of our brands separately'). ALSO use it to retire, archive, or restore a brand the team no longer works on (confirm first; it applies to the whole team). ALSO use it to update or correct a brand's public research. Always run it before any other Amazon PPC skill on an account without a populated ~/.mixshift/clients/[brand]/context.yaml."
 ---
 
 # Brand Context Setup — Tier 3 Context Builder
@@ -72,7 +72,7 @@ Produces a brand directory under `~/.mixshift/clients/<brand-slug>/` plus a huma
 
 **Modes:**
 - `--mode fresh` (default): full brand setup build. Bootstraps a minimal context shell, LOADS the brain for taxonomy + enrichment, runs the historical-baseline queries through prefetch, emits typed YAML + narrative.md + corpora/, renders, validates, then reports the Bottom Line.
-- `--mode delta` (v2.3+): re-run on an existing account to refresh enrichment fields without overwriting AM-edited context. Refreshes the brain (`mixshift brand brain refresh`), then patches the brain's refreshed `capture_rate_calibration.daily_settlement_curve` into context.yaml via `mixshift brand merge-delta`, re-renders. AM-curated fields (negation, structural_events, brand_terms, posture, etc.) are never touched.
+- `--mode delta` (v2.3+): re-run on an existing account to refresh enrichment fields without overwriting AM-edited context. Refreshes the brain (`mixshift brand brain refresh`), then patches the brain's refreshed `capture_rate_calibration.daily_settlement_curve` into context.yaml via `mixshift brand merge-delta`, re-renders. AM-curated fields (negation, structural_events, brand_terms, posture, etc.) are never touched. Delta mode does not touch the public research either; that has its own steps in "Updating the research".
 
 ---
 
@@ -504,15 +504,17 @@ Don't present either finding as this sub-brand's own without saying so.
 
 ## Phase 0.5 — Web & Social Scrub
 
-Run after Phase 0, before Phase 1. The AM doesn't need to be present. Search sequence and target signals are documented in `kickoff.md` Step 3.
+Run after Phase 0, before Phase 1. The AM doesn't need to be present. Search sequence and target signals are documented in `kickoff.md` Step 3. If the brand already has a `brand-intelligence.yaml`, do not write a new one over it: follow "Updating the research" below.
+
+**Research or context: decide where each thing goes.** Research (`brand-intelligence.yaml`) is what the public record says, and someone outside the team could check it from the source. Context (`context.yaml`, `narrative.md`) is what the brand or the team told us or decided. Never write what was said on a call, in an email or in a meeting into research, and never cite one as a research source. If the client tells us something that is also public, research keeps the public fact with its public source, and what we will do about it goes in context. One exception: a person can correct a research entry with what they know (see "Corrections" under the file's shape).
 
 **Required AM-supplied or discovered inputs:** official website, Amazon storefront if one exists, official social/community surfaces, app/review-marketplace surfaces when relevant, known competitor/reference brand set, and any press/history surfaces that explain the brand's public story. If the AM does not provide competitors, derive them from source-backed public research and current ad-data targeting evidence where available; do not make the AM provide a list unless the data is ambiguous. If unavailable, document the gap in `brand-intelligence.yaml::open_research_gaps`.
 
-**Outputs:** official positioning, Amazon storefront surface, Reddit/forum presence, YouTube positioning, social presence, customer language samples, competitive set, negative press flags, brand awareness stage, source-backed milestone facts, and brand-manager-facing proof points. Write the durable research map to `brand-intelligence.yaml`; feed concise prose into `narrative.md ## Brand Identity` and typed terms/guardrails into `context.yaml::brand_terms` / `negation`. Named competitor/reference brands belong in `context.yaml::negation.competitor_brands` so the renderer can show a Competitive / Reference Brand Dictionary and enrichment can suppress competitor collisions from brand-misspelling review. Keep competitor names separate from protected brand terms: competitors are comparison surfaces, not automatic negatives. If a surface returns zero signal (e.g., no Reddit presence), document it as a baseline finding rather than silently omitting.
+**Outputs:** official positioning, Amazon storefront surface, Reddit/forum presence, YouTube positioning, social presence, customer language samples, competitive set, negative press flags, brand awareness stage, source-backed milestone facts, and brand-manager-facing proof points. Write the durable research map to `brand-intelligence.yaml`; feed concise prose into `narrative.md ## Brand Identity` and carry typed terms/guardrails to Phase 2 as suggestions. **Research suggests, a person confirms:** a competitor, brand term or guardrail that research turned up goes into `context.yaml::brand_terms` / `negation` only after the AM confirms it in Phase 2. Show each suggestion with its source, and when it is confirmed, write that source beside it as a YAML comment (`- rival brand  # confirmed 2026-08-03; source: <page>`). Suggestions nobody has confirmed stay in research. Confirmed competitor/reference brands belong in `context.yaml::negation.competitor_brands` so the renderer can show a Competitive / Reference Brand Dictionary and enrichment can suppress competitor collisions from brand-misspelling review. Keep competitor names separate from protected brand terms: competitors are comparison surfaces, not automatic negatives. If a surface returns zero signal (e.g., no Reddit presence), document it as a baseline finding rather than silently omitting.
 
 **Customer-language auto-population contract:** Do not leave Brand Voice / Buyer Language partial if the brand has enough evidence in public surfaces or the brain's converting-term signal. Build a compact buyer-language corpus from three layers: (1) official product/support wording for intended product jobs, (2) review/forum/editorial language for customer pain and failure modes, and (3) the brain's `brand_term_typos` clusters for the brand-variant nouns customers actually type (the brain derives these from the converting search-term corpus; for deeper buyer-vocabulary mining the operator can pull the full corpus via mx-data-explore). Write durable prose to `narrative.md` using `## Brand Positioning` or `## Brand Identity` plus `## Customer Language Samples`; write structured examples to `brand-intelligence.yaml::customer_language_corpus`. Use short phrases and intent clusters, not full review dumps. If Amazon reviews or forums are blocked, say so in `open_research_gaps[]` only after using available brain-derived and official/support language.
 
-**Mindblowing first-paragraph rule:** `brand-intelligence.yaml::hero_narrative` must explain what the brand is, why the public story matters for PPC, and which internal management facts MixShift remembers. It should connect company/product history, category position, competitors, social/press/customer signals, and durable ad-account interpretation. Do not make claims without source-backed evidence or internal context evidence.
+**Mindblowing first-paragraph rule:** `brand-intelligence.yaml::hero_narrative` must explain what the brand is, and why the public story matters for PPC. It should connect company/product history, category position, competitors, and social/press/customer signals. Do not make claims without source-backed evidence. Internal management facts and ad-account interpretation go in `narrative.md`, not here.
 
 **Brand intelligence quality rules:** Proof points must distinguish `strong` / `partial` / `identified_no_counts` / `needs_capture` evidence. Do not turn a dynamic or uncaptured surface (Amazon storefront, social counts, review volume) into a claim; preserve it as a known surface with `needs_capture` until the content is captured. Human-facing review pages should use neutral labels such as "Missing input", "Open context note", and "Review action" instead of raw "Tell AI" prompts.
 
@@ -603,7 +605,7 @@ Read `data.md` for synthesis; load `data.json` directly when you need rows the m
 Before Phase 2, update the bootstrap shell into a draft context with the Phase 1 fields:
 - `accounts[]` confirmed and enriched (status, role, marketplace, region from the registry / brain `seller`)
 - `brand_terms` (canonical from the brain catalog sub-brands; variants added in Phase 2)
-- `negation.competitor_brands` if known from Phase 0.5 or Phase 1
+- `negation.competitor_brands` only where the AM has named or confirmed them; names found in Phase 0.5 or Phase 1 are Phase 2 suggestions, not draft values
 - `capture_rate_calibration` seeded from the brain's `capture_rate_calibration` (Tier 3 confirms it)
 
 This draft is still not final. Its purpose is to carry the brain-sourced taxonomy + calibration forward so Phase 2 can confirm them and so the renderer has a populated draft. The brand-term typo clusters and stockout windows are ALREADY detected in the brain (`brand_term_typos`, `stockouts`); Phase 2 confirms which advisory findings should be promoted into durable typed fields.
@@ -714,7 +716,7 @@ without learning the schema.
 | `goals.report_quarterly_pacing` | "Quarterly pacing enabled?" | "Do you track quarterly revenue goals for this brand?" |
 | Runtime inputs | "Runtime artifacts at report time" | "Do you currently provide reports (forecast, H-Bridge, monthly bridges) you'd like me to match?" |
 | `structural_events[]` | "Structural events" | "Anything happening right now I should know about? Promos, stockouts, launches, brand migrations, viral moments, off-Amazon media programs, assortment rotations" |
-| `negation.competitor_brands` | "Competitor brand list" | "Which brands are you most often compared to or compete with on Amazon?" |
+| `negation.competitor_brands` | "Competitor brand list" | "Which brands are you most often compared to or compete with on Amazon?" When research or targeting data suggests names, list them with the source and ask which to keep. |
 | `negation.protected_terms` | "Protected terms array" | "Are there words my negation skills should NEVER negate? (e.g. generic product nouns that are core to your category)" |
 
 ### Phase 2 sub-step — Reporting Style Intake (optional, high-leverage)
@@ -802,6 +804,7 @@ Every visible page section must map to a compact, targeted source so downstream 
 |---|---|---|
 | What I Know About This Brand | `brand-intelligence.yaml::hero_narrative` first, then `narrative.md ## Brand Identity` fallback | Missing hero becomes Brand Voice / Buyer Language gap. |
 | Proof cards | `brand-intelligence.yaml::proof_points[]` + `sources{}` | Dynamic surfaces use `needs_capture`. |
+| Research date, corrections, open research questions | `brand-intelligence.yaml::researched_at`, `correction` / `disagreement` on entries, `open_research_gaps[]` | No `researched_at` shows as "date not recorded". |
 | Runtime Inputs Required | `goals.forecast_tracking`, known Monthly Report bridge contract, and runtime-tagged `open_gaps[]` | Forecast/bridge artifacts are manual runtime uploads, not incomplete Brand Brain. |
 | Skill Readiness | Downstream `skill.manifest.yaml` files + `context.yaml` | Contract drift becomes manifest cleanup warning when safe defaults exist. |
 | Account Snapshot / targets | `context.yaml::accounts`, `management`, `posture` | TACOS-primary pages lead with TACOS goal; ACOS target is proxy only. |
@@ -837,9 +840,37 @@ Create this file for every fresh brand setup unless web access is unavailable or
 - `ppc_implications[]` explaining how each brand fact changes PPC interpretation.
 - `open_research_gaps[]` for dynamic or uncaptured surfaces.
 
-Do not put SellerIDs, targets, thresholds, or SQL in this file. It is public/source-backed brand intelligence plus clearly labeled internal-context implications.
+Do not put SellerIDs, targets, thresholds, or SQL in this file. It holds public, source-backed research. Phrases taken from the account's own search terms may sit in `customer_language_corpus` when they are labeled as such.
 
-**Competitive set:** source-backed competitor/reference brand names should be duplicated into `context.yaml::negation.competitor_brands` and summarized in `brand-intelligence.yaml::proof_points[]`. If current ASIN targets provide the stronger competitive evidence, write the ASIN rows to `corpora/conq_asins.csv` and cite that corpus in `sources{}`.
+**Dates and corrections (all optional; a file without them stays valid):**
+
+```yaml
+researched_at: 2026-08-03          # last full pass over the public sources
+proof_points:
+  - title: "Made in the USA"
+    status: strong
+    summary: "Bottles are assembled in Ohio."
+    evidence: ["Official site, About page"]
+    checked_at: 2026-11-10         # this entry was looked at again after the full pass
+    correction:                    # a person said the entry was wrong
+      claim: "Bottles are assembled in Ohio."
+      by: "Jordan, account manager"
+      date: 2026-11-10
+      why: "Production moved in the spring; the site is out of date."
+      prior_claim: "Bottles are made in Oregon."
+    disagreement:                  # a later check found something else
+      found: "The site still says Oregon."
+      source: "Official site, About page"
+      date: 2026-12-01
+hero_correction: {}                # the same fields, for hero_narrative
+```
+
+An item in `ppc_implications`, `customer_language_corpus` or `open_research_gaps` can be a plain string or a map with `text` plus the same optional fields.
+
+**Corrections:** when a person says a research entry is wrong, set the entry's text (`summary`, `text` or `hero_narrative`) and `correction.claim` to the corrected wording, set `checked_at`, and keep who, when, why and the prior claim. Use a name or role in `by`, never an email address. If they correct the same entry again, `prior_claim` keeps the claim research originally made. Wherever an entry has a `correction.claim`, that is the claim to use.
+
+
+**Competitive set:** summarize source-backed competitor/reference brand names in `brand-intelligence.yaml::proof_points[]`, with their sources. Copy a name into `context.yaml::negation.competitor_brands` only after the AM confirms it. If current ASIN targets provide the stronger competitive evidence, write the ASIN rows to `corpora/conq_asins.csv` and cite that corpus in `sources{}`.
 
 ---
 
@@ -972,6 +1003,28 @@ The sidecar is auto-emitted by the renderer in Phase 3b; no manual `sidecar writ
 
 ---
 
+## Updating the research
+
+Research has no schedule. Update it when one of these happens, and check only what the reason calls for:
+
+- **First setup:** the full pass in Phase 0.5.
+- **A person asks:** a full pass, or only the part they name.
+- **A person corrects something:** record the correction on that entry. No new search is needed.
+- **An open gap can be filled:** a page or source that was blocked or missing is now available.
+- **A big change comes up in conversation** (a rebrand, an acquisition, a new product line): offer to check the entries it touches, and do it on a yes.
+
+How to update:
+
+1. Bring the shared copy up to date first (`mixshift context pull --brand <brand-slug>`), then read the existing file. Never start from a blank one.
+2. Change only the entries you checked again, and set `checked_at` on each. Leave every other entry exactly as it is. Change `researched_at` only after a full pass.
+3. **Never undo a person's correction.** Leave the corrected text and the `correction` block in place. If the public record still says something else, record that in `disagreement` and show both sides; the person decides. If the public record now agrees, remove an old `disagreement` and keep the correction.
+4. Do not remove a claim quietly. Before you save, show the person what you changed or would remove: the old claim, the new one, and the source. Remove a claim only when they agree.
+5. New competitors, terms or guardrails are suggestions: show them with the source, and add them to context only when the person confirms.
+6. If research and context disagree, context stays as it is. Mention the conflict and ask.
+7. Render the page again (Phase 3b).
+
+---
+
 ## Retiring or restoring a brand (on request only)
 
 When the user asks to retire, archive, or stop showing a brand their team no longer works on (a client left, a duplicate, a brand replaced by another), or to bring one back, **confirm with the user first, because it applies to their whole team**: *"Retiring Acme Snacks marks it retired for your whole team: it stops showing as active in your team's shared brand context, and bulk syncs skip it for teammates on the current MixShift plugin. Nothing is deleted, reports still include it, and it can be restored any time. Go ahead?"* Only after a yes, run `mixshift brand retire <brand-slug>` (add `--reason client_left|duplicate|superseded|other` and `--note "<short note>"` when the user gave one) or `mixshift brand restore <brand-slug>`, then relay the command's output as it is: it says what changed and what did not, who the change was recorded as, whether the local copy can be deleted, and the exact undo. The printed output is what counts: if it says the brand was retired or restored, the change is recorded, even if the command then exits with an error code (a known Windows issue after the output is printed), so do not run it again. Never retire a brand on your own initiative (a dormant or deactivated brand is still the user's call), never from a scheduled run, and never delete local files for the user. When a command mentions a brand is retired, relay who retired it and when, never call it deleted, and offer `mixshift brand restore <brand-slug>` if the user still works on it.
@@ -1011,7 +1064,7 @@ If no discoveries surface this run, write a minimal file with `"discoveries": {}
 
 ---
 
-*Version history: see [CHANGELOG.md](CHANGELOG.md). Skill version: 2.10.1*
+*Version history: see [CHANGELOG.md](CHANGELOG.md). Skill version: 2.11.0*
 
 ## Telemetry (required)
 

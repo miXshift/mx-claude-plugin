@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { stringify as stringifyYaml } from 'yaml';
 import { composeBrandContextReport } from './brand-context-composer.js';
 import {
+  sectionBrandSummary,
   sectionSeasonality,
   sectionSubBrands,
   PLACEHOLDER_NOTE,
@@ -522,6 +523,101 @@ function stateWithSubBrands(
     resolved_fields: resolved,
   };
 }
+
+describe('brand-context render — public research', () => {
+  const summary = (intel: Record<string, unknown> | null): string => {
+    const s = stateWithSubBrands([]);
+    s.sources.brand_intelligence = intel;
+    return sectionBrandSummary(s);
+  };
+  const point = {
+    title: 'Where it is made',
+    status: 'strong',
+    summary: 'Made in Oregon.',
+    evidence: ['Official site'],
+  };
+  const correction = {
+    claim: 'Assembled in Ohio.',
+    by: 'Jordan <AM>',
+    date: '2026-05-02',
+    why: 'Production moved.',
+    prior_claim: 'Made in Oregon.',
+  };
+
+  it('shows the research date and the open gaps', () => {
+    const html = summary({
+      researched_at: '2026-03-01',
+      proof_points: [point],
+      open_research_gaps: ['Storefront <blocked>', { text: 'Review volume', checked_at: '2026-04-01' }],
+    });
+    expect(html).toContain('last full check 2026-03-01');
+    expect(html).toContain('Storefront &lt;blocked&gt;');
+    expect(html).toContain('Review volume');
+    expect(html).toContain('Checked 2026-04-01');
+  });
+
+  it('a file with none of the optional fields still renders, with the date marked unknown', () => {
+    const html = summary({ hero_narrative: 'A brand.', proof_points: [point] });
+    expect(html).toContain('date not recorded');
+    expect(html).toContain('Made in Oregon.');
+    expect(html).not.toContain('Corrected');
+    expect(html).not.toContain('Still open in the research');
+  });
+
+  it('no research file: no research line', () => {
+    expect(summary(null)).not.toContain('Public research');
+  });
+
+  it("shows the person's correction and never the claim it replaced, even if a rerun rewrote the text", () => {
+    // point.summary still holds the old claim, as a careless rerun would leave it.
+    const html = summary({ proof_points: [{ ...point, correction }] });
+    expect(html).toContain('Assembled in Ohio.');
+    expect(html).not.toContain('Made in Oregon.');
+    expect(html).toContain('by Jordan &lt;AM&gt; on 2026-05-02: Production moved.');
+  });
+
+  it('corrects the lead paragraph too', () => {
+    const html = summary({ hero_narrative: 'Made in Oregon.', hero_correction: correction });
+    expect(html).toContain('Assembled in Ohio.');
+    expect(html).not.toContain('Made in Oregon.');
+  });
+
+  it('shows a later disagreement beside the correction', () => {
+    const html = summary({
+      proof_points: [
+        {
+          ...point,
+          correction,
+          disagreement: { found: 'The site names another state.', source: 'About page', date: '2026-06-01' },
+        },
+      ],
+    });
+    expect(html).toContain('Assembled in Ohio.');
+    expect(html).toContain('A later check disagrees</b>: The site names another state. (About page, 2026-06-01)');
+  });
+
+  it('lists corrections made in the parts the page does not print', () => {
+    const html = summary({
+      ppc_implications: ['plain', { text: 'Made in Oregon.', correction }],
+      customer_language_corpus: { praise: ['cold all day'] },
+    });
+    expect(html).toContain('Other corrections to the research');
+    expect(html).toContain('Assembled in Ohio.');
+    expect(html).not.toContain('Made in Oregon.');
+  });
+
+  it('malformed optional fields are ignored, not fatal', () => {
+    const html = summary({
+      researched_at: 20260301,
+      hero_correction: 'yes',
+      proof_points: [{ ...point, correction: { by: 'Jordan' }, disagreement: [] }],
+      open_research_gaps: 'none',
+    });
+    expect(html).toContain('date not recorded');
+    expect(html).toContain('Made in Oregon.');
+    expect(html).not.toContain('Corrected');
+  });
+});
 
 describe('brand-context render — seasonality honesty', () => {
   const seasonalityState = (events?: unknown): ReportState => {

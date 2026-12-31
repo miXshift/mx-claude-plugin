@@ -88,7 +88,9 @@ Buyer-language checklist:
 - Separate official product language from customer pain language and support/failure-mode language.
 - Preserve blocked review/forum surfaces as `needs_capture`, but do not leave Brand Voice partial if CS-31 plus official/support language is enough to establish buyer vocabulary.
 
-Findings populate `brand-intelligence.yaml` first: source map, hero narrative, proof points, `customer_language_corpus`, PPC implications, and open research gaps. Durable prose feeds `narrative.md ## Brand Identity` or `## Brand Positioning` plus `## Customer Language Samples`; typed terms and guardrails feed `context.yaml::brand_terms` / `negation`.
+Findings populate `brand-intelligence.yaml` first: source map, hero narrative, proof points, `customer_language_corpus`, PPC implications, and open research gaps. Durable prose feeds `narrative.md ## Brand Identity` or `## Brand Positioning` plus `## Customer Language Samples`; typed terms, competitors and guardrails become suggestions I bring back in Step 4 with their sources, and they enter `context.yaml::brand_terms` / `negation` only when you confirm them.
+
+Research is what an outsider could check. What you tell me here or on a call goes in brand context, not in the research. If something in the research is wrong, tell me: I record your correction with the reason, and later research does not undo it.
 
 **MixShift data I already have**
 

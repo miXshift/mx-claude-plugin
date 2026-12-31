@@ -1,6 +1,6 @@
 ---
 name: mx-monthly-report
-version: 1.4.8
+version: 1.5.0
 description: >
   Generates and publishes a monthly Amazon advertising performance report for a brand
   in MixShift's canonical analytical voice. Covers MoM and YoY comparisons, H-Bridge efficiency analysis,
@@ -33,8 +33,16 @@ Read these files:
 - **`~/.mixshift/clients/<brand-slug>/context.yaml (validated via `mixshift brand validate <brand-slug>`)`** — compact context snapshot pre-extracted by the pre-fetch script. Required fields: `seller_id`, `account_type`, `primary_metric`, `implied_tacos_pct`, `attribution_window_days`, `tacos_in_bottom_line`, `tacos_reference_line`, `goals.*`, `capture_rate_calibration`, `sub_brands`, `brand_terms`, `structural_events`, `delivery.reports_local_dir`, `delivery.archive_dir`, `reporting.audience`, `reporting.voice_lint`, `attribution_rule`. If absent, fall back to reading `~/.mixshift/clients/<brand-slug>/context.yaml` directly. The efficiency-framing ACoS target (`acos_target`) comes from the calibration card in Step 1.5, not from this list.
 - **`~/.mixshift/clients/<brand-slug>/runs/mx-monthly-report/ (most recent <date>-<run-id>.json)`** — prior run sidecar (~65 lines). If present, use for drift context and prior verdict. If absent, skip.
 - `~/.mixshift/clients/<brand-slug>/narrative.md` — interpretive prose only (positioning, MoM/YoY narrative cues, per-skill guidance). Do not extract numbers from this file.
+- `~/.mixshift/clients/<brand-slug>/brand-intelligence.yaml` (optional) — the brand's public research, for wording only. See "Using public research" below. If it is absent, write the report without it and do not mention it.
 
-**Do NOT read the references/ folder.** Brand context comes exclusively from context.yaml and narrative.md above. The references/ folder contains cross-brand architecture documents that are not inputs to skill execution.
+**Do NOT read the references/ folder.** Brand context comes only from context.yaml and narrative.md above; public research can add wording as described next. The references/ folder contains cross-brand architecture documents that are not inputs to skill execution.
+
+**Using public research.** When `brand-intelligence.yaml` exists:
+- Use only `proof_points[]` with `status: strong` or with a `correction`. Where there is a `correction`, use `correction.claim`, never the claim it replaced. Leave out an entry with an open `disagreement`, and tell the person why in chat.
+- Every research claim in the report cites its source beside it (the entry's `evidence`). A corrected claim cites the correction instead ("confirmed by the brand team, 2026-11-10"), because the original source may still say the old thing. In a client report, do not print a person's name.
+- Research never supplies a number, a target or a forecast, and it never explains a result. It says who the brand is, not why sales moved.
+- **Context wins.** If research and context disagree, write what context says and mention the conflict to the person in chat, not in the report.
+- When a claim you use was last checked more than 90 days before the report date (`checked_at`, or `researched_at` when the entry has no date of its own), give the date with the claim ("as of August 2026"). If neither date exists, tell the person in chat that the research is undated.
 
 **Brand context is optional — never fail closed on it.** Run on whatever context is present (the snapshot / `context.yaml`, with the Tier-2 Brand Brain as fallback: `mixshift brand brain status <brand-slug> --json`); the report sharpens as context accrues but never requires full brand setup. The only hard requirement is `accounts[].seller_id` + `account_type` (from `mixshift brand add`) — if both are absent, stop and say so. When a brand-context field is missing, use the documented default and label it rather than stopping: `management.primary_metric` → assume ACoS ("assumed; tell me if it's TACoS"); the efficiency-framing ACoS target (`acos_target`) is resolved in Step 1.5, not here (if absent there, run observational — report ACoS as-is, don't frame vs a target); revenue/pacing targets absent → omit the pacing-vs-target line and say so; `posture.stance` → `scale`. Still do NOT invent numbers from prose — label them missing instead. Load the brand-context fields in one call via `mixshift brand context resolve <brand-slug> --json` — each carries `{value, source, fetched_at}` (`source: context` = ✓ confirmed, `brain` = ⊙ pre-filled; `null` = use the default).
 
@@ -61,7 +69,7 @@ When audience=client: strip nav, strip prior-month section. Save to same local r
 
 ## Anti-Fabrication Rules (No Exceptions)
 
-**Use only data returned by the pre-fetched queries and context.yaml. Do not supplement with general Amazon or e-commerce knowledge, industry benchmarks, or assumed platform dynamics not present in the data.**
+**Use only data returned by the pre-fetched queries and context.yaml, plus cited public research for wording. Do not supplement with general Amazon or e-commerce knowledge, industry benchmarks, or assumed platform dynamics not present in the data.**
 
 1. **DB or screenshot only.** Every number must be from a DB query result or screenshot. No inference.
 
@@ -352,7 +360,7 @@ Compose the input JSON (write to a temp file, then invoke the harness). Pick the
 // /tmp/mpr-sidecar-input.json
 {
   "skill": "mx-monthly-report",
-  "skill_version": "1.4.8",
+  "skill_version": "1.5.0",
   "brand_slug": "<brand-slug>",
   "run_kind": "per_account",
   "data_date": "YYYY-MM-DD",

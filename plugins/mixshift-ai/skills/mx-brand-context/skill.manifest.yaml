@@ -1,7 +1,7 @@
 schema_version: 1
 skill_id: mx-brand-context
 display_name: Brand Context Setup
-version: "2.10.1"
+version: "2.11.0"
 description: >
   Brand Context setup: onboards a brand by building its Tier 3 brand context directory
   for a new Amazon PPC account from scratch (formerly mx-account-cold-start).
@@ -152,6 +152,8 @@ trigger_phrases:
   - new brand
   - kick off this brand
   - kicking off a new client
+  - update the research for <brand>
+  - correct the brand research
   # Legacy input aliases: users who learned the old "cold start" term must
   # still route here. Accepted as INPUT only — never emit "cold start" in
   # plugin output copy; the process is called "brand setup" in chat.
