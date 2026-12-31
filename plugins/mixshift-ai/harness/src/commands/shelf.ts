@@ -339,6 +339,9 @@ const days = (n: number | null | undefined): string => (typeof n === 'number' ? 
 const yes = (b: boolean | null | undefined): string => (b === true ? 'yes' : b === false ? 'no' : '-');
 const cell = (s: string | null | undefined): string => (s ? s.replace(/\|/g, '/') : '-');
 
+/** The currency is missing on an answer from the offers list; a "-" in its place would read as a negative price. */
+const price = (b: Pick<ShelfBuybox, 'currency' | 'price'>): string => `${b.currency && b.price !== null ? cell(b.currency) : ''}${money(b.price)}`;
+
 export function renderUsage(u: ShelfUsage): string {
   return [
     `**Shelf allowance for ${u.period}**`,
@@ -374,7 +377,7 @@ export function renderBuybox(b: ShelfBuybox): string {
   return [
     '| field | value |',
     '|---|---|',
-    `| price | ${cell(b.currency)}${money(b.price)} |`,
+    `| price | ${price(b)} |`,
     `| sold by | ${cell(b.sold_by)}${b.seller_id ? ` (${b.seller_id})` : ''} |`,
     `| ships from | ${cell(b.ships_from)} |`,
     `| Prime | ${yes(b.prime)} |`,
@@ -546,7 +549,7 @@ export function renderProduct(p: ShelfProduct): string {
   L.push('');
   L.push(`- rating: ${p.rating ?? '-'} (${p.reviews ?? '-'} reviews)${p.taken_from ? '' : `; bought in past month: ${p.monthly_sales ?? '-'}`}${p.badge_text ? `; badge: ${p.badge_text}` : ''}`);
   if (p.bsr.length > 0) L.push(`- best-seller rank: ${p.bsr.map((b) => `#${b.rank} in ${b.category}`).join('; ')}`);
-  if (p.buybox) L.push(`- Buy Box: ${cell(p.buybox.sold_by)} at ${cell(p.buybox.currency)}${money(p.buybox.price)}, in stock ${yes(p.buybox.in_stock)}, fastest ${cell(p.buybox.fastest_delivery)} (${days(p.buybox.promise_days_fastest)})`);
+  if (p.buybox) L.push(`- Buy Box: ${cell(p.buybox.sold_by)} at ${price(p.buybox)}, in stock ${yes(p.buybox.in_stock)}, fastest ${cell(p.buybox.fastest_delivery)} (${days(p.buybox.promise_days_fastest)})`);
   // An answer from the offers lookup never read the page, so "images: 0" would state something nobody checked.
   if (p.taken_from) {
     if (!p.buybox) L.push('- Buy Box: not read');

@@ -506,6 +506,10 @@ Heads-up: ${warning.message}
     expect(renderProduct(page)).toContain('images: 0');
     expect(renderBuybox({ ...ANSWER.data, taken_from: 'offers', note: 'From the offers list.' })).toContain('From the offers list.');
     expect(renderBuybox(ANSWER.data)).not.toContain('offers list');
+    // No currency on the offers list: never a "-" that reads as a negative price.
+    const noCurrency = { ...ANSWER.data, currency: null, price: 18.99, taken_from: 'offers' };
+    expect(renderBuybox(noCurrency)).toContain('| price | 18.99 |');
+    expect(renderProduct({ ...page, taken_from: 'offers', buybox: noCurrency })).toContain(' at 18.99,');
   });
 
   it('renderBuybox and renderOffers handle the empty cases', () => {
