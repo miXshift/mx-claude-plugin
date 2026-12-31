@@ -296,7 +296,10 @@ export function createContextSyncClient(
         if (json.ok === true && typeof json.doc === 'object' && json.doc !== null) {
           return { ok: true, doc: json.doc as WireDoc };
         }
-        return failureFromEnvelope(json, res.status);
+        const failure = failureFromEnvelope(json, res.status);
+        return readRefusesDocType(json, res.status, docType)
+          ? { ...failure, kind: 'unsupported_doc_type' }
+          : failure;
       } catch (err) {
         return failureFromException(err);
       }
@@ -401,7 +404,7 @@ export function createContextSyncClient(
           TEXT_DOC_TIMEOUT_MS,
         );
         const json = await parseEnvelope(res);
-        if (revisionsRefuseDocType(json, res.status, docType)) return DOC_TYPE_UNSUPPORTED;
+        if (readRefusesDocType(json, res.status, docType)) return DOC_TYPE_UNSUPPORTED;
         return revisionListResultFrom(json, res.status);
       } catch (err) {
         return failureFromException(err);
@@ -426,7 +429,7 @@ export function createContextSyncClient(
           timeoutMs,
         );
         const json = await parseEnvelope(res);
-        if (revisionsRefuseDocType(json, res.status, docType)) return DOC_TYPE_UNSUPPORTED;
+        if (readRefusesDocType(json, res.status, docType)) return DOC_TYPE_UNSUPPORTED;
         return revisionDocResultFrom(json, res.status);
       } catch (err) {
         return failureFromException(err);
@@ -448,11 +451,11 @@ const DOC_TYPE_UNSUPPORTED: RevisionFailure = {
 };
 
 /**
- * A revisions read of a doc type the service predates. That refusal carries no
+ * A doc or revisions read of a doc type the service predates. That refusal carries no
  * `issues`, only a sentence listing the types it knows ("... type one of:
  * context, narrative, ..."), so the type missing from that list is the tell.
  */
-function revisionsRefuseDocType(json: WireEnvelope, httpStatus: number, docType: DocType): boolean {
+function readRefusesDocType(json: WireEnvelope, httpStatus: number, docType: DocType): boolean {
   if (httpStatus !== 400 || json.kind !== 'bad_params') return false;
   const known = /type one of: ([a-z_, ]+)/.exec(json.friendly ?? '')?.[1];
   return known !== undefined && !known.split(',').some((t) => t.trim() === docType);

@@ -548,6 +548,29 @@ describe('two-way sync + stake leg', () => {
     await writeFile(join(dir, 'narrative.md'), 'local-only narrative\n', 'utf8');
   }
 
+  it.each([
+    ['an older service: research is skipped, not an error', 'proof_points: []\n', { errors: 0, skipped: 1 }, 'ok'],
+    ['a malformed research file: an error, and the rest still goes', 'a: [unclosed\n  - ]: {{\n', { errors: 1, skipped: 0 }, 'failed'],
+  ] as const)('%s (mx-ops#903)', async (_name, content, counts, outcome) => {
+    await writeLocalOnlyDoc();
+    await writeFile(join(brandDir('acme', testDir), 'brand-intelligence.yaml'), content, 'utf8');
+    const { client, state } = countingClient([manifestBrand('acme', [])], {});
+    const older: ContextSyncClient = {
+      ...client,
+      putDoc: async (input) =>
+        input.doc_type === 'research'
+          ? { ok: false as const, kind: 'unsupported_doc_type' as const, message: 'Invalid request', friendly: 'Invalid request' }
+          : client.putDoc(input),
+    };
+    const result = await maybeAutoSync('acme', { dataDirOverride: testDir, client: older, env: LIVE_ENV });
+    expect(result).toMatchObject({ ran: true, pushed: 1, ...counts });
+    expect(state.docPushes).toEqual(['narrative']);
+    expect(vi.mocked(track)).toHaveBeenCalledTimes(1);
+    const event = vi.mocked(track).mock.calls[0]![0];
+    expect(event).toMatchObject({ outcome, payload: { trigger: 'preflight', ...counts } });
+    expect(JSON.stringify(event)).not.toContain('research');
+  });
+
   it('uploads a brand-intelligence.yaml the team does not have yet (mx-ops#903)', async () => {
     const dir = brandDir('acme', testDir);
     await mkdir(dir, { recursive: true });

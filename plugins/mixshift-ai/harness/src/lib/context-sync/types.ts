@@ -175,7 +175,7 @@ export type ContextSyncFailureKind =
   | 'insufficient_scope'
   | 'bad_params'
   | 'too_large'
-  /** PUT only: the MixShift service predates this doc type (mx-ops#903). */
+  /** Doc reads and PUT: the MixShift service predates this doc type (mx-ops#903). */
   | 'unsupported_doc_type'
   | 'host_unreachable'
   | 'unknown';
@@ -363,6 +363,8 @@ export interface DocActionReport {
   action: DocActionResult;
   /** Human-readable amplification (conflict instructions, error cause, ...). */
   detail?: string;
+  /** Set when the local file itself was refused before any upload: why, on one line. */
+  problem?: string;
 }
 
 /** One row of a `context status` report. */
@@ -377,6 +379,10 @@ export interface DocStatusReport {
   serverRevision: number | null;
   /** Revision recorded at last sync; null when untracked. */
   syncedRevision: number | null;
+  /** Why a push would refuse this local file (it does not validate), on one line. */
+  problem?: string;
+  /** The last upload attempt found that the MixShift service does not support this file yet. */
+  unsupported?: true;
   /** Server-side attribution (manifest), when the doc exists server-side. */
   serverUpdatedAt?: string;
   serverUpdatedBy?: string;

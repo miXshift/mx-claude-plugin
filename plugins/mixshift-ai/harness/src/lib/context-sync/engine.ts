@@ -37,6 +37,7 @@ import {
 } from './local.js';
 import {
   ledgerDivergedDocs,
+  ledgerUnsupportedDocs,
   loadState,
   resolveLedgerIdentity,
   saveState,
@@ -345,6 +346,7 @@ export async function computeStatus(
   const built = await buildDocPairs(brandSlug, options);
   if (!built.ok) return { ok: false, brand: brandSlug, message: built.message, kind: built.kind };
 
+  const unsupported = new Set(ledgerUnsupportedDocs(built.state));
   const docs: DocStatusReport[] = built.pairs.map((p) => ({
     key: p.key,
     docType: p.docType,
@@ -355,6 +357,8 @@ export async function computeStatus(
     ),
     serverRevision: p.manifestDoc?.revision ?? null,
     syncedRevision: p.state?.server_revision ?? null,
+    ...localProblem(p),
+    ...(p.verdict === 'local-only' && unsupported.has(p.key) ? { unsupported: true as const } : {}),
     ...(p.manifestDoc
       ? {
           serverUpdatedAt: p.manifestDoc.updated_at,
@@ -402,6 +406,18 @@ export function validateDocContent(
   return { ok: true };
 }
 
+/** A validation detail as one short line (YAML errors carry a multi-line excerpt of the file). */
+function oneLine(detail: string): string {
+  return detail.split('\n')[0]!.trim().replace(/:$/, '').slice(0, 300);
+}
+
+/** `problem` for a status row: a push would upload this file, and would refuse it as it is. */
+function localProblem(pair: DocPair): { problem?: string } {
+  if (!pair.local || pair.verdict === 'in-sync' || pair.verdict === 'server-ahead') return {};
+  const valid = validateDocContent(pair.docType, pair.local.content);
+  return valid.ok ? {} : { problem: oneLine(valid.detail) };
+}
+
 // ---------------------------------------------------------------------------
 // Shared per-doc actions
 // ---------------------------------------------------------------------------
@@ -432,17 +448,18 @@ function adoptInSyncState(pair: DocPair, state: ContextSyncState): boolean {
   return true;
 }
 
-function conflictInstructions(brandSlug: string): string {
+/** Names ONE doc: without --doc, --force would act on every diverged doc of the brand. */
+function conflictInstructions(brandSlug: string, key: DocKey): string {
   return (
-    `resolve with \`mixshift context pull --brand ${brandSlug} --force\` (take the ` +
-    `server version) or \`mixshift context push --brand ${brandSlug} --force\` (overwrite it)`
+    `resolve with \`mixshift context pull --brand ${brandSlug} --doc ${key} --force\` (take the ` +
+    `server version) or \`mixshift context push --brand ${brandSlug} --doc ${key} --force\` (overwrite it)`
   );
 }
 
-function serverDeletedDetail(brandSlug: string): string {
+function serverDeletedDetail(brandSlug: string, key: DocKey): string {
   return (
     'deleted from the org store — delete the local file to accept the deletion, ' +
-    `or recreate it with \`mixshift context push --brand ${brandSlug} --force\``
+    `or recreate it with \`mixshift context push --brand ${brandSlug} --doc ${key} --force\``
   );
 }
 
@@ -456,30 +473,37 @@ function collisionReport(pair: DocPair): DocActionReport {
 }
 
 /**
- * Record what a FULL pull/push/sync run learned on the ledger (mx-ops#120):
- * the doc keys it reported as conflicts become `diverged_docs` (recomputed,
- * so a resolved doc drops off), and a push or two-way sync with no per-doc
- * errors clears a `last_push` the write hook marked 'failed'. A partial run
- * (push with onlyKeys) saw only some docs, so it changes neither.
+ * Record what a pull/push/sync run learned on the ledger (mx-ops#120): the
+ * doc keys it reported as conflicts become `diverged_docs` (recomputed, so a
+ * resolved doc drops off), and a push or two-way sync with no per-doc errors
+ * clears a `last_push` the write hook marked 'failed'. A partial run (pull or
+ * push with onlyKeys) saw only some docs: it updates the divergence of those
+ * docs alone and leaves `last_push` as it is.
  * Returns true when the ledger changed.
  */
 function recordRunMarkers(
   state: ContextSyncState,
-  reports: readonly DocActionReport[],
-  run: { full: boolean; publishes: boolean },
+  reports: readonly DocActionReportWithKind[],
+  run: { onlyKeys?: readonly DocKey[]; publishes: boolean },
 ): boolean {
-  if (!run.full) return false;
-  let changed = false;
-  const conflicts = [
-    ...new Set(reports.filter((r) => r.action === 'conflict').map((r) => r.key as string)),
-  ].sort();
+  let changed = recordUnsupportedDocs(state, reports, run.onlyKeys);
   const before = ledgerDivergedDocs(state);
+  const notCovered = run.onlyKeys
+    ? before.filter((k) => !run.onlyKeys!.includes(k as DocKey))
+    : [];
+  const conflicts = [
+    ...new Set([
+      ...notCovered,
+      ...reports.filter((r) => r.action === 'conflict').map((r) => r.key as string),
+    ]),
+  ].sort();
   if (conflicts.length !== before.length || conflicts.some((k, i) => k !== before[i])) {
     if (conflicts.length > 0) state.diverged_docs = conflicts;
     else delete state.diverged_docs;
     changed = true;
   }
   if (
+    run.onlyKeys === undefined &&
     run.publishes &&
     state.last_push?.outcome === 'failed' &&
     !reports.some((r) => r.action === 'error')
@@ -488,6 +512,32 @@ function recordRunMarkers(
     changed = true;
   }
   return changed;
+}
+
+/**
+ * Keep `unsupported_docs` on the ledger current: a doc the service refused for
+ * its type goes on, a doc the service now holds comes off, and a full run also
+ * drops keys that no longer exist on either side. Returns true when it changed.
+ */
+function recordUnsupportedDocs(
+  state: ContextSyncState,
+  reports: readonly DocActionReportWithKind[],
+  onlyKeys?: readonly DocKey[],
+): boolean {
+  const before = ledgerUnsupportedDocs(state);
+  const next = new Set(
+    onlyKeys ? before : before.filter((k) => reports.some((r) => r.key === k)),
+  );
+  for (const r of reports) {
+    if (r.kind === 'unsupported_doc_type') next.add(r.key);
+    else if (['created', 'pushed', 'noop', 'pulled', 'up-to-date'].includes(r.action)) {
+      next.delete(r.key);
+    }
+  }
+  if (next.size === before.length && before.every((k) => next.has(k))) return false;
+  if (next.size > 0) state.unsupported_docs = [...next].sort();
+  else delete state.unsupported_docs;
+  return true;
 }
 
 function reportFor(pair: DocPair, action: DocActionReport['action'], detail?: string): DocActionReport {
@@ -540,6 +590,20 @@ async function pullOneDoc(
   dataDirOverride: string | undefined,
 ): Promise<{ report: DocActionReportWithKind; stateEntry?: ContextSyncDocState }> {
   const fetched = await client.fetchDoc(brandSlug, pair.docType, pair.corpusName);
+  if (!fetched.ok && fetched.kind === 'unsupported_doc_type') {
+    // Same rule as the PUT side: an older service is not an error.
+    return {
+      report: {
+        ...reportFor(
+          pair,
+          'skipped',
+          'the MixShift service cannot send this file yet; nothing was changed on this computer, ' +
+            'and it is fetched by the first sync after the service is updated',
+        ),
+        kind: fetched.kind,
+      },
+    };
+  }
   if (!fetched.ok) {
     // Red-team fix 6: thread the client failure's classified `kind`
     // additively onto the report — see DocActionReportWithKind above.
@@ -618,11 +682,14 @@ async function pushOneDoc(
   const valid = validateDocContent(pair.docType, local.content);
   if (!valid.ok) {
     return {
-      report: reportFor(
-        pair,
-        'error',
-        `local file is invalid (${valid.detail}); not published, fix it and push again`,
-      ),
+      report: {
+        ...reportFor(
+          pair,
+          'error',
+          `local file is invalid (${valid.detail}); not published, fix it and push again`,
+        ),
+        problem: oneLine(valid.detail),
+      },
     };
   }
   const put = (base: number | undefined): Promise<PutDocResult> =>
@@ -664,7 +731,7 @@ async function pushOneDoc(
       ? `server changed by ${result.server.updated_by_actor} at ${result.server.updated_at}; `
       : '';
     return {
-      report: reportFor(pair, 'conflict', `${who}${conflictInstructions(brandSlug)}`),
+      report: reportFor(pair, 'conflict', `${who}${conflictInstructions(brandSlug, pair.key)}`),
     };
   }
   if (result.kind === 'unsupported_doc_type') {
@@ -698,17 +765,23 @@ async function pushOneDoc(
 
 export async function pull(
   brandSlug: string,
-  options: EngineOptions & { force?: boolean } = {},
+  options: EngineOptions & {
+    force?: boolean;
+    /** Fetch only these docs; every other doc is left exactly as it is. */
+    onlyKeys?: readonly DocKey[];
+  } = {},
 ): Promise<BrandActionResult> {
   const built = await buildDocPairs(brandSlug, options);
   if (!built.ok) return { ok: false, brand: brandSlug, message: built.message, kind: built.kind };
   const client =
     options.client ?? createContextSyncClient({ dataDirOverride: options.dataDirOverride });
 
-  const reports: DocActionReportWithKind[] = [...built.issues];
+  const wanted = (key: DocKey): boolean => !options.onlyKeys || options.onlyKeys.includes(key);
+  const reports: DocActionReportWithKind[] = built.issues.filter((r) => wanted(r.key));
   let stateChanged = built.stateDirty;
 
   for (const pair of built.pairs) {
+    if (!wanted(pair.key)) continue;
     if (pair.collision) {
       reports.push(collisionReport(pair));
       continue;
@@ -744,7 +817,7 @@ export async function pull(
           }
         } else {
           reports.push(
-            reportFor(pair, 'conflict', `diverged — ${conflictInstructions(brandSlug)}`),
+            reportFor(pair, 'conflict', `diverged — ${conflictInstructions(brandSlug, pair.key)}`),
           );
         }
         break;
@@ -756,7 +829,7 @@ export async function pull(
       case 'server-deleted':
         // There is no server copy to pull; deleting the local file is the
         // user's call. Never destructive, even under --force.
-        reports.push(reportFor(pair, 'skipped', serverDeletedDetail(brandSlug)));
+        reports.push(reportFor(pair, 'skipped', serverDeletedDetail(brandSlug, pair.key)));
         break;
       case 'local-ahead':
       case 'local-only':
@@ -771,7 +844,7 @@ export async function pull(
     }
   }
 
-  if (recordRunMarkers(built.state, reports, { full: true, publishes: false })) {
+  if (recordRunMarkers(built.state, reports, { onlyKeys: options.onlyKeys, publishes: false })) {
     stateChanged = true;
   }
   if (stateChanged) await saveState(brandSlug, built.state, options.dataDirOverride);
@@ -791,11 +864,12 @@ export async function push(
   const client =
     options.client ?? createContextSyncClient({ dataDirOverride: options.dataDirOverride });
 
-  const reports: DocActionReportWithKind[] = [...built.issues];
+  const wanted = (key: DocKey): boolean => !options.onlyKeys || options.onlyKeys.includes(key);
+  const reports: DocActionReportWithKind[] = built.issues.filter((r) => wanted(r.key));
   let stateChanged = built.stateDirty;
 
   for (const pair of built.pairs) {
-    if (options.onlyKeys && !options.onlyKeys.includes(pair.key)) continue;
+    if (!wanted(pair.key)) continue;
     if (pair.collision) {
       reports.push(collisionReport(pair));
       continue;
@@ -842,7 +916,7 @@ export async function push(
             stateChanged = true;
           }
         } else {
-          reports.push(reportFor(pair, 'skipped', serverDeletedDetail(brandSlug)));
+          reports.push(reportFor(pair, 'skipped', serverDeletedDetail(brandSlug, pair.key)));
         }
         break;
       }
@@ -865,7 +939,7 @@ export async function push(
             ? `server changed by ${pair.manifestDoc.updated_by_actor} at ${pair.manifestDoc.updated_at}; `
             : '';
           reports.push(
-            reportFor(pair, 'conflict', `diverged — ${who}${conflictInstructions(brandSlug)}`),
+            reportFor(pair, 'conflict', `diverged — ${who}${conflictInstructions(brandSlug, pair.key)}`),
           );
         }
         break;
@@ -889,7 +963,7 @@ export async function push(
 
   if (
     recordRunMarkers(built.state, reports, {
-      full: options.onlyKeys === undefined,
+      onlyKeys: options.onlyKeys,
       publishes: true,
     })
   ) {
@@ -940,11 +1014,11 @@ export async function sync(
       case 'server-deleted':
         // A deliberate org-side deletion must never be resurrected by a
         // plain sync — surface the resolution options instead.
-        reports.push(reportFor(pair, 'skipped', serverDeletedDetail(brandSlug)));
+        reports.push(reportFor(pair, 'skipped', serverDeletedDetail(brandSlug, pair.key)));
         break;
       case 'diverged':
         reports.push(
-          reportFor(pair, 'conflict', `diverged — ${conflictInstructions(brandSlug)}`),
+          reportFor(pair, 'conflict', `diverged — ${conflictInstructions(brandSlug, pair.key)}`),
         );
         break;
       case 'in-sync':
@@ -961,7 +1035,7 @@ export async function sync(
     }
   }
 
-  if (recordRunMarkers(built.state, reports, { full: true, publishes: true })) {
+  if (recordRunMarkers(built.state, reports, { publishes: true })) {
     stateChanged = true;
   }
   if (stateChanged) await saveState(brandSlug, built.state, options.dataDirOverride);
@@ -1036,6 +1110,7 @@ export async function migrate(
       }
     }
 
+    if (recordUnsupportedDocs(state, reports)) stateChanged = true;
     if (stateChanged) await saveState(brandSlug, state, options.dataDirOverride);
     summaries.push({ brand: brandSlug, reports });
   }

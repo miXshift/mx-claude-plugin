@@ -574,8 +574,8 @@ describe('push', () => {
     const report = result.reports[0]!;
     expect(report.action).toBe('conflict');
     expect(report.detail).toContain('jane@example.com');
-    expect(report.detail).toMatch(/pull --brand acme --force/);
-    expect(report.detail).toMatch(/push --brand acme --force/);
+    expect(report.detail).toMatch(/pull --brand acme --doc narrative --force/);
+    expect(report.detail).toMatch(/push --brand acme --doc narrative --force/);
     // Server untouched; ledger untouched.
     expect(server.get(brand, 'narrative')!.content).toBe('jane edit\n');
     const state = await loadState(brand, testDir);
@@ -994,6 +994,42 @@ describe('research doc (brand-intelligence.yaml)', () => {
     expect(server.get('acme', 'research')).toBeUndefined();
   });
 
+  it('with onlyKeys, taking the team research leaves a diverged context.yaml alone, and only research stops being diverged', async () => {
+    const server = new FakeServer();
+    server.set('acme', 'research', 'theirs: 1\n');
+    server.set('acme', 'narrative', 'their narrative\n');
+    await writeBrandFile('acme', FILE, 'mine: 1\n');
+    await writeBrandFile('acme', 'narrative.md', 'my narrative\n');
+    const options = { client: server.client(), dataDirOverride: testDir };
+    const before = await sync('acme', options);
+    const detail = before.ok ? before.reports.find((r) => r.key === 'research')!.detail! : '';
+    expect(detail).toContain('`mixshift context pull --brand acme --doc research --force`');
+    expect(detail).toContain('`mixshift context push --brand acme --doc research --force`');
+    expect((await loadState('acme', testDir)).diverged_docs).toEqual(['narrative', 'research']);
+
+    const result = await pull('acme', { ...options, force: true, onlyKeys: ['research'] });
+    expect(result.ok && result.reports.map((r) => [r.key, r.action])).toEqual([['research', 'pulled']]);
+    expect(await readBrandFile('acme', FILE)).toBe('theirs: 1\n');
+    expect(await readBrandFile('acme', 'narrative.md')).toBe('my narrative\n');
+    expect((await loadState('acme', testDir)).diverged_docs).toEqual(['narrative']);
+
+    await push('acme', { ...options, force: true, onlyKeys: ['narrative'] });
+    expect(server.get('acme', 'narrative')!.content).toBe('my narrative\n');
+    expect((await loadState('acme', testDir)).diverged_docs).toBeUndefined();
+  });
+
+  it('status says why a malformed file is refused, on one line, and stops once it is fixed', async () => {
+    const options = { client: new FakeServer().client(), dataDirOverride: testDir };
+    await writeBrandFile('acme', FILE, MALFORMED_YAML);
+    const problem = async () => {
+      const status = await computeStatus('acme', options);
+      return status.ok ? status.docs.find((d) => d.key === 'research')!.problem : 'failed';
+    };
+    expect(await problem()).toMatch(/^malformed YAML: .+ at line \d+, column \d+$/);
+    await writeBrandFile('acme', FILE, RESEARCH);
+    expect(await problem()).toBeUndefined();
+  });
+
   it('an older service: research is skipped, the rest syncs with no error, and it uploads once the service knows it', async () => {
     const server = new FakeServer();
     await writeBrandFile('acme', FILE, RESEARCH);
@@ -1009,10 +1045,17 @@ describe('research doc (brand-intelligence.yaml)', () => {
     });
     expect(before.reports.find((r) => r.key === 'research')!.detail).toMatch(/stays on this computer/);
     expect((await loadState('acme', testDir)).docs.research).toBeUndefined();
+    const unsupported = async () => {
+      const status = await computeStatus('acme', { client: server.client(), dataDirOverride: testDir });
+      return status.ok && status.docs.find((d) => d.key === 'research')!.unsupported;
+    };
+    expect(await unsupported()).toBe(true);
 
     const after = await sync('acme', { client: server.client(), dataDirOverride: testDir });
     expect(after.ok && after.reports.find((r) => r.key === 'research')!.action).toBe('created');
     expect(server.get('acme', 'research')!.content).toBe(RESEARCH);
+    expect(await unsupported()).toBeUndefined();
+    expect((await loadState('acme', testDir)).unsupported_docs).toBeUndefined();
   });
 });
 
@@ -1095,7 +1138,7 @@ describe('server-deleted', () => {
     const syncReport = synced.reports.find((r) => r.key === 'narrative')!;
     expect(syncReport.action).toBe('skipped');
     expect(syncReport.detail).toMatch(/delete the local file/);
-    expect(syncReport.detail).toMatch(/push --brand acme --force/);
+    expect(syncReport.detail).toMatch(/push --brand acme --doc narrative --force/);
     expect(server.get(brand, 'narrative')).toBeUndefined();
 
     const pushed = await push(brand, { client: server.client(), dataDirOverride: testDir });

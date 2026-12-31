@@ -473,9 +473,9 @@ describe('context pull --rev', () => {
     expect(process.exitCode).toBe(1);
   });
 
-  it('--doc or --out without --rev is refused, not a sync', async () => {
+  it('--out without --rev is refused, not a sync', async () => {
     await run('context', 'pull', '--brand', BRAND, '--out', join(tmpDataDir, 'x.yaml'));
-    expect(err()).toContain('only apply with --rev');
+    expect(err()).toContain('--out only applies with --rev');
     expect(h.fetchCalls).toEqual([]);
     expect(process.exitCode).toBe(1);
   });

@@ -202,6 +202,13 @@ export function localPathForKey(
   }
 }
 
+/** The doc's file name as it sits in the brand folder (context.yaml, corpora/<name>, ...). */
+export function docFileName(key: DocKey): string {
+  return key.startsWith('corpus/')
+    ? `corpora/${key.slice('corpus/'.length)}`
+    : basename(localPathForKey('brand', key));
+}
+
 /** True when the brand has a local directory (regardless of contents). */
 export async function brandDirExists(
   brandSlug: string,
